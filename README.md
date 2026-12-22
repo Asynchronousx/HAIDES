@@ -8,10 +8,11 @@
 
 Run many coding sessions at once: see which one needs you, switch, type, and close the window without losing any.
 
-<a href="https://github.com/Asynchronousx/HAIDES/releases/latest"><img alt="Release v0.1.0" src=".github/assets/badge-release.svg"></a>
+<a href="https://github.com/Asynchronousx/HAIDES/releases/latest"><img alt="Release v0.1.1" src=".github/assets/badge-release.svg"></a>
 <img alt="Linux x86_64" src=".github/assets/badge-linux.svg">
 <a href="LICENSE"><img alt="Licence: AGPL-3.0-only" src=".github/assets/badge-licence.svg"></a>
-<img alt="Works with Claude Code" src=".github/assets/badge-works-with.svg">
+
+Runs Claude Code today. More coding CLIs, macOS and Windows are to come.
 
 **[Download](#install)** · [Features](#made-for-many-sessions-at-once) · [Today, and next](#today-and-next) · [Keys](#keys) · [Privacy](#yours-on-your-machine) · [Website](https://asynchronousx.github.io/HAIDES/)
 
@@ -121,10 +122,10 @@ The whole tour, chapter by chapter, is on [the website](https://asynchronousx.gi
 
 ## Today, and next
 
-What HAIDES 0.1.0 does, and where it goes next. The plan has no dates, and it grows with what people ask for: open an issue with yours.
+What HAIDES 0.1.1 does, and where it goes next. The plan has no dates, and it grows with what people ask for: open an issue with yours.
 
 <table>
-  <tr><th>Today · 0.1.0</th><th>Next · no dates</th></tr>
+  <tr><th>Today · 0.1.1</th><th>Next · no dates</th></tr>
   <tr>
     <td valign="top" width="50%">
       <ul>
@@ -187,14 +188,14 @@ macOS and Windows: later. One file for each system:
 
 | system | file | install |
 |---|---|---|
-| Ubuntu, Debian | [`HAIDES_0.1.0_amd64.deb`](https://github.com/Asynchronousx/HAIDES/releases/download/v0.1.0/HAIDES_0.1.0_amd64.deb) | `sudo apt install ./HAIDES_0.1.0_amd64.deb` |
-| Fedora | [`HAIDES-0.1.0.x86_64.rpm`](https://github.com/Asynchronousx/HAIDES/releases/download/v0.1.0/HAIDES-0.1.0.x86_64.rpm) | `sudo dnf install ./HAIDES-0.1.0.x86_64.rpm` |
-| any distribution | [`HAIDES-0.1.0-x86_64.AppImage`](https://github.com/Asynchronousx/HAIDES/releases/download/v0.1.0/HAIDES-0.1.0-x86_64.AppImage) | make it executable and start it |
+| Ubuntu, Debian | [`HAIDES_0.1.1_amd64.deb`](https://github.com/Asynchronousx/HAIDES/releases/download/v0.1.1/HAIDES_0.1.1_amd64.deb) | `sudo apt install ./HAIDES_0.1.1_amd64.deb` |
+| Fedora | [`HAIDES-0.1.1.x86_64.rpm`](https://github.com/Asynchronousx/HAIDES/releases/download/v0.1.1/HAIDES-0.1.1.x86_64.rpm) | `sudo dnf install ./HAIDES-0.1.1.x86_64.rpm` |
+| any distribution | [`HAIDES-0.1.1-x86_64.AppImage`](https://github.com/Asynchronousx/HAIDES/releases/download/v0.1.1/HAIDES-0.1.1-x86_64.AppImage) | make it executable and start it |
 
 The deb and the rpm add HAIDES to your applications on install. The AppImage joins them with these lines, `A` being
 the path where you put it:
 
-    A=~/Applications/HAIDES-0.1.0-x86_64.AppImage
+    A=~/Applications/HAIDES-0.1.1-x86_64.AppImage
     chmod +x "$A"
     T=$(mktemp -d); (cd "$T" && "$A" --appimage-extract haides.desktop && "$A" --appimage-extract 'usr/share/icons/*') >/dev/null
     mkdir -p ~/.local/share/applications ~/.local/share/icons
@@ -203,7 +204,7 @@ the path where you put it:
 
 **Already downloaded the AppImage?** Give a coding session this prompt, and it adds HAIDES to your applications:
 
-    Add the HAIDES AppImage to the applications menu of this Linux machine: move the downloaded HAIDES-0.1.0-x86_64.AppImage into ~/Applications and make it executable; in a temporary folder, extract haides.desktop and usr/share/icons from it with --appimage-extract; copy the hicolor icons into ~/.local/share/icons; write the entry to ~/.local/share/applications/haides.desktop with its Exec line set to the AppImage's full path, in quotes, followed by %U; then remove the temporary folder.
+    Add the HAIDES AppImage to the applications menu of this Linux machine: move the downloaded HAIDES-0.1.1-x86_64.AppImage into ~/Applications and make it executable; in a temporary folder, extract haides.desktop and usr/share/icons from it with --appimage-extract; copy the hicolor icons into ~/.local/share/icons; write the entry to ~/.local/share/applications/haides.desktop with its Exec line set to the AppImage's full path, in quotes, followed by %U; then remove the temporary folder.
 
 Every file is listed with its checksum in the release's `SHA256SUMS`.
 
@@ -212,6 +213,9 @@ Every file is listed with its checksum in the release's `SHA256SUMS`.
 
 - The rpm is not signed: dnf installs it from the file without a signature to check, so check the file against
   `SHA256SUMS` first.
+- Over the rpm of 0.1.0, take the old one out first: `sudo dnf remove haides`, then install the new file; your settings
+  and your list stay. Put straight over it, HAIDES starts from the menu as before, but `haides` typed in a terminal is no
+  longer found.
 - The AppImage needs FUSE 2 (`libfuse2`). It may refuse to start where unprivileged user namespaces are restricted
   (Ubuntu 24.04): use the .deb there.
 - The AppImage's menu entry, to remove it with the AppImage: `~/.local/share/applications/haides.desktop` and
