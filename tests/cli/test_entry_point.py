@@ -1,5 +1,5 @@
 """The install's entry point: the script `pyproject.toml` names resolves to `ade.__main__.main`, the
-version is the first release's, and `python -m ade <a command>` run from the tree with no backend answers with the
+version is this release's, and `python -m ade <a command>` run from the tree with no backend answers with the
 client's own refusal and starts nothing. The package is never installed here: the run imports this tree.
 """
 import importlib                                                             # the script's module, by name
@@ -22,9 +22,10 @@ def test_the_script_resolves_to_the_entry_point():
     assert callable(target) and target is importlib.import_module("ade.__main__").main  # the entry point itself
 
 
-def test_the_version_is_the_first_release():
-    # Catches: the package installed as 0.0.0, the version of the time before it was built.
-    assert PROJECT["version"] == "0.1.0"                                     # the first release's version
+def test_the_version_is_this_release():
+    # Catches: a release built under the version of the one before (no installed copy would find it as an update), or
+    # as 0.0.0, the version of the time before the package was built.
+    assert PROJECT["version"] == "0.1.1"                                     # this release's version
 
 
 def test_an_unknown_command_with_no_backend_is_refused_and_starts_nothing(tmp_path):

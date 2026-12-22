@@ -1,7 +1,7 @@
 """Diff and touched files of a session, refreshed on change events; the counts of every row.
 
-Git is asked through `adapters.git_reader` (read-only), its output parsed by `model.changes` and
-`model.difftext`. Every read of a file is confined to the session's checkout after resolving links.
+Git is asked through `usecases._checkout` (`Locator.ask`: read-only, and only where it may be), its output parsed by
+`model.changes` and `model.difftext`. Every read of a file is confined to the session's checkout after resolving links.
 
 Git runs in the checkout's root, so that every path it prints and every path it is given is relative to that root;
 a path is given as `:(literal)<path>`, so that a name holding `*` or `[` names that one file. Rename detection is
@@ -35,7 +35,7 @@ from ade.model.view import picked                                            # t
 from ade.model.tree import FsEvent                                           # one change
 from ade.usecases._checkout import (Checkout, Failed, Locator, git_problem, literal, problem,  # where reads go
                                     respelled)
-from ade.usecases._file_lines import NOTHING, UNREAD, FileLines              # one file's lines
+from ade.usecases._file_lines import NOTHING, UNREAD, FileLines, unsaid      # one file's lines; what stands for them
 from ade.usecases.transcripts import Transcripts                             # the touched paths
 from ade.usecases.view import ViewHub                                        # where the panel is pushed
 
@@ -80,11 +80,11 @@ class Changes:
                  hub: ViewHub, log: Log, highlighter: Highlighter | None = None):
         """Nothing is watched until `follow`. `highlighter` gives a diff's lines their syntax pieces (the launcher's
         own; with None every line is one plain piece)."""
-        self._git, self._fs, self._watch, self._transcripts = git, fs, watch, transcripts  # the outside world
+        self._fs, self._watch, self._transcripts = fs, watch, transcripts    # the outside world
         self._clock, self._hub, self._log = clock, hub, log                  # timers; the tree; events
-        self._locator = Locator(git, fs)                                     # the checkout; confinement
+        self._locator = Locator(git, fs)                                     # the checkout; git in it; confinement
         self._locator.use_picks(lambda key: picked(hub.view, key))           # every read follows the pick
-        self._lines = FileLines(git, fs, self._locator, highlighter)         # one file's lines
+        self._lines = FileLines(fs, self._locator, highlighter)              # one file's lines
         self._version = 0                                                    # moved whenever a file's content may have
         self._feed: Feed | None = None                                       # set by `feed_to`
         self._counts: dict[str, Counts | None] = {}                          # row key → its `+n,-n`, as last computed
@@ -135,15 +135,14 @@ class Changes:
 
     async def status(self, row: Row) -> StatusReport | None:
         """What `git status` says of the row's checkout now, with the Diff tab's own line (one bounded call): the
-        branch, how far it is ahead of its upstream, every changed file. None outside a repository; a git that
-        fails, or prints what does not parse, raises `RuntimeError` with git's words (the Files tree's marks and
-        its branch: the tree says a failure, never an unmarked tree in silence)."""
+        branch, how far it is ahead of its upstream, every changed file. None outside a repository, and where git is
+        not asked (the Diff tab says why); a git that fails, or prints what does not parse, raises `RuntimeError` with
+        git's words (the Files tree's marks and its branch: the tree says a failure, never an unmarked tree in
+        silence)."""
         where = await self._locator.locate(row)                              # the root, its git directory
-        if where.git_dir is None and where.outside:                          # not a repository
-            return None                                                      # nothing to mark
-        if where.git_dir is None:                                            # git failed: its words
-            raise Failed(where.problem or problem(UNREAD))                 # said
-        return await self._status(where.root)                                # every change of the checkout
+        if unsaid(where) == UNREAD:                                          # git failed: its words
+            raise Failed(where.problem or problem(UNREAD))                   # said
+        return await self._status(where) if where.git_dir is not None else None  # every change, or nothing to mark
 
     async def on_disk(self, row: Row, path: str) -> bool:
         """True when `path` (relative to `root(row)`, confined already) names something on disk now. `confine`
@@ -330,11 +329,11 @@ class Changes:
         touched, notes = await self._touched(row, where)                     # the session's paths; what was not read
         if self._followed is not None and row.key == self._followed.key and self._watch_note is not None:
             notes.append(self._watch_note)                                   # the slow poll, said in the tab
-        if where.git_dir is None:                                            # not a repository, or git failed
-            return self._unreported(where, touched, notes, NOTHING if where.outside else UNREAD, self._version), kept
+        if (said := unsaid(where)) is not None:                              # not a repository, not asked, or failed
+            return self._unreported(where, touched, notes, said, self._version), kept  # the touched paths by name
         try:
-            report = await self._status(where.root)                          # every change of the checkout
-            entries = await self._counted(where.root, report)                # with their numbers
+            report = await self._status(where)                               # every change of the checkout
+            entries = await self._counted(where, report)                     # with their numbers
         except (Failed, OSError) as error:                                  # git failed, or printed nonsense
             notes.append(error.problem if isinstance(error, Failed) else problem("git cannot run", str(error)))
             return self._unreported(where, touched, notes, UNREAD, self._version), kept  # the touched paths by name
@@ -359,9 +358,10 @@ class Changes:
         listed = split_groups((), touched or frozenset(), where.root).listed # inside (relative), then outside
         said = label == NOTHING                                              # the summary already says «not a repository»
         reason = [where.problem] if where.problem is not None and not said else []  # git failed: said once
-        return DiffPanel(label=label, first=[], listed=list(listed), second=[], counts=CountsState(added=0, removed=0),
-                         notes=reason + notes, version=version,              # said, never an empty panel
-                         shown={"lines": DIFF_SHOWN_LINES, "filter_from": DIFF_FILTER_FROM})  # the bounds, pushed
+        panel = DiffPanel(label=label, first=[], listed=list(listed), second=[], counts=CountsState(added=0, removed=0),
+                          notes=reason + notes, version=version,             # said, never an empty panel
+                          shown={"lines": DIFF_SHOWN_LINES, "filter_from": DIFF_FILTER_FROM})  # the bounds, pushed
+        return panel if where.closed is None else {**panel, "raw": where.closed}  # git is not run there: why, on hover
 
     async def _touched(self, row: Row, where: Checkout) -> tuple[frozenset[str] | None, list[Problem]]:
         """The paths the row's conversations and subagents edited, respelled onto the root (None when they could
@@ -377,9 +377,9 @@ class Changes:
         bad = self._transcripts.problem(row)                                 # a line that did not parse
         return touched, notes + ([bad] if bad is not None else [])           # said in the tab
 
-    async def _status(self, root: str, *paths: str) -> StatusReport:
+    async def _status(self, where: Checkout, *paths: str) -> StatusReport:
         """`git status` of the checkout (or of `paths` only), parsed; `Failed` with the raw output otherwise."""
-        ran = await self._git.run(root, *_STATUS, *(("--", *map(literal, paths)) if paths else ()))  # bounded
+        ran = await self._locator.ask(where, *_STATUS, *(("--", *map(literal, paths)) if paths else ()))  # bounded
         if ran.code != 0 or ran.cut:                                         # failed, timed out or overlong
             raise Failed(git_problem("status", ran))                        # with git's words
         try:
@@ -387,10 +387,10 @@ class Changes:
         except ValueError as error:                                          # a record of another shape
             raise Failed(problem(str(error), ran.stdout.decode("utf-8", "replace"))) from error
 
-    async def _counted(self, root: str, report: StatusReport) -> list[FileEntry]:
+    async def _counted(self, where: Checkout, report: StatusReport) -> list[FileEntry]:
         """Each entry with its numbers: `git diff --numstat HEAD` for tracked files (a binary file is named, not
         drawn); an untracked file's (or, with no commit yet, every file's) lines read up to the caps."""
-        numstat = {} if report.no_commit else await self._numstat(root)      # no HEAD: nothing to count against
+        numstat = {} if report.no_commit else await self._numstat(where)     # no HEAD: nothing to count against
         budget, out = DIFF_TAB_MAX_BYTES, []                                 # the tab's cap on what is read
         for entry in report.entries:                                         # in git's order
             if entry.path in numstat and numstat[entry.path] is None:        # `-\t-`: a binary file
@@ -398,15 +398,15 @@ class Changes:
             elif entry.path in numstat:                                      # tracked, with its numbers
                 out.append(replace(entry, counts=numstat[entry.path]))       # `+n,-n`
             elif entry.drawable and (entry.status is Status.UNTRACKED or report.no_commit):  # every line added
-                counted, budget = await self._added(root, entry, budget)     # read up to the caps
+                counted, budget = await self._added(where.root, entry, budget)  # read up to the caps
                 out.append(counted)                                          # with its lines counted, or named binary
             else:                                                            # no numbers (a conflict, a submodule)
                 out.append(entry)                                            # as git says
         return out                                                           # in git's order
 
-    async def _numstat(self, root: str) -> dict[str, Counts | None]:
+    async def _numstat(self, where: Checkout) -> dict[str, Counts | None]:
         """`git diff --numstat HEAD`, parsed; `Failed` with the raw output otherwise."""
-        ran = await self._git.run(root, *_NUMSTAT)                           # every tracked change's numbers
+        ran = await self._locator.ask(where, *_NUMSTAT)                      # every tracked change's numbers
         if ran.code != 0 or ran.cut:                                         # failed, timed out or overlong
             raise Failed(git_problem("diff --numstat", ran))                # with git's words
         try:

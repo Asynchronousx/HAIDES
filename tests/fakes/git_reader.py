@@ -10,7 +10,9 @@ NOT_A_REPOSITORY = GitResult(128, b"", "fatal: not a git repository (or any of t
 
 class FakeGitReader:
     """`answers[(subcommand, *args)]` is what that call prints; anything unscripted answers `default` (not a
-    repository). `calls` holds (cwd, subcommand, args) in order."""
+    repository). `calls` holds (cwd, subcommand, args) in order; `alone` the tops asked for themselves alone, each with
+    the folder in which, and over which, git looks for no repository; `apart` those of them asked with nothing that the
+    person set up."""
     ADAPTER = GitReader                                                      # checked against it
 
     def __init__(self):
@@ -18,6 +20,8 @@ class FakeGitReader:
         self.answers: dict[tuple[str, ...], GitResult] = {}                  # scripted outputs
         self.default = NOT_A_REPOSITORY                                      # what an unscripted call prints
         self.calls: list[tuple[str, str, tuple[str, ...]]] = []              # what was run, and where
+        self.alone: list[tuple[str, str]] = []                               # which of them never look above
+        self.apart: list[str] = []                                           # and which get nothing of the person's
 
     def answer(self, subcommand: str, *args: str, stdout: bytes = b"", code: int | None = 0, stderr: str = "",
                cut: bool = False) -> None:
@@ -29,3 +33,13 @@ class FakeGitReader:
         _argv(subcommand, args)                                              # the real refusal, before recording
         self.calls.append((cwd, subcommand, tuple(args)))                    # recorded with its folder
         return self.answers.get((subcommand, *args), self.default)           # scripted, or not a repository
+
+    async def run_at(self, top: str, above: str, subcommand: str, *args: str) -> GitResult:
+        """The same answer: a scripted folder is a top already. Recorded as `run` in it, and as asked alone."""
+        self.alone.append((top, above))                                      # where git would look no further
+        return await self.run(top, subcommand, *args)                        # by the one way, which a test may replace
+
+    async def run_apart(self, top: str, above: str, subcommand: str, *args: str) -> GitResult:
+        """The same answer: nobody's settings are in memory. Recorded as `run_at`, and as asked apart."""
+        self.apart.append(top)                                               # in order
+        return await self.run_at(top, above, subcommand, *args)              # by the one way

@@ -2,7 +2,24 @@
 
 The notable changes of each version, in the form of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## 0.1.0 — unreleased
+## 0.1.1 — 22 December 2026
+
+### Security
+
+- Looking at a folder prepared by somebody else (an unpacked archive, a cloned project) could start a program under
+  your account and, where Git LFS is set up, write and delete files in another folder. HAIDES shows what a session
+  changed by asking git, and git obeys the settings kept inside each folder; some of them name a program. It took
+  opening that folder in the Files switch, starting a session in it, or moving one there. Now git is asked in the
+  repository the session works in, and in any other only when its settings can start nothing, and there without your
+  own git settings. A folder that is left out is shown with its files, and the Diff tab says why it shows no changes.
+  Please update.
+
+### Fixed
+
+- The keys go to the pane when a session starts, so that a question asked there, such as whether to trust the folder, is
+  answered at once.
+
+## 0.1.0 — 20 December 2026
 
 ### Added
 

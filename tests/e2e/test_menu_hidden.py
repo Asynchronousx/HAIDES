@@ -48,6 +48,7 @@ PRESS = """(w => { const r = [...document.querySelectorAll('.settings-line')].fi
   l.querySelector('.settings-word').innerText === 'Key menu'); const b = [...r.querySelectorAll('.settings-btn')]
   .find((e) => e.innerText === w); b.scrollIntoView({block: 'center'}); const x = b.getBoundingClientRect();
   return [x.left + x.width / 2, x.top + x.height / 2]; })"""                # a value of the row, where it is drawn
+WENT = "window.__line.length > 0 && !window.__line.at(-1)[1]"                # the last frame noted: not drawn
 WATCH = """(() => { window.__line = []; window.__words = []; const k = document.getElementById('keymenu');
   let last = null; const tick = () => { const now = k.hidden && !k.classList.contains('peek')
     && getComputedStyle(k).display !== 'none'; if (now !== last) { window.__line.push([performance.now(), now]);
@@ -181,6 +182,7 @@ async def the_line_alone(person) -> dict:
     seen["during"] = [await until(page, DRAWN_ALONE, 10.0), await centre(page)]  # drawn alone
     await person.shot("menu-hidden-03-line-alone")
     seen["after"] = [await until(page, NOT_DRAWN, 10.0), await centre(page)]  # gone
+    await until(page, WENT, 10.0)                                            # the frame that saw it go is noted too
     seen["times"] = [await page.eval("window.__words.splice(0)"), await page.eval("window.__line.splice(0)")]
     await command(page, "fold"); await until(page, "document.getElementById('app').hasAttribute('data-alone')")
     await asyncio.sleep(0.5); await page.eval(NO_FOCUS)                      # the keys to the key map
@@ -190,6 +192,7 @@ async def the_line_alone(person) -> dict:
     await asyncio.sleep(2.0)                                                 # two of the five seconds
     await command(page, "unfold")                                            # the manager, with no key pressed
     await until(page, DRAWN_ALONE, 10.0); await until(page, NOT_DRAWN, 10.0)  # drawn, then gone
+    await until(page, WENT, 10.0)                                            # noted by the frame that saw it
     seen["later"] = [await page.eval("window.__words.splice(0)"), await page.eval("window.__line.splice(0)")]
     return seen                                                              # for the assertions
 

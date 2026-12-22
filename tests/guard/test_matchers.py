@@ -8,6 +8,7 @@ from pathlib import Path                                                     # t
 import pytest                                                                # parametrised cases
 
 from tests.guard import rules_outside, rules_page, rules_py                  # the rules under test
+from tests.guard import rules_git                                            # the rule on where git is asked
 from tests.guard import rules_tags                                           # the rule on build tags
 
 LONG = "\n".join(f"    x{i} = {i}" for i in range(51))                       # 51 statements: a function too long
@@ -36,6 +37,18 @@ CASES = [                                                                    # (
     (rules_py.named_executables, "ade/adapters/x.py", "ARGV = ['dconf', 'dump']\n", "'dconf' belongs to"),
     (rules_py.git_allow_list, "ade/adapters/git_reader.py", "ALLOWED = ('status', 'push')\n", "'push' is not in"),
     (rules_py.git_allow_list, "ade/adapters/git_reader.py", "OTHER = ()\n", "ALLOWED is not assigned"),
+    (rules_git.git_asked, "ade/usecases/x.py", "from ade.adapters.git_reader import GitReader as G\n", "imports the git reader"),
+    (rules_git.git_asked, "ade/usecases/x.py", "async def f(self):\n    await self._git.run('/x', 'status')\n", "uses the git"),
+    (rules_git.git_asked, "ade/usecases/changes.py", "async def f(git):\n    await git.run_at('/x', '/', 'diff')\n", "uses the git"),
+    (rules_git.git_asked, "ade/usecases/changes.py", "def f(git):\n    reader = git\n", "uses the git reader as git"),
+    (rules_git.git_asked, "ade/usecases/worktree.py", "def f(self, g):\n    self._git = Locator(g)\n", "keeps the git reader"),
+    (rules_git.git_asked, "ade/launcher.py", "def f(a):\n    return Branches(a.git)\n", "uses the git reader as a.git"),
+    (rules_git.git_asked, "ade/usecases/changes.py", "async def f(self):\n    await self._locator._asked.own('/x', 'diff')\n",
+     "asks git with no look"),
+    (rules_git.git_asked, "ade/usecases/_checkout.py", "class Locator:\n    async def pick(self):\n        await "
+     "self._asked.own('/x', 'diff')\n", "with no look at the folder in Locator.pick"),
+    (rules_git.git_asked, "ade/usecases/links.py", "from ade.usecases._checkout import Checkout\nX = Checkout('/', '/', '/.git')\n",
+     "makes a Checkout"),
     (rules_outside.outside_calls, "ade/usecases/x.py", "import subprocess\n", "processes start only under"),
     (rules_outside.outside_calls, "ade/api/x.py", "import asyncio\nasyncio.create_subprocess_exec('x')\n", "processes start"),
     (rules_outside.outside_calls, "ade/usecases/x.py", "import os\nos.system('x')\n", "processes start only under"),
@@ -126,6 +139,11 @@ CLEAN = [                                                                    # (
     (rules_py.layers, "ade/model/ok.py", "from pathlib import PurePosixPath\nfrom ade.model import view\n"),
     (rules_py.layers, "ade/launcher.py", "from ade.usecases import layer_seam\nfrom ade.api import server\n"),
     (rules_py.layer_package, "ade/launcher.py", 'LAYER_PACKAGE = "ade_layer"                # the one home\n'),
+    (rules_git.git_asked, "ade/launcher.py", "from ade.adapters.git_reader import GitReader\nclass A:\n    git: GitReader\n"
+     "git = GitReader(run)\nX = Adapters(git=git), Changes(a.git, a.fs), Worktrees(a.git)\n"),
+    (rules_git.git_asked, "ade/usecases/changes.py", "def f(self, git, fs):\n    self._locator = Locator(git, fs)\n"),
+    (rules_git.git_asked, "ade/usecases/_checkout.py", "class Locator:\n    async def ask(self):\n        await "
+     "self._asked.own('/x', 'diff')\n"),
     (rules_page.page_extension_import, "ade/web/js/main.js", f"{ADDRESS}\nimport(extensionAddress(e.module));\n"),
     (rules_outside.outside_calls, "ade/usecases/x.py", "def f(p):\n    return open(p, 'rb').read() + p.open().read()\n"),
     (rules_outside.outside_calls, "ade/adapters/log.py", "def f(p):\n    p.mkdir()\n    open(p, 'a')\n"),

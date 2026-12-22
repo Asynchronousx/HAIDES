@@ -1,10 +1,9 @@
 """The checkouts a session worked in, in the Files switch, through the backend (`usecases.worktree`,
 `usecases.worked_folders`, `Transcripts.worked`, wired by `launcher.build`): which are listed, what a pick of one
-shows, what git is asked and when, and that a failing read never ends a poll. Every value is made up.
+shows, what the disk is asked and when, and that a failing read never ends a poll. Every value is made up.
 """
 import asyncio                                                               # the tests' one event loop
 
-from tests.usecases.changes_rig import REV_PARSE                             # the line that finds a top
 from tests.usecases.worked_rig import (C, CLONE, CONFIG, OWN_ROWS, PLAIN, WRITTEN, WorkedRig, call, lines,  # the rig
                                        result, worked)                       # and the lines
 from tests.usecases.worktree_rig import A, B, MAIN                           # the switch's rows
@@ -14,7 +13,7 @@ REFUSED = "worktree: {} is not a worktree of this session's repository: nothing 
 
 def test_a_clone_beside_the_repository_is_listed_after_the_worktrees(tmp_path):
     # Catches: the observed case — a clone the session read in, beside the folder it started in, never offered in
-    # the switch; or git asked again for a folder it already answered.
+    # the switch; or a folder looked up again that already had its answer; or git run in one to find its top.
     async def body():
         rig = WorkedRig(tmp_path)                                            # A in a repository of three worktrees
         rig.clone(CLONE, "src")                                              # a checkout beside it
@@ -26,7 +25,8 @@ def test_a_clone_beside_the_repository_is_listed_after_the_worktrees(tmp_path):
                                                        "picked": False, "worked": True}
         await rig.sessions.poll_once()                                       # another poll, nothing new
         await rig.rows()                                                     # another opening
-        assert rig.probes(f"{CLONE}/src") == 1                               # asked once, kept
+        assert rig.probes(f"{CLONE}/src") == 1                               # looked up once, kept
+        assert {cwd for cwd, _sub, _args in rig.git.calls} == {MAIN}         # and git run in the session's own alone
     asyncio.run(body())
 
 
@@ -87,8 +87,8 @@ def test_a_removed_clone_leaves_and_its_pick_is_dropped(tmp_path):
 
 
 def test_five_checkouts_at_most_and_forty_folders_asked_in_one_read(tmp_path):
-    # Catches: a list longer than the page shows, or a read that asks git about every new folder at once (a
-    # session that touched hundreds of folders holding the Diff tab's git behind it).
+    # Catches: a list longer than the page shows, or a read that looks up every new folder at once (a session that
+    # touched hundreds of folders holding up the list).
     async def body():
         rig = WorkedRig(tmp_path)                                            # A in the repository
         clones = [f"/var/home/u/clone-{n}" for n in range(1, 7)]             # six checkouts
@@ -128,8 +128,8 @@ def test_a_clone_worked_in_while_selected_is_listed_after_a_poll(tmp_path):
 
 
 def test_the_config_folder_holds_repositories_but_transcripts_and_temp_are_never_asked(tmp_path):
-    # Catches: a repository kept in Claude Code's config folder hidden with its transcripts, or git run in the
-    # transcripts' folder or in `/tmp` (a scratch file making its folder a row).
+    # Catches: a repository kept in Claude Code's config folder hidden with its transcripts, or a checkout looked for in
+    # the transcripts' folder or in `/tmp` (a scratch file making its folder a row).
     async def body():
         rig = WorkedRig(tmp_path)                                            # A in the repository
         repo = "/var/home/u/.claude-config/repo-1"                           # a repository under the config folder
@@ -142,8 +142,8 @@ def test_the_config_folder_holds_repositories_but_transcripts_and_temp_are_never
                        worked("t4", "Edit", f"{CONFIG}/repo-1/src/a.py"))   # through the link
         await rig.start()                                                    # A selected
         assert await rig.rows() == [*OWN_ROWS, repo]                         # the repository listed
-        asked = [cwd for cwd, _sub, _args in rig.git.calls]                  # every folder git ran in
-        assert not [c for c in asked if "/projects" in c or c.startswith("/tmp")]  # never there
+        asked = rig.looked()                                                 # every folder looked up
+        assert asked and not [c for c in asked if "/projects" in c or c.startswith("/tmp")]  # never there
     asyncio.run(body())
 
 

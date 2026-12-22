@@ -47,9 +47,14 @@ class WorktreeRig:
         self.watch, self.reader = adapters.watch, adapters.transcripts       # the watcher; the transcripts
         self.repository(cwd, trees)                                          # git's answers
         self.checkout(ELSEWHERE, ())                                         # B's checkout: one worktree
+        self.fs.add_checkout(ELSEWHERE)                                      # and its repository on the disk
 
     def repository(self, cwd: str, trees) -> None:
-        """Every worktree of `trees` a clean checkout of its own; `cwd` located in MAIN; the list in each."""
+        """Every worktree of `trees` a clean checkout of its own, on the disk as git makes them (the first one holds the
+        repository); `cwd` located in MAIN; the list in each."""
+        common = self.fs.add_checkout(trees[0][0])                           # the repository's own directory
+        for folder, *_fields in trees[1:]:                                   # each other worktree
+            self.fs.add_worktree(folder, common, folder.rsplit("/", 1)[1])   # one of it, and it says so
         listed = porcelain(*trees)                                           # what `worktree list` prints
         for folder, *_fields in trees:                                       # each worktree
             self.checkout(folder, trees)                                     # its own top

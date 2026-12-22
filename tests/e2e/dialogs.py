@@ -15,7 +15,8 @@ from tests.e2e.private_words import private_words                            # h
 
 OPTION = re.compile(r"❯\s*(\d+)\.\s*(.+)")                                   # a highlighted numbered option
 BARE_OPTION = re.compile(r"^\s*❯\s+(\S.*)$")                                  # a highlighted option with no number
-FOOTERS = ("Esc to cancel", "Enter to confirm")                              # the footer of Claude Code's dialogs
+FOOTERS = ("esc to cancel", "enter to confirm")                              # the footer of Claude Code's dialogs, in
+                                                                             # small letters: since 2.1.353 one is
 ROWS_ABOVE_FOOTER = 8                                                        # where an unnumbered option is looked for
 
 
@@ -28,7 +29,7 @@ def highlighted(screen: str) -> "str | None":
         match = OPTION.search(line)                                          # `❯ 1. Yes`
         if match:                                                            # found
             return match.group(2).strip()                                    # its text
-    footer = next((i for i, line in enumerate(lines) if any(f in line for f in FOOTERS)), None)  # the dialog's last row
+    footer = next((i for i, line in enumerate(lines) if any(f in line.lower() for f in FOOTERS)), None)  # its last row
     if footer is None:                                                       # no dialog drawn
         return None                                                          # nothing
     for line in reversed(lines[max(0, footer - ROWS_ABOVE_FOOTER):footer]):  # only the rows just above the footer
@@ -41,7 +42,7 @@ def highlighted(screen: str) -> "str | None":
 def dialog_open(screen: str) -> bool:
     """A dialog is on the screen: a highlighted numbered option, or a footer that says Esc cancels. A numbered
     list in Claude's own answer has no `❯` on it, so it is not taken for a dialog."""
-    return OPTION.search(screen) is not None or any(f in screen for f in FOOTERS)  # the marks of a dialog
+    return OPTION.search(screen) is not None or any(f in screen.lower() for f in FOOTERS)  # the marks of a dialog
 
 
 def folder_forms(folder: Path, home: Path) -> "list[str]":

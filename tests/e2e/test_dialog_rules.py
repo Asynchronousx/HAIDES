@@ -15,6 +15,8 @@ PUSH = "Bash command\n git push --dry-run\n Do you want to proceed?\n ❯ 1. Yes
 PICKER = "Resume a conversation\n ❯ 1. spike conversation\n   2. another one\n Esc to cancel"  # made up
 TRUST = (" Accessing workspace:\n /home/user/.cache/ade-e2e/P\n Quick safety check: Is this a project you created or "
          "one you trust?\n ❯ No, exit\n   Yes, I trust this folder\n Enter to confirm · Esc to cancel")  # 2.1.322's shape
+TRUST_SMALL = (" Trust this folder?\n\n /home/user/.cache/ade-e2e/P\n\n Files here can run code without asking.\n\n "
+               "❯ No, exit\n   Yes, I trust this folder\n\n enter to confirm · esc to cancel")  # since 2.1.353
 ECHOED = ("❯ Add one line to scratch-2.txt\n● Write(scratch-2.txt)\n" + "x\n" * 9 +
           " Do you want to create scratch-2.txt?\n ❯ 1. Yes\n   3. No\n Esc to cancel · Tab to amend")  # run F's shape
 HOME, FOLDER = Path("/home/user"), Path("/home/user/.cache/ade-e2e/P")       # made up
@@ -66,12 +68,14 @@ def fake_person(tmp_path: Path, screen: str) -> AutoPerson:
     return person                                                            # ready to answer
 
 
-def test_rule_a_only_the_trust_dialog_of_the_run_s_own_folder():
-    """A trust dialog is recognised only when it names the run's folder; its unnumbered selected option is read."""
-    assert is_trust_dialog(TRUST, FOLDER, HOME) is True                      # names the folder
-    assert is_trust_dialog(TRUST, HOME / "other", HOME) is False             # names another one
+@pytest.mark.parametrize("shape", [TRUST, TRUST_SMALL], ids=["2.1.322", "2.1.353"])
+def test_rule_a_only_the_trust_dialog_of_the_run_s_own_folder(shape):
+    """A trust dialog is recognised only when it names the run's folder; its unnumbered selected option is read,
+    whether its footer begins with a capital or not."""
+    assert is_trust_dialog(shape, FOLDER, HOME) is True                      # names the folder
+    assert is_trust_dialog(shape, HOME / "other", HOME) is False             # names another one
     assert is_trust_dialog(PERMISSION, FOLDER, HOME) is False                # not a trust dialog at all
-    assert highlighted(TRUST) == "No, exit"                                  # the default is No
+    assert highlighted(shape) == "No, exit" and dialog_open(shape)           # the default is No, and it is a dialog
 
 
 def test_the_selected_option_is_never_the_echoed_prompt():

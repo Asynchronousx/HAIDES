@@ -11,7 +11,6 @@ import posixpath                                                             # p
 from typing import Awaitable, Callable, Sequence                             # the status reader; the lines
 
 from ade.adapters.fs_reader import BinaryFile, FsReader                      # an untracked file; one not text
-from ade.adapters.git_reader import GitReader                                # raw git output
 from ade.adapters.highlighter import Highlighter                             # the five syntax classes
 from ade.model.changes import Status, StatusReport                           # what git says of the file
 from ade.model.difftext import Line, cap_lines, parse_diff, untracked_as_added  # one file's lines
@@ -19,21 +18,29 @@ from ade.model.paths import OutsideRoot                                      # t
 from ade.model.settings import DIFF_MAX_BYTES, DIFF_MAX_LINES                # the caps per file's diff
 from ade.model.state import FileDiffState, LineState                         # the page's shapes
 from ade.model.session import Row                                            # a session
-from ade.usecases._checkout import NOT_A_REPOSITORY, Failed, Locator, git_problem, literal, problem  # reads, words
+from ade.usecases._checkout import (CLOSED, NOT_A_REPOSITORY, Checkout, Failed, Locator, git_problem,  # reads,
+                                    literal, problem)                        # words
 
 DIFF = ("diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "HEAD", "--")  # git's own lines
 NOTHING = f"{NOT_A_REPOSITORY}: nothing to compare"                          # the note outside a repository
 UNREAD = "the changes could not be read: nothing to compare"                 # the words when git failed
 BINARY_MARK = b"Binary files "                                               # git's line for a binary file
-StatusOf = Callable[..., Awaitable[StatusReport]]                            # `git status` of a root (and paths)
+StatusOf = Callable[..., Awaitable[StatusReport]]                            # `git status` of a checkout (and paths)
+
+
+def unsaid(where: Checkout) -> str | None:
+    """What is said in the place of a checkout's changes: None when git answered there and its changes can be read."""
+    if where.git_dir is not None:                                            # a repository, and git answered
+        return None                                                          # its changes
+    return NOTHING if where.outside else CLOSED if where.closed is not None else UNREAD  # none, not run, or git failed
 
 
 class FileLines:
     """Reads one file's lines for a row; keeps nothing between calls."""
 
-    def __init__(self, git: GitReader, fs: FsReader, locator: Locator, highlighter: Highlighter | None = None):
-        """The readers it asks; with no highlighter every line is one plain piece."""
-        self._git, self._fs, self._locator, self._highlighter = git, fs, locator, highlighter  # the outside world
+    def __init__(self, fs: FsReader, locator: Locator, highlighter: Highlighter | None = None):
+        """The readers it asks, git through `locator`; with no highlighter every line is one plain piece."""
+        self._fs, self._locator, self._highlighter = fs, locator, highlighter  # the outside world
 
     async def read(self, row: Row, path: str, status_of: StatusOf) -> FileDiffState:
         """`path`'s lines against HEAD: confined, then git's status of that one file, then `git diff HEAD` or the
@@ -42,11 +49,13 @@ class FileLines:
         rel = await self._locator.confine(where.root, path)                  # inside, after every link
         if not rel:                                                          # the checkout itself
             raise OutsideRoot("file-diff names a file of the checkout, not the checkout itself")
-        if where.git_dir is None and not where.outside:                      # git failed: an error, with its words
+        said = unsaid(where)                                                 # what stands for its changes, if anything
+        if said == UNREAD:                                                   # git failed: an error, with its words
             raise Failed(where.problem or problem(UNREAD))                   # never drawn as an empty file
-        if where.git_dir is None:                                            # not a repository: nothing to compare
-            return await self._state(rel, (), note=NOTHING)                  # said, not drawn as empty
-        report = await status_of(where.root, rel)                            # what git says of this one file
+        if said is not None:                                                 # not a repository, or git is not run
+            answer = await self._state(rel, (), note=said)                   # said, not drawn as empty
+            return answer if where.closed is None else {**answer, "raw": where.closed}  # with why, on hover
+        report = await status_of(where, rel)                                 # what git says of this one file
         entry = next((e for e in report.entries if e.path == rel), None)     # its record, when it changed
         if entry is None:                                                    # unchanged, or ignored
             return await self._state(rel, (), note="no change against HEAD")  # said, not drawn as empty
@@ -54,7 +63,7 @@ class FileLines:
             return await self._state(rel, (), note=entry.status.value)       # named with its status
         if entry.status is Status.UNTRACKED or report.no_commit:             # git prints nothing for it
             return await self._untracked(where.root, rel)                    # every line added
-        ran = await self._git.run(where.root, *DIFF, literal(rel))           # git's own lines
+        ran = await self._locator.ask(where, *DIFF, literal(rel))            # git's own lines
         if ran.code != 0:                                                    # failed or timed out
             raise Failed(git_problem("diff", ran))                           # with git's words
         if any(line.startswith(BINARY_MARK) for line in ran.stdout.split(b"\n")):  # no lines to draw

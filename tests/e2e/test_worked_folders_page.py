@@ -3,7 +3,8 @@
 in it; a scratch file, a folder gone, a refused write and a clone only built by a command are never offered). The
 head shows `folders` in the branch's place, with its dot, and the list says which is the session's own and which
 were worked in; nothing is shown in their place until one is pressed; a pressed one shows its tree, branch and words,
-and the own comes back.
+and the own comes back. The nested one names a program in its git settings: its tree is shown, and one line says why its
+changes are not.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_worked_folders_page.py [--shots DIR]
 """
@@ -14,16 +15,26 @@ from pathlib import Path                                                     # t
 
 import pytest                                                                # the `browser` marker
 
+from tests.e2e.pane_page import command                                      # a command as a click sends it
 from tests.e2e.person import AutoPerson                                      # headless Chrome on the page
 from tests.e2e.test_window import until                                      # a page condition
 from tests.e2e.test_worktree_switch import HEAD, LIST, ROOT, click, opened, scene_app  # the switch's own probes
-from tests.fakes.scenes.worked_folders import CHECKOUT, CLONE                # the start folder; the clone
+from tests.fakes.scenes.worked_folders import CHECKOUT, CLONE, LIB           # the start folder; the clone; the nested
 
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
 TREE = "[...document.querySelectorAll('#files .tree-line')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())"
 OWN_LINES = ["vendor", "notes.md"]                                         # project-1's top
 ROWS = [["~/project-1", "", "this session's"], ["~/clone-1", "", "worked in by this session"],
         ["~/project-1/vendor/lib-1", "", "worked in by this session"]]       # as the list draws them
+SAID = "git is not run in this folder: its own settings could start a program"  # the one line of a closed folder
+WHY = "filter.made-up.clean (config)"                                        # on hover: the setting and its file
+LINE = """(() => { const e = document.querySelector('#diff-tab .diff-summary');
+  return !!e && !!e.offsetParent && {text: e.innerText, title: e.title, more: e.parentElement.innerText.split('\\n')
+    .filter((t) => t.trim()).length - 1}; })()"""                             # the Diff tab's line: its words, its hover,
+                                                                             # and how many lines more are said
+SIDE = """import('./js/diff.js').then((m) => { const el = document.createElement('div'); m.fillLines(el, ANSWER, '');
+  return [...el.children].map((e) => [e.className, e.innerText || e.textContent, e.title]); })"""  # an answer as the
+                                                                             # file pane draws it
 
 
 async def run(tmp_path, request, checks) -> dict:
@@ -97,3 +108,30 @@ def test_a_pressed_folder_shows_its_tree_and_the_own_comes_back(tmp_path, reques
     assert head.startswith("FILES ~/") and head.endswith("1 other folder main"), head  # its words, branch
     assert seen["folder"] == CLONE                                           # the folder the head names
     assert seen["back"] == CHECKOUT and seen["own tree"] == OWN_LINES        # the own again
+
+
+async def closed_checks(person) -> dict:
+    """The nested clone pressed in the list: its tree, the Diff tab's line, then the changes of a file of it, as the
+    backend answers them and the file pane draws them."""
+    seen, page = {}, person.page                                             # what was found; the page
+    await until(page, f"(() => {{ const h = {HEAD}; return h && !!document.querySelector('#files .wt-folders:not([hidden]) .opener-dot:not([hidden])') && h; }})()")  # pushed
+    await click(person, "#files .wt-folders")                                # the list
+    await until(page, f"{LIST}.open")                                        # open
+    await click(person, f"#files .wt-row[data-folder={json.dumps(LIB)}]")    # the nested one pressed
+    seen["root"] = await until(page, f"{ROOT} === {json.dumps(LIB)} && {ROOT}")  # shown
+    seen["tree"] = await until(page, f"(() => {{ const t = {TREE}; return t.includes('a.py') && t; }})()")  # its files
+    await click(person, ".tab-diff")                                         # the Diff tab
+    seen["tab"] = await until(page, LINE)                                    # its line
+    await person.shot("worked-03-closed-diff-tab")
+    answer = await command(page, "file-diff", {"session": "00000002", "path": "a.py"})  # as the file pane asks
+    seen["pane"] = await page.eval(SIDE.replace("ANSWER", json.dumps(answer)))  # and draws
+    return seen                                                              # for the assertions
+
+
+def test_a_folder_whose_settings_name_a_program_says_so_in_one_line(tmp_path, request):
+    # Catches: a closed folder shown as an empty Diff tab or as a failure; the reason missing on hover, said twice, or
+    # spread over the pane; its tree hidden with its changes, or a mark on one of its files.
+    seen = asyncio.run(run(tmp_path, request, closed_checks))
+    assert (seen["root"], seen["tree"]) == (LIB, ["a.py"])                   # its files, no mark
+    assert seen["tab"] == {"text": SAID, "title": WHY, "more": 0}            # one line, and why on hover
+    assert seen["pane"] == [["diff-note", SAID, WHY]]                        # the same in the file pane

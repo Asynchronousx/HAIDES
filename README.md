@@ -187,9 +187,9 @@ macOS and Windows: later. One file for each system:
 
 | system | file | install |
 |---|---|---|
-| Ubuntu, Debian | [`HAIDES_0.1.0_amd64.deb`](https://github.com/Asynchronousx/HAIDES/releases/latest/download/HAIDES_0.1.0_amd64.deb) | `sudo apt install ./HAIDES_0.1.0_amd64.deb` |
-| Fedora | [`HAIDES-0.1.0.x86_64.rpm`](https://github.com/Asynchronousx/HAIDES/releases/latest/download/HAIDES-0.1.0.x86_64.rpm) | `sudo dnf install ./HAIDES-0.1.0.x86_64.rpm` |
-| any distribution | [`HAIDES-0.1.0-x86_64.AppImage`](https://github.com/Asynchronousx/HAIDES/releases/latest/download/HAIDES-0.1.0-x86_64.AppImage) | make it executable and start it |
+| Ubuntu, Debian | [`HAIDES_0.1.0_amd64.deb`](https://github.com/Asynchronousx/HAIDES/releases/download/v0.1.0/HAIDES_0.1.0_amd64.deb) | `sudo apt install ./HAIDES_0.1.0_amd64.deb` |
+| Fedora | [`HAIDES-0.1.0.x86_64.rpm`](https://github.com/Asynchronousx/HAIDES/releases/download/v0.1.0/HAIDES-0.1.0.x86_64.rpm) | `sudo dnf install ./HAIDES-0.1.0.x86_64.rpm` |
+| any distribution | [`HAIDES-0.1.0-x86_64.AppImage`](https://github.com/Asynchronousx/HAIDES/releases/download/v0.1.0/HAIDES-0.1.0-x86_64.AppImage) | make it executable and start it |
 
 The deb and the rpm add HAIDES to your applications on install. The AppImage joins them with these lines, `A` being
 the path where you put it:

@@ -8,7 +8,7 @@ from pathlib import Path                                                     # f
 import pytest                                                                # parametrised sides
 
 from ade.adapters import fs_reader                                           # its look at the path, stood in for
-from ade.adapters.fs_reader import BinaryFile, FsReader                      # under test
+from ade.adapters.fs_reader import BinaryFile, FsReader, Shifting            # under test
 from ade.model.tree import DIR, FILE, LINK, DirEntry                         # what a listing holds
 from tests.fakes.fs_reader import FakeFsReader                               # the same contract, in memory
 
@@ -81,6 +81,20 @@ def test_binary_and_unreadable_files_are_typed_errors(checkout):
         asyncio.run(reader.list_dir(f"{root}/absent", root))
 
 
+def test_read_bytes_is_the_same_bounded_read_of_any_file(checkout):
+    """A file that is not text comes whole, or up to `max_bytes` and said cut; a link is read through; a folder and a
+    missing file raise as for a text. Would catch: a picture refused as `not text`, a second read with no bound."""
+    reader, root = checkout                                                  # either side
+    read = lambda rel, n: asyncio.run(reader.read_bytes(f"{root}/{rel}", n))  # one read
+    whole = b"\x00\x01"                                                      # what the checkout's file holds
+    assert read("bin.dat", 1024) == (whole, False) and read("bin.dat", len(whole)) == (whole, False)  # whole
+    assert read("bin.dat", 1) == (whole[:1], True) and read("inside-link", 5) == (b"print", True)  # cut
+    assert read("src/empty.txt", 10) == (b"", False)                         # nothing in it
+    for rel, error in (("src", IsADirectoryError), ("absent.txt", FileNotFoundError)):  # the system's errors
+        with pytest.raises(error):
+            read(rel, 1024)
+
+
 def test_resolve_follows_every_link_for_the_confinement_check(checkout, tmp_path):
     """The absolute path after every link, through a linked folder too; a link out of the checkout resolves out
     of it (the caller then refuses it); a missing path raises. Would catch: a path confined before its links
@@ -94,12 +108,49 @@ def test_resolve_follows_every_link_for_the_confinement_check(checkout, tmp_path
             resolve(rel)
 
 
+def test_kind_of_says_what_the_name_itself_is(checkout):
+    """A file, a folder, a link whatever it leads to, there or not; a name under a link is looked at where that leads;
+    nothing there, or a file on the way, is None; a folder seen from inside is one. Would catch: a link taken for what
+    it leads to, or for nothing; a file taken for a folder that can be entered."""
+    reader, root = checkout                                                  # either side
+    kinds = {"src/app.py": FILE, "src": DIR, "inside-link": LINK, "dir-link": LINK, "dangling-out": LINK,
+             "dir-link/app.py": FILE, "absent": None, "absent/x": None, "src/app.py/x": None, "src/.": DIR,
+             "src/app.py/.": None}                                           # each by its name
+    assert {rel: asyncio.run(reader.kind_of(f"{root}/{rel}")) for rel in kinds} == kinds  # never followed
+
+
+def test_resolve_shared_leaves_out_what_each_process_sees_as_its_own(checkout):
+    """The answer of `resolve` for a path that is the same for every program, links and `..` followed in the system's
+    order; `Shifting` when a step of the way lies in `/proc` or `/dev`: as written, in a link, on the way in or out again.
+    Would catch: a path judged in this process that leads another one somewhere else."""
+    reader, root = checkout                                                  # either side
+    ask = lambda path: asyncio.run(reader.resolve_shared(path))              # one path
+    if isinstance(reader, FsReader):                                         # on disk
+        link = lambda name, target: os.symlink(target, f"{root}/{name}")     # as `ln -s`
+    else:                                                                    # in memory
+        link = reader.add_link                                               # the same words
+    for name, target in (("own", "/proc/self/cwd"), ("up", "../" * 40 + "proc/self/cwd"), ("open", "/dev/fd/0"),
+                         ("over", "/dev/../"), ("again", "own"), ("ring", "ring"), ("chain", "dir-link/../dir-link")):
+        link(name, target)                                                   # each a link of the checkout
+    for rel in ("src/app.py", "inside-link", "dir-link/../src/./app.py", "chain/app.py", "src//app.py", ""):  # the same
+        assert ask(f"{root}/{rel}") == asyncio.run(reader.resolve(f"{root}/{rel}")), rel  # for every program
+    for path in ("/proc/self/cwd", "/dev/fd/0", f"{root}/own", f"{root}/up/src", f"{root}/open",
+                 f"{root}/over", f"{root}/again/src"):                       # each by another way
+        with pytest.raises(Shifting):                                        # not looked at
+            ask(path)
+    for path, error in ((f"{root}/absent", FileNotFoundError), (f"{root}/ring", OSError),
+                        (f"{root}/dangling-out", FileNotFoundError)):        # as `resolve` says it
+        with pytest.raises(error):
+            ask(path)
+
+
 def test_a_named_pipe_is_not_read(tmp_path):
     """A pipe in a checkout is `BinaryFile` («not a regular file»), never opened.
     Would catch: the backend blocked for ever opening a FIFO nobody writes to."""
     os.mkfifo(tmp_path / "pipe")                                             # a named pipe
-    with pytest.raises(BinaryFile, match="not a regular file"):              # refused before opening
-        asyncio.run(FsReader().read_text(str(tmp_path / "pipe"), 1024))
+    for read in (FsReader().read_text, FsReader().read_bytes):               # as text, or as bytes
+        with pytest.raises(BinaryFile, match="not a regular file"):          # refused before opening
+            asyncio.run(read(str(tmp_path / "pipe"), 1024))
 
 
 def test_a_file_swapped_for_a_pipe_after_the_look_never_blocks_the_read(tmp_path, monkeypatch):

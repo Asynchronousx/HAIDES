@@ -83,7 +83,7 @@ function draw(panel, signed) {
   const keep = files.anchor(), had = filter.held();                  // where the person was; the filter's keys
   if (!panel && signed) return loading.hold(scroller, sign);         // read under way: the sign, kept in place
   if (!panel) { scroller.replaceChildren(); return; }                // nothing selected, or failed: nothing drawn
-  const parts = [div("diff-summary", panel.label)];                  // the summary line, as pushed
+  const parts = [hinted(div("diff-summary", panel.label), panel.raw)];  // the summary line, as pushed
   for (const note of panel.notes) parts.push(problem(note));         // what could not be read, said
   const many = panel.first.length >= panel.shown.filter_from;        // from 12 files on, as pushed
   if (many) parts.push(filter.filterLine(() => files.settle(files.anchor())));  // the filter; then the lines in view
@@ -102,8 +102,17 @@ function draw(panel, signed) {
  * @returns {HTMLElement} the line
  */
 function problem(note) {
-  const el = div("problem", note.message);                           // yellow, as written
-  if (note.raw) el.title = note.raw;                                 // the raw output, on hover
+  return hinted(div("problem", note.message), note.raw);             // yellow, as written; the raw output on hover
+}
+
+/**
+ * A line with more to say on hover, when there is more.
+ * @param {HTMLElement} el the line
+ * @param {string|null|undefined} raw what the hover says
+ * @returns {HTMLElement} the same line
+ */
+function hinted(el, raw) {
+  if (raw) el.title = raw;                                           // as written
   return el;                                                         // placed by the caller
 }
 
@@ -154,7 +163,7 @@ export function fillLines(el, answer, lead) {
   if (!answer.ok) { el.replaceChildren(div("problem", answer.error)); return; }  // a failure, said
   const result = answer.result;                                      // `FileDiffState`
   const parts = result.lines.map((line) => diffLine(line, lead));    // each line, with its ground
-  if (result.note) parts.push(div("diff-note", result.note));        // «binary», «no change against HEAD», …
+  if (result.note) parts.push(hinted(div("diff-note", result.note), result.raw));  // «binary», «no change …», …
   if (result.cut) parts.push(div("diff-more", result.more ? `… ${result.more} more lines` : "… more lines"));  // cut
   el.replaceChildren(...parts);                                      // replaced whole
 }

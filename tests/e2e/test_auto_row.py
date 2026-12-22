@@ -33,6 +33,7 @@ SHOWN = """(() => { const p = document.querySelector('.panel-new'), col = p.getB
 OPEN = "(document.dispatchEvent(new CustomEvent('ade:panel', {detail: 'new'})), 1)"  # `+`, as the bar's press
 FOLD = ".panel-new .choice-fold"                                             # the row «Model and effort»
 VALUES = "(v => [v.last_model, v.last_effort])(window.__ade.state().settings.values)"  # the kept choice, as pushed
+IN_TERM = "document.getElementById('term').contains(document.activeElement)"  # the keys are in the pane
 LAUNCHED = "(s => s.split('\\n').filter((l) => l.includes('claude --bg')).pop() || null)(window.__ade.screen())"
 
 
@@ -49,8 +50,7 @@ async def started(person, n: int) -> str:
     await person.key("Enter")                                                # a folder and Enter
     shown = await until(page, LAUNCHED, 15.0)                                # the launch's own line, redacted
     await until(page, "document.getElementById('panel').hidden")             # the panel closed
-    await page.eval("window.__ade.focus()")                                  # the terminal's field
-    await until(page, "document.activeElement.classList.contains('xterm-helper-textarea')")
+    await until(page, IN_TERM)                                               # by itself: what it asks is answered there
     await person.key("Enter")                                                # the launch's one line: it ends
     await until(page, f"window.__ade.state().rows.some((r) => r.id === '{0xc0 + n:08x}') "
                       "&& window.__ade.state().terminal.kind === 'attach'", 15.0)  # listed and attached

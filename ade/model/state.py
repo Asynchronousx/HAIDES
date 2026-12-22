@@ -168,6 +168,7 @@ class FileState(TypedDict):
 class DiffPanel(TypedDict):
     """The Diff tab of the selected session."""
     label: str                                                               # «uncommitted, against HEAD on <branch>»
+    raw: NotRequired[str]                                                    # git is not run there: a setting, on hover
     first: list[FileState]                                                   # this session's files
     listed: list[str]                                                        # touched, not reported by git
     second: list[FileState]                                                  # other changes in this folder
@@ -292,6 +293,7 @@ class FileDiffState(TypedDict):
     cut: bool
     more: int | None                                                         # lines left out by the cap; None: not known
     note: str | None
+    raw: NotRequired[str]                                                    # what the note is about, on hover
 
 
 class FileTextState(TypedDict):

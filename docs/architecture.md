@@ -53,7 +53,8 @@ give it fakes instead. Some of them:
 |---|---|
 | `ade/adapters/claude_cli.py` | the `claude` executable: the list, a start, a resume, an attach line, stop, restart, delete, recent output, two checks of the installation |
 | `ade/adapters/pty_bridge.py` | a pty running a command line: read, write, resize, close; the one module that writes to a pty |
-| `ade/adapters/git_reader.py` | `git`, with a fixed list of read-only subcommands |
+| `ade/adapters/git_reader.py` | `git`, with a fixed list of read-only subcommands; no hook, nothing fetched, and no other repository than the folder's own; in a folder that is not the session's, none of the person's settings but those that say which files count as changed |
+| `ade/adapters/git_place.py` | the disk, through the reader below: which repository a folder belongs to, and what of it is not known to be harmless; no git is run for it |
 | `ade/adapters/fs_reader.py`, `ade/adapters/fs_watch.py` | listing and reading a checkout; its changes, as debounced events |
 | `ade/adapters/transcript_reader.py` | a session's transcript and its subagents' files, under Claude Code's config folder, read only; the newest transcripts, listed |
 | `ade/adapters/fork_source.py` | a fork's job file under Claude Code's config folder (`jobs/<short id>/state.json`), read only: the conversation it was copied from |
@@ -310,6 +311,9 @@ Each rule is proved to fire on made-up files in `tests/guard/test_matchers.py` (
   the client's launcher; `claude`, `git`, `fc-list` and `dconf` are named only by the adapter that runs each; git runs
   read-only subcommands only; only the pty's module writes to a pty, and the calls that type into a pty stand at fixed
   call sites; aiohttp, watchfiles and Pygments are imported only where they belong, and no other network module is.
+- **Where git is run** (`tests/guard/rules_git.py`): only `ade/usecases/_asked.py` has git run, in a session's own folder,
+  and in another one after a look at it; a caller that would have it run in any other way is refused
+  (`docs/security.md` says why).
 - **The page**: `fetch` and `WebSocket` only in `js/api`; every command name a literal of the table; imports are
   sibling modules or the vendored widget; the radius only through its variable.
 - **The shell**: only `shell/backend.js` starts a process (the rule also allows a `cli.js`, which the tree does not

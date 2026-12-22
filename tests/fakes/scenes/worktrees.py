@@ -48,4 +48,6 @@ def prepare(adapters, root: Path) -> None:
     fs, git = FakeFsReader(CHECKOUT), WorktreeGit()                          # the disk; git per folder
     for folder in WORKTREES:                                                 # each worktree
         _worktree(git, fs, folder)                                           # its files and its answers
+    common = fs.add_checkout(CHECKOUT)                                       # the repository, in its own worktree
+    fs.add_worktree(SIDE, common, "project-1-side"), fs.add_worktree(AGENT, common, "agent-1")  # the two others
     adapters.fs, adapters.git = fs, git                                      # replaced

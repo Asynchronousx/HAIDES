@@ -33,7 +33,7 @@ from ade.model.view import drop_pick, picked                                 # t
 from ade.model.worktree_state import WorktreesState, WorktreeState           # what the page receives
 from ade.model.worked_folders import candidates                              # the folders worked in
 from ade.model.worktrees import Worktree, accepted, parse_worktrees, switch_rows, switch_state  # the rules
-from ade.usecases._checkout import NOT_A_REPOSITORY, Locator, git_problem, problem  # the own checkout; git's words
+from ade.usecases._checkout import NOT_A_REPOSITORY, Checkout, Locator, git_problem, problem  # the own checkout; words
 from ade.usecases.worked_folders import WorkedFolders                        # the checkouts worked in
 from ade.usecases.view import ViewHub                                        # the view; the pushed Files
 
@@ -55,7 +55,7 @@ class Worktrees:
 
     def __init__(self, git: GitReader, fs: FsReader, hub: ViewHub, home: str, log: Log):
         """Nothing read until `follow`. `home` is the environment's (the launcher's): folders are pushed `~/…`."""
-        self._git, self._fs, self._hub, self._home, self._log = git, fs, hub, home, log  # what it asks
+        self._fs, self._hub, self._home, self._log = fs, hub, home, log      # what it asks
         self._locator = Locator(git, fs)                                     # the session's own checkout, never a pick
         self._lists: dict[str, _Listed] = {}                                 # key → its list as last read
         self._gone: dict[str, Problem] = {}                                  # key → a dropped pick's note, said once
@@ -232,18 +232,18 @@ class Worktrees:
     async def _read(self, row: Row) -> tuple[Worktree, ...] | None:
         """Read `row`'s list now and keep it; None when it could not be read (kept as one worktree)."""
         own = await self._locator.locate_own(row)                            # git's resolved top, never a pick
-        trees, said = await self._list(own.root) if own.git_dir is not None else (None, None)  # a repository's
+        trees, said = await self._list(own) if own.git_dir is not None else (None, None)  # a repository's
         await self._learn_homes()                                            # the home resolved, once
         self._lists[row.key] = _Listed(own.root, trees or (), await self._shown(row.cwd), said)  # kept for the head
         return trees                                                         # None: not read
 
-    async def _list(self, root: str) -> tuple[tuple[Worktree, ...] | None, Problem | None]:
-        """`git worktree list --porcelain -z` in the repository `root`, parsed, and no problem; when git fails, is cut
+    async def _list(self, own: Checkout) -> tuple[tuple[Worktree, ...] | None, Problem | None]:
+        """`git worktree list --porcelain -z` in the session's checkout, parsed, and no problem; when git fails, is cut
         or times out, None (logged) and the head's note with git's words (`git_problem`); when git cannot run or
         what it printed does not parse, the reason's own words. Git saying «not a git repository»: outside any
         repository now, so no note."""
         try:
-            ran = await self._git.run(root, *LIST)                           # bounded, read-only
+            ran = await self._locator.ask(own, *LIST)                        # bounded, read-only
         except OSError as error:                                             # no git, or the folder is gone
             return self._failed(error, problem(f"git worktree list could not run: {error}", str(error), KIND))
         if ran.code != 0 or ran.cut:                                         # failed, timed out, or overlong

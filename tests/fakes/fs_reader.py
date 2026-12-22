@@ -6,7 +6,7 @@ from __future__ import annotations
 import errno                                                                 # the system's error numbers
 import posixpath                                                             # path arithmetic only
 
-from ade.adapters.fs_reader import FsReader, _decoded, _inside               # the adapter it stands for; its rules
+from ade.adapters.fs_reader import FsReader, Shifting, _decoded, _inside, _shifting  # the adapter; its rules
 from ade.model.tree import DIR, FILE, LINK, DirEntry                         # what a listing holds
 
 _MAX_HOPS = 40                                                               # links followed before «too many levels»
@@ -45,6 +45,27 @@ class FakeFsReader:
         self._folder(posixpath.dirname(full))                                # its folder
         self.links[full] = target                                            # as written
         return full                                                          # for the test
+
+    def add_checkout(self, top: str, settings: str = "", git_dir: str = ".git") -> str:
+        """A repository at `top`, as much of it as is looked at without git: a branch, objects, refs, its settings. In
+        `<top>/.git`, or in `git_dir`, which the file `.git` then names. The git directory's path."""
+        there = posixpath.join(top, git_dir)                                 # beside the files, or elsewhere
+        self.add_file(f"{there}/HEAD", "ref: refs/heads/main\n")             # a branch
+        self.add_dir(f"{there}/objects"), self.add_dir(f"{there}/refs")      # the two that make it one
+        self.add_file(f"{there}/config", settings)                           # what it says
+        if git_dir != ".git":                                                # kept elsewhere
+            self.add_file(f"{top}/.git", f"gitdir: {git_dir}\n")             # where
+        return there                                                         # for a worktree of it
+
+    def add_worktree(self, top: str, common: str, name: str = "side") -> str:
+        """A linked worktree at `top` of the repository whose git directory is `common`, as `git worktree add` makes it:
+        each names the other. Its own git directory's path."""
+        own = f"{common}/worktrees/{name}"                                   # in the repository's
+        self.add_file(f"{own}/HEAD", "ref: refs/heads/side\n")               # its own branch
+        self.add_file(f"{own}/commondir", "../..\n")                         # the rest is the repository's
+        self.add_file(f"{own}/gitdir", f"{top}/.git\n")                      # whose it is
+        self.add_file(f"{top}/.git", f"gitdir: {own}\n")                     # and where its own is
+        return own                                                           # for the test
 
     async def list_dir(self, path: str, root: str) -> list[DirEntry]:
         """The names directly in `path`, a link listed (never followed) with `outside` as the real one sets it."""
@@ -93,15 +114,40 @@ class FakeFsReader:
 
     async def read_text(self, path: str, max_bytes: int) -> tuple[str, bool]:
         """The text up to `max_bytes` and whether it was cut, by the real reader's rule."""
+        data, cut = self._bytes(path, max_bytes)                             # its bytes
+        return _decoded(path, data, cut), cut                                # as text, or named
+
+    async def read_bytes(self, path: str, max_bytes: int) -> tuple[bytes, bool]:
+        """The bytes up to `max_bytes` and whether the file was cut."""
+        return self._bytes(path, max_bytes)                                  # as on disk
+
+    def _bytes(self, path: str, max_bytes: int) -> tuple[bytes, bool]:
+        """One bounded read; a folder raises as the real one does."""
         real = self._real(path, strict=True)                                 # links followed
-        if real in self.dirs:                                                # a folder is no text
+        if real in self.dirs:                                                # a folder holds no bytes
             raise IsADirectoryError(errno.EISDIR, "Is a directory", path)    # as the real one says
-        data = self.files[real][:max_bytes + 1]                              # bounded
-        return _decoded(path, data[:max_bytes], len(data) > max_bytes), len(data) > max_bytes
+        return self.files[real][:max_bytes], len(self.files[real]) > max_bytes  # bounded
+
+    async def kind_of(self, path: str) -> str | None:
+        """What the name itself is, its folders' links followed, its own not; None when nothing is there. `<folder>/.` is
+        the folder, and nothing for a file."""
+        folder, name = posixpath.split(path)                                 # where it is, and what
+        try:
+            place = self._real(folder, strict=True)                          # its folder
+        except OSError:                                                      # not even that
+            return None                                                      # nothing
+        if name == ".":                                                      # seen from inside
+            return DIR if place in self.dirs else None                       # only a folder is
+        place = posixpath.join(place, name)                                  # the name in it
+        return LINK if place in self.links else DIR if place in self.dirs else FILE if place in self.files else None
 
     async def resolve(self, path: str) -> str:
         """The path with every link followed; `FileNotFoundError` when it does not exist."""
         return self._real(path, strict=True)                                 # as `realpath(strict=True)`
+
+    async def resolve_shared(self, path: str) -> str:
+        """The same; `Shifting` when a step of the way lies where each process sees its own, by the real reader's rule."""
+        return self._real(path, strict=True, shared=True)                    # nothing of that is in memory
 
     async def program_of(self, pid: int, root: str = "/proc") -> str | None:
         """The program `programs` gives the pid (empty by default: no pid has one), or None; never the real `/proc`."""
@@ -119,9 +165,9 @@ class FakeFsReader:
                 break                                                        # done
             path = posixpath.dirname(path)                                   # its parent
 
-    def _real(self, path: str, strict: bool, hops: int = 0) -> str:
+    def _real(self, path: str, strict: bool, hops: int = 0, shared: bool = False) -> str:
         """`os.path.realpath`: segment by segment, `..` after the links before it; with `strict`, the result
-        must exist."""
+        must exist; with `shared`, no step may lie where each process sees its own."""
         current = "/"                                                        # from the top
         for part in path.split("/"):                                         # each segment as written
             if part in ("", "."):                                            # nothing to do
@@ -130,10 +176,13 @@ class FakeFsReader:
                 current = posixpath.dirname(current)                         # the parent
                 continue                                                     # the next one
             current = posixpath.join(current, part)                          # one step down
+            if shared and _shifting(current):                                # not what another program would find
+                raise Shifting(errno.EACCES, "another place for each process", path)  # as the real one says
             if current in self.links:                                        # a link: follow it
                 if hops >= _MAX_HOPS:                                        # a loop of links
                     raise OSError(errno.ELOOP, "Too many levels of symbolic links", path)
-                current = self._real(posixpath.join(posixpath.dirname(current), self.links[current]), False, hops + 1)
+                current = self._real(posixpath.join(posixpath.dirname(current), self.links[current]), False, hops + 1,
+                                     shared)                                 # by the same rule
         if strict and current not in self.files and current not in self.dirs:  # nothing there
             raise FileNotFoundError(errno.ENOENT, "No such file or directory", path)
         return current                                                       # absolute

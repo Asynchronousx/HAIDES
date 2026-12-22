@@ -10,6 +10,7 @@ import pytest                                                                # p
 
 from tests import conftest                                                   # the failing `claude`
 from tests.guard import measure, rules_outside, rules_page, rules_py         # the rules and the measurements
+from tests.guard import rules_git                                            # where git is asked
 from tests.guard import rules_shell                                          # the shell's
 from tests.guard import rules_tags                                           # no build tag in the prose
 from tests.guard.exceptions import ALLOWED, PENDING_SITES                    # the exceptions
@@ -18,7 +19,8 @@ REPO = Path(__file__).resolve().parents[1]                                   # t
 RULES = {                                                                    # name → rule(root) → violations
     "py-sizes": rules_py.py_sizes, "layers": rules_py.layers, "pty-only-in-bridge": rules_py.pty_only_in_bridge,
     "call-sites": rules_py.call_sites, "named-executables": rules_py.named_executables,
-    "git-allow-list": rules_py.git_allow_list, "outside-calls": rules_outside.outside_calls,
+    "git-allow-list": rules_py.git_allow_list, "git-asked": rules_git.git_asked,
+    "outside-calls": rules_outside.outside_calls,
     "dependencies": rules_outside.dependencies, "retired-word": rules_outside.retired_word,
     "host-names": rules_outside.host_names,
     "layer-package": rules_py.layer_package, "page-extension-import": rules_page.page_extension_import,

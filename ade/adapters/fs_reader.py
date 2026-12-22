@@ -3,8 +3,8 @@ Beside them, one link read for the session list: the program a process runs (`pr
 
 Confinement is the caller's rule: it resolves a path here, then asks `model.paths.is_inside`. The disk is
 read in a worker thread, so a large folder or file never stalls the loop. The caps of `model.settings` are the
-caller's: `list_dir` is uncapped (the model counts what its cap leaves out) and `read_text` reads at most the
-`max_bytes` it is given.
+caller's: `list_dir` is uncapped (the model counts what its cap leaves out), `read_text` and `read_bytes` read at most
+the `max_bytes` they are given.
 """
 from __future__ import annotations
 
@@ -17,8 +17,16 @@ import stat                                                                  # a
 from ade.model.tree import DIR, FILE, LINK, DirEntry                         # what a listing holds
 
 
+HOPS = 40                                                                    # links followed one after the other
+SHIFTING = ("/proc", "/dev")                                                 # each process sees its own there
+
+
 class BinaryFile(ValueError):
     """A file that is not text: named, not drawn."""
+
+
+class Shifting(PermissionError):
+    """A path that is another place for each process: what is read there is not what another program reads."""
 
 
 def _inside(path: str, root: str) -> bool:
@@ -87,7 +95,7 @@ def _holding(folder: str, path: str, most: int) -> list[tuple[str, str]] | None:
     return found                                                             # nothing opened, nothing below listed
 
 
-def _read(path: str, max_bytes: int) -> tuple[str, bool]:
+def _read(path: str, max_bytes: int) -> tuple[bytes, bool]:
     """The read itself, in a worker thread: one open that never waits (`O_NONBLOCK`: a pipe nobody writes to opens at
     once), then the OPEN file is looked at, so that nothing swapped in after a look is read: a folder raises
     `IsADirectoryError`, anything but a regular file `BinaryFile` (a device is thus opened once before it is
@@ -106,8 +114,53 @@ def _read(path: str, max_bytes: int) -> tuple[str, bool]:
         raise                                                                # as raised
     with handle:                                                             # closes the descriptor with it
         data = handle.read(max_bytes + 1)                                    # bounded
-    cut = len(data) > max_bytes                                              # more was there
-    return _decoded(path, data[:max_bytes], cut), cut                        # the text, and whether it was cut
+    return data[:max_bytes], len(data) > max_bytes                           # the bytes; whether more was there
+
+
+def _text(path: str, max_bytes: int) -> tuple[str, bool]:
+    """The same read, as text: in the same worker thread."""
+    data, cut = _read(path, max_bytes)                                       # its bytes
+    return _decoded(path, data, cut), cut                                    # the text, and whether it was cut
+
+
+def _kind(path: str) -> str | None:
+    """What the name itself is, in a worker thread: nothing is followed, nothing is opened."""
+    try:
+        mode = os.lstat(path).st_mode                                        # one look, at the name
+    except (FileNotFoundError, NotADirectoryError):                          # nothing there
+        return None                                                          # said, not raised
+    return LINK if stat.S_ISLNK(mode) else DIR if stat.S_ISDIR(mode) else FILE  # a pipe or a device counts as a file
+
+
+def _shifting(path: str) -> bool:
+    """Whether the absolute `path` lies where each process sees its own (`/proc/self`, `/dev/fd`)."""
+    return any(_inside(path, base) for base in SHIFTING)                     # by whole names
+
+
+def _shared(path: str) -> str:
+    """The absolute `path` with every link followed, in a worker thread, one name after the other as the system goes:
+    `Shifting` as soon as a name on the way lies where each process sees its own."""
+    done, left, hops = "/", path.split("/")[::-1], 0                         # known so far; the names to go, last first
+    while left:                                                              # the next name
+        name = left.pop()                                                    # as written
+        if name in ("", ".", ".."):                                          # none, or one up from where the links led
+            done = os.path.dirname(done) if name == ".." else done           # the root is its own parent
+            continue                                                         # the next one
+        here = os.path.join(done, name)                                      # one down
+        if _shifting(here):                                                  # what follows would be this process's
+            raise Shifting(errno.EACCES, "another place for each process", path)  # nothing there was asked
+        try:
+            said = os.readlink(here)                                         # a link's own text
+        except OSError as error:                                             # no link; or nothing there, or refused
+            if error.errno != errno.EINVAL:                                  # nothing to go through
+                raise                                                        # as the disk says it
+            done = here                                                      # a file or a folder
+            continue                                                         # the next one
+        if (hops := hops + 1) > HOPS:                                        # a ring of links
+            raise OSError(errno.ELOOP, "Too many levels of symbolic links", path)  # as the system
+        done = "/" if said.startswith("/") else done                         # from the top, or from its folder
+        left += said.split("/")[::-1]                                        # its names before the rest
+    return done                                                              # the same for every process
 
 
 def _program(link: str) -> str | None:
@@ -143,12 +196,26 @@ class FsReader:
     async def read_text(self, path: str, max_bytes: int) -> tuple[str, bool]:
         """The file's text up to `max_bytes`, and whether it was cut. Raises `BinaryFile` for a file that is not
         text and `OSError` for one that cannot be read."""
+        return await asyncio.to_thread(_text, path, max_bytes)               # off the loop
+
+    async def read_bytes(self, path: str, max_bytes: int) -> tuple[bytes, bool]:
+        """The file's bytes up to `max_bytes`, and whether it was cut: `read_text`'s read, for a file that is not text.
+        Raises `BinaryFile` for anything but a regular file and `OSError` for one that cannot be read."""
         return await asyncio.to_thread(_read, path, max_bytes)               # off the loop
+
+    async def kind_of(self, path: str) -> str | None:
+        """What the name `path` itself is, `DIR`, `FILE` or `LINK`, never followed; None when nothing is there."""
+        return await asyncio.to_thread(_kind, path)                          # off the loop
 
     async def resolve(self, path: str) -> str:
         """The absolute path after following every link, for the confinement check. Raises `OSError` when it does
         not exist."""
         return await asyncio.to_thread(os.path.realpath, path, strict=True)  # a loop of links raises too
+
+    async def resolve_shared(self, path: str) -> str:
+        """`resolve`, for a path that another program will follow by itself: `Shifting` when a step of the way, as
+        written or in a link, lies in `/proc` or `/dev`, where each process sees its own files."""
+        return await asyncio.to_thread(_shared, path)                        # off the loop
 
     async def program_of(self, pid: int, root: str = "/proc") -> str | None:
         """The program process `pid` runs: the link `<root>/<pid>/exe` as written (` (deleted)` at its end when the

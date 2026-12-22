@@ -3,8 +3,9 @@ which is no repository, and row `00000002`'s conversation working in other folde
 
 - On the disk in memory: `project-1` (`notes.md`, and a clone nested in it, `vendor/lib-1`), the checkouts
   `/home/user/clone-1` (`README.md`, `src/app.py` modified, on `main`), `/home/user/secret-1` and
-  `/home/user/built-1`. Git answers per folder (`tests/fakes/worktree_git.py`): each checkout's top, its status and
-  its one worktree, and the top from `clone-1/src` too; `project-1` itself is no repository.
+  `/home/user/built-1`, each with its repository on that disk. Git answers per folder
+  (`tests/fakes/worktree_git.py`): each checkout's top, its status and its one worktree; `project-1` itself is no
+  repository. `vendor/lib-1` names a program in its own settings, so git is not run there.
 - Row `00000002`'s transcript, each call with its result: a Read in `project-1`, a Write in the scratch folder under
   `/tmp`, a Read in `clone-1/src`, a Read in `vendor/lib-1`, a Write in `/home/user/gone-1` (not on the disk), a
   refused Write in `secret-1`, a Bash line that clones `built-1` and builds it there; then a `frame-link` page, the
@@ -35,11 +36,13 @@ READ_PAGE = "https://claude.ai/artifact/MadeUpReadSlug00000000"              # a
 FIXTURE = Path(__file__).resolve().parents[2] / "fixtures" / "transcript-connector.json"  # the recorded pair
 CHECKOUTS = {CLONE: ("README.md", "src/app.py"), LIB: ("a.py",), SECRET: ("x.txt",), BUILT: ("Makefile",)}  # files
 CHANGED = "src/app.py"                                                       # the clone's one change
+NAMES_ONE = '[filter "made-up"]\n\tclean = made-up-program\n'                # the nested clone's settings
 
 
 def _checkout(git: WorktreeGit, fs: FakeFsReader, folder: str) -> None:
     """One checkout on `main`: its files on the disk, its top, its status, its numbers, its one worktree; the clone
     also with its one modified file's lines, as `scenes/worktrees.py` scripts a worktree."""
+    fs.add_checkout(folder, NAMES_ONE if folder == LIB else "")              # its repository
     for name in CHECKOUTS[folder]:                                           # each with a line
         fs.add_file(f"{folder}/{name}", f"made-up content of {name}\n")
     records = (ordinary(CHANGED.encode()),) if folder == CLONE else ()       # the clone's change, or none
@@ -101,6 +104,5 @@ def prepare(adapters, root: Path) -> None:
     fs.add_file("notes.md", "made-up notes\n")                               # the start folder's own file
     for folder in CHECKOUTS:                                                 # each checkout
         _checkout(git, fs, folder)                                           # its files and its answers
-    git.answer_in(f"{CLONE}/src", *REV_PARSE, stdout=located(CLONE, "src/"))  # the clone's top, from its folder
     adapters.fs, adapters.git = fs, git                                      # replaced
     adapters.transcripts.write(SESSION, _transcript(), project="-home-user-project-1")  # the session's own

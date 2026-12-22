@@ -45,6 +45,25 @@ which is code run as the person: that is what the checks below keep to the perso
 - **An argument that becomes an option.** Every `claude` line is an argument vector run without a shell, its prompt
   after a bare `--`, and a session id or label that begins with `-` is refused (`ade/adapters/claude_cli.py`); git runs
   one list of read-only subcommands (`ade/adapters/git_reader.py`).
+- **A repository whose own settings start a program.** Git obeys the settings of the repository it runs in. The app runs
+  it in the folder a session works in, since Claude Code asked for trust there first, and in the other worktrees of that
+  repository; in any other folder only where each of its settings is on a short list of those that start nothing and
+  lead nowhere else when changes are read (`ade/usecases/_asked.py`, `ade/model/git_settings.py`). Where one is not, git
+  is not run: Files shows the tree, and the Diff tab says so in one line, with the setting and its file on hover. A
+  session opened in such a folder has git run there, since Claude Code asks for trust before it works in it. It asks for
+  each repository by itself, one inside another included. `/cd` asks too before it moves a session to a folder that is
+  not trusted yet, and a «no» keeps the session where it is
+  ([its documentation](https://code.claude.com/docs/en/permissions#project-allow-rules-and-workspace-trust)). Which
+  repository a folder belongs to is read from the disk, with no git (`ade/adapters/git_place.py`), and never taken from
+  what the app was started from. A repository that has no `.git`, whose files lie in a folder like any others, is asked
+  nowhere, the session's own folder included. Wherever the app runs git, it fetches nothing and starts no hook
+  (`ade/adapters/git_reader.py`).
+- **The person's own programs on somebody else's files.** What a person sets up for git holds in every repository: a
+  filter, Git LFS for one, runs on each file that asks for it by name. In a folder that is neither the session's own nor
+  another worktree of its repository, git is therefore run with none of the person's settings nor the machine's, but for
+  those that say which files count as changed (an ignore file, line ends, whose folders are trusted), and no file is
+  written there (`run_apart`, `ade/adapters/git_reader.py`). A file that such a filter keeps is compared there as it
+  lies on the disk: it may be shown as changed, in a fresh clone for example, until git is run in that folder once.
 - **A tampered update.** The desktop window loads the updater only for an `https:` feed, or for the loopback form a
   test build writes; a downloaded file must be the feed's AppImage entry, its sha512 is computed again while it is
   copied, and only then is it renamed over the app; there is no downgrade, no pre-release, no automatic download or
@@ -63,6 +82,9 @@ which is code run as the person: that is what the checks below keep to the perso
   transcripts and the sessions themselves; the account check cannot tell it from the person. That includes a relay
   the person runs that other accounts can reach (an `ssh -D` proxy, an `ssh -L` forward): its sockets are the
   person's, so whatever comes through it passes.
+- **A repository the person trusted.** Once Claude Code was told to trust a folder, its files may run commands there,
+  and git obeys the repository's settings when the app asks it. `claude -p` and the SDK ask nothing: Claude Code counts
+  the folder they run in as trusted, and so does the app.
 - **The machine's administrator.**
 - **A machine where the kernel's TCP table cannot be read** (`/proc/self/net/tcp`). Then every client is refused: the
   browser's window, the desktop window's page and the command-line client alike (`haides <command>` and `haides --stop`

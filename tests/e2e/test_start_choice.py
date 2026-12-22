@@ -73,8 +73,7 @@ async def checks(person, app) -> dict:
     await person.key("Enter")                                                # from the prompt: the launch runs
     seen["screen"] = await until(page, "(s => s.includes('--settings') && s)(window.__ade.screen())", 15.0)
     seen["panel-closed"] = await until(page, "document.getElementById('panel').hidden")
-    await page.eval("window.__ade.focus()")                                  # the terminal's field (nothing sent)
-    await until(page, "document.activeElement.classList.contains('xterm-helper-textarea')")
+    await until(page, "document.activeElement.classList.contains('xterm-helper-textarea')")  # the keys, by itself
     await person.key("Enter")                                                # the launch's one line: it ends
     seen["kept"] = await until(page, "(v => v.last_model && [v.last_model, v.last_effort])(window.__ade.state().settings.values)", 15.0)
     await page.eval("(document.dispatchEvent(new CustomEvent('ade:panel', {detail: 'new'})), 1)")  # again

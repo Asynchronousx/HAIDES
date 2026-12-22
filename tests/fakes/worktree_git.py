@@ -1,11 +1,13 @@
 """A git that answers per folder (the last push, W: the worktree switch): a repository of several worktrees, where
 `rev-parse`, `status`, `--numstat`, a file's `diff` and `worktree list` each print what that folder's git would.
 Every call is recorded with its folder, as the table fake records it; a line no folder scripts falls back to the
-table fake's `answers`, then to its default (not a repository). The `answers` key is unchanged.
+table fake's `answers`, then to its default (not a repository). The `answers` key is unchanged. No made-up repository
+has a submodule, so a line answers alike with the option that keeps git out of them.
 """
 from __future__ import annotations
 
 from ade.adapters.git_reader import GitResult, _argv                         # a git answer; the real refusal
+from ade.usecases._asked import UNOPENED                                     # the options that keep out of submodules
 from tests.fakes.git_reader import FakeGitReader                             # the table fake it extends
 
 LIST = ("worktree list", "--porcelain", "-z")                                # the one line that lists the worktrees
@@ -38,7 +40,7 @@ class WorktreeGit(FakeGitReader):
         """That folder's scripted output; else the table's; `GitRefused` by the real check first."""
         _argv(subcommand, args)                                              # the real refusal, before recording
         self.calls.append((cwd, subcommand, tuple(args)))                    # recorded with its folder
-        line = (subcommand, *args)                                           # what was asked
+        line = (subcommand, *(word for word in args if word not in UNOPENED.get(subcommand, ())))  # no submodule here
         if line in self.folders.get(cwd, {}):                                # scripted in that folder
             return self.folders[cwd][line]                                   # its own answer
         return self.answers.get(line, self.default)                          # the table's, or not a repository

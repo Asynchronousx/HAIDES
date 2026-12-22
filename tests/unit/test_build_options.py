@@ -5,6 +5,7 @@ replaced by recorders). Expected values are written out here.
 import importlib.util                                                        # build.py, by its path
 import json                                                                  # a product file of the check's own
 import sys                                                                   # the loaded module, registered
+import tomllib                                                               # pyproject.toml
 from pathlib import Path                                                     # files
 
 import pytest                                                                # parametrised cases
@@ -15,6 +16,7 @@ build = importlib.util.module_from_spec(SPEC)                                # l
 sys.modules[SPEC.name] = build                                               # its dataclass reads its own module
 SPEC.loader.exec_module(build)                                               # its functions defined
 FEED = "http://127.0.0.1:47431/"                                             # a loopback feed
+VERSION = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]  # the app's own
 
 
 def recorded(monkeypatch) -> list:
@@ -83,7 +85,7 @@ def test_a_normal_build_names_no_feed_and_writes_to_packages(monkeypatch, tmp_pa
     config = json.loads((tmp_path / "work" / "builder-config.json").read_text(encoding="utf-8"))
     assert config["publish"] is None and config["directories"] == {"output": "/out/packages"}
     assert [t["target"] for t in config["linux"]["target"]] == ["AppImage", "deb", "rpm"]
-    assert started[0][1][1][-5:] == ["haides", "0.1.0", "/out/packages", "appimage,deb,rpm", "nofeed"]
+    assert started[0][1][1][-5:] == ["haides", VERSION, "/out/packages", "appimage,deb,rpm", "nofeed"]
 
 
 def test_a_test_build_has_its_folder_feed_version_targets_and_product(monkeypatch, tmp_path):

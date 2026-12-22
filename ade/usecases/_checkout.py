@@ -1,6 +1,8 @@
 """Where a session's reads go: the checkout that contains its folder, and every path confined to it
 after its links were followed. A part of `usecases/changes`, apart because locating and confining is a job of its
-own; `Changes.root` and `Changes.confine` are its public face.
+own; `Changes.root` and `Changes.confine` are its public face. Git is asked through `usecases._asked` alone: in the
+session's own folder as it is, in another one only where it may be. In a folder where it may not, the reads go to that
+folder all the same, and why git has nothing to say is said.
 
 The root git prints has its links resolved (git 2.54 here: run in `/home/…`, where `/home` is a link to `/var/home`,
 it prints `/var/home/…`); the transcripts write paths as the session's folder is spelled, so the root is also given
@@ -13,14 +15,17 @@ from dataclasses import dataclass, replace                                   # a
 from typing import Callable, Iterable                                        # the picks' reader; touched paths
 
 from ade.adapters.fs_reader import FsReader                                  # link resolution, a folder's names
+from ade.adapters.git_place import GitPlaces                                 # a folder's repository, from the disk
 from ade.adapters.git_reader import EXECUTABLE, GitReader, GitResult         # raw git output; git's own name
 from ade.model.paths import SESSION_FOLDER, OutsideRoot, is_inside, relative_to_root  # confinement; the folder's name
 from ade.model.session import Row                                            # a session
 from ade.model.state import Problem                                          # what the page is told
+from ade.usecases._asked import Asked, Closed, NoCheckout                    # git, asked where it may be
 
 GIT_KIND = EXECUTABLE                                                        # a git `Problem`'s kind: the tool's own name
 _LOCATE = ("rev-parse", "--show-toplevel", "--absolute-git-dir", "--show-prefix")  # top, git dir, prefix
 NOT_A_REPOSITORY = "not a git repository"                                    # how git says it (stderr)
+CLOSED = "git is not run in this folder: its own settings could start a program"  # said in the place of its changes
 RAW_MAX_CHARS = 2000                                                         # what a problem shows of raw output
 WORKTREE_SHOWN = "the worktree shown"                                        # how a note names a picked worktree
 
@@ -45,6 +50,12 @@ def problem(message: str, raw: str | None = None, kind: str = GIT_KIND) -> Probl
     return Problem(kind=kind, message=message, raw=raw[:RAW_MAX_CHARS] if raw else None)  # as the page shows it
 
 
+def reason(error: Closed) -> str:
+    """The setting that closes a folder and its file, for the hover: bounded, each character of it one that can be shown
+    (a second name may hold any)."""
+    return "".join(c if c.isprintable() else "?" for c in str(error))[:RAW_MAX_CHARS]  # as the page shows it
+
+
 def git_problem(what: str, ran: GitResult) -> Problem:
     """A git call that did not answer: its exit code (or the timeout, or the cut), and what it printed."""
     why = "timed out" if ran.code is None else ("printed more than it may" if ran.cut else f"exited {ran.code}")
@@ -60,8 +71,10 @@ class Checkout:
     written: str                                                             # the root as the transcripts spell it
     git_dir: str | None                                                      # None: not a repository, or git failed
     problem: Problem | None = None                                           # why there is no git directory
-    outside: bool = False                                                    # git said: not a repository
+    outside: bool = False                                                    # not a repository
     picked: bool = False                                                     # a worktree picked in Files, not its own
+    closed: str | None = None                                                # git is not run there, for this (`reason`)
+    home: str | None = None                                                  # under a pick, the session's own folder
 
 
 def written(cwd: str, prefix: str, root: str) -> str:
@@ -89,12 +102,14 @@ def _located_lines(ran: GitResult) -> list[str] | None:
 
 
 class Locator:
-    """Finds a row's checkout with git and confines paths to it on disk. Keeps one thing between calls: a folder
-    outside any repository, resolved once per path (as `usecases.sessions` keeps a folder's shown form)."""
+    """Finds a row's checkout with git, asks git there, and confines paths to it on disk. Keeps one thing between
+    calls: a folder outside any repository, resolved once per path (as `usecases.sessions` keeps a folder's shown
+    form)."""
 
     def __init__(self, git: GitReader, fs: FsReader):
         """The two readers it asks; no pick is read until `use_picks`."""
-        self._git, self._fs = git, fs                                        # git; the disk
+        self._fs, self._places = fs, GitPlaces(fs)                           # the disk; which repository is where on it
+        self._asked = Asked(git, self._places)                               # git, kept there alone
         self._resolved: dict[str, str] = {}                                  # folder as written → resolved, once each
         self._picks: Callable[[str], str | None] = lambda key: None          # a session's picked worktree
 
@@ -105,11 +120,12 @@ class Locator:
 
     async def locate(self, row: Row) -> Checkout:
         """The checkout the row's reads go to: under a pick, the picked worktree's (git run in its folder, which is
-        then also the spelling of `written`), marked `picked`; else `locate_own`."""
+        then also the spelling of `written`, when it may be asked there), marked `picked`; else `locate_own`."""
         folder = self._picks(row.key)                                        # the worktree Files shows, if another
         if folder is None:                                                   # the session's own
             return await self.locate_own(row)                                # as before the switch
-        return replace(await self._located(folder, WORKTREE_SHOWN), picked=True)  # git's answer there
+        home = posixpath.normpath(row.cwd)                                   # whose worktrees may be asked in
+        return replace(await self._located(folder, WORKTREE_SHOWN, home), picked=True, home=home)  # its answer there
 
     async def locate_own(self, row: Row) -> Checkout:
         """The row's own checkout, whatever is picked (`_located` in its folder)."""
@@ -120,21 +136,35 @@ class Locator:
         return self._picks(row.key) or row.cwd                               # one answer
 
     async def checkout_of(self, folder: str) -> str | None:
-        """The top of the checkout that holds `folder`, as git prints it (links resolved): `git rev-parse` in it, the
-        line `_located` runs; None outside any repository, or when git cannot run or answer there."""
-        try:
-            ran = await self._git.run(folder, *_LOCATE)                      # bounded, read-only
-        except OSError:                                                      # no git, or the folder is gone
-            return None                                                      # no top known
-        lines = _located_lines(ran)                                          # root, git directory, prefix
-        return lines[0] if lines else None                                   # its top, or none
+        """The top of the checkout that holds `folder`, links resolved, as the disk shows it: no git is run, whatever
+        the folder; None outside any repository, and for one that has no files."""
+        place = await self._places.holding(folder)                           # a few looks at the disk
+        return None if place is None or place.bare else place.top            # its top, or none
 
-    async def _located(self, cwd: str, named: str) -> Checkout:
-        """A folder's checkout: `git rev-parse --show-toplevel --absolute-git-dir --show-prefix` in it (git prints
-        the root with its links resolved, and where the folder lies under it); outside a repository, or when git
-        cannot answer, the folder itself resolved on disk, with the reason (`named`: how a note names the folder)."""
+    async def ask(self, where: Checkout, subcommand: str, *args: str) -> GitResult:
+        """Git in the checkout `where`: the session's own, or under a pick another one, looked at again right before.
+        `Failed` with the reason when it may not be asked there any more; `OSError` as the reader raises it."""
         try:
-            ran = await self._git.run(cwd, *_LOCATE)                         # bounded, read-only
+            return await (self._asked.own(where.root, subcommand, *args) if where.home is None  # bounded, read-only
+                          else self._asked.run(where.root, where.home, subcommand, *args))  # the same, where it may be
+        except NoCheckout:                                                   # its `.git` is gone since
+            raise Failed(problem(f"{WORKTREE_SHOWN}: {NOT_A_REPOSITORY}")) from None  # said
+        except Closed as error:                                              # it says something else since
+            raise Failed(problem(CLOSED, reason(error))) from None           # said
+
+    async def _located(self, cwd: str, named: str, home: str | None = None) -> Checkout:
+        """A folder's checkout: `git rev-parse --show-toplevel --absolute-git-dir --show-prefix` in it (git prints
+        the root with its links resolved, and where the folder lies under it); outside a repository, where git may not
+        be asked (`home`: the session's own folder, for another one than that), or when git cannot answer, the folder
+        itself resolved on disk, with the reason (`named`: how a note names the folder)."""
+        try:
+            ran = await (self._asked.own(cwd, *_LOCATE) if home is None      # the session's own; bounded, read-only
+                         else self._asked.run(cwd, home, *_LOCATE))          # another, where it may be asked
+        except NoCheckout as error:                                          # outside any repository, seen on the disk
+            return Checkout(await self._folder(cwd), cwd, None, problem(f"{named}: {NOT_A_REPOSITORY}",
+                                                                        str(error)), True)  # the folder itself
+        except Closed as error:                                              # a repository that git would obey
+            return Checkout(await self._folder(cwd), cwd, None, closed=reason(error))  # its files alone
         except OSError as error:                                             # no git, or the folder is gone
             return Checkout(await self._folder(cwd), cwd, None, problem(f"git cannot run in {named}",
                                                                         str(error)))  # the system's words on hover

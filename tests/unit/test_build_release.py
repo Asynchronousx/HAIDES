@@ -9,6 +9,7 @@ import importlib.util                                                        # b
 import json                                                                  # the made-up product, the configuration
 import shutil                                                                # pyproject.toml, copied
 import sys                                                                   # the loaded module, registered
+import tomllib                                                               # pyproject.toml
 from pathlib import Path                                                     # files
 
 import pytest                                                                # raises
@@ -22,6 +23,7 @@ SHELL = str(REPO / "shell")                                                  # t
 HOME = "https://github.com/Asynchronousx/HAIDES"                             # the repository, as product.json names it
 FEED = f"{HOME}/releases/latest/download"                                    # the feed's base it derives
 LOOPBACK = "http://127.0.0.1:47431/"                                         # a test build's feed
+VERSION = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]  # the app's own
 NAMES = ("HAIDES-0.1.0-x86_64.AppImage", "HAIDES_0.1.0_amd64.deb", "HAIDES-0.1.0.x86_64.rpm")  # the three files
 SUMS = "".join(f"{'0' * 64}  {name}\n" for name in NAMES)                    # `SHA256SUMS`, made up
 APPIMAGE_FEED = (f"version: 0.1.0\nfiles:\n  - url: {NAMES[0]}\n    sha512: bWFkZS11cA==\n    size: 9\n"
@@ -73,7 +75,7 @@ def test_a_release_names_the_repositorys_feed_and_starts_the_inside_half_with_fe
     started = recorded(monkeypatch, tmp_path, {"latest-linux-appimage.yml": APPIMAGE_FEED, "SHA256SUMS": SUMS})
     assert build.main(["packages", "--release", "--app", SHELL]) == 0        # built (recorded)
     assert written_config(tmp_path)["publish"] == {"provider": "generic", "url": FEED}  # the derived base
-    assert started[0][-5:] == ["haides", "0.1.0", "/out/packages", "appimage,deb,rpm", "feed"]  # one run a target
+    assert started[0][-5:] == ["haides", VERSION, "/out/packages", "appimage,deb,rpm", "feed"]  # one run a target
     fixture = (REPO / "tests" / "fixtures" / "app-update-release.yml").read_text(encoding="utf-8")  # the shell's
     assert f"\nurl: {FEED}\n" in fixture                                     # the reconstruction names this base
 

@@ -75,6 +75,16 @@ export function close(focus = true) {
 }
 
 /**
+ * The pane shows what was pressed: the panel closes, and the keys go there once this push is drawn whole. Until then a
+ * card may still stand in the pane (the start card, a session at rest), and what is not displayed takes no focus: the
+ * question a new folder is asked would be read in the pane and answered in the list.
+ */
+function toPane() {
+  close(false);                                                      // the centre comes back
+  queueMicrotask(() => document.dispatchEvent(new CustomEvent("ade:focus", { detail: "terminal" })));  // the keys there
+}
+
+/**
  * Draw the pushed state; called at every push. Nothing is decided here.
  * @param {object} state `model/state.State`
  */
@@ -83,7 +93,7 @@ export function render(state) {
   choice.render(state.settings);                                     // the two lists and the last choice
   dialog = state.settings.folder_dialog === true || host.has();      // the backend's dialog, or the host's
   if (!region) return;                                               // not open: nothing to draw
-  if (starting && state.terminal.kind === starting) return close();  // the pane shows what was pressed: done
+  if (starting && state.terminal.kind === starting) return toPane();  // the pane shows what was pressed: done
   drawFolders();                                                     // the table may have changed
 }
 
