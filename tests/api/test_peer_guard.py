@@ -12,7 +12,8 @@ import aiohttp                                                               # a
 from aiohttp.test_utils import TestServer                                    # an app served as built
 
 from ade import launcher                                                     # the real composition
-from ade.adapters.peer import Owner, PeerReader                              # the reader's answer; the real reader
+from ade.adapters import hosted                                              # the host's real reader
+from ade.adapters.peer import Owner                                          # the reader's answer
 from ade.api import shell_socket, term_socket                                # two socket routes
 from ade.api.access import new_code, same_account                            # the code; the account rule
 from ade.api.control import ROUTE                                            # `/control`
@@ -177,4 +178,4 @@ def test_the_rule_alone_and_the_reader_every_rig_runs():
     assert same_account(4343, 4242) is False                                 # another account
     assert same_account(None, 4242) is False                                 # unreadable, or no line shows it
     assert same_account(0, 4242) is False                                    # the administrator is another account
-    assert type(launcher.Adapters.__dataclass_fields__["peer"].default_factory()) is PeerReader  # real by default
+    assert type(launcher.Adapters.__dataclass_fields__["peer"].default_factory()) is type(hosted.peer())  # the host's

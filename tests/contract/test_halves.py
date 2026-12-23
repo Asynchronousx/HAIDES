@@ -1,7 +1,8 @@
 """One contract, two halves: each second-host class has its first-host class's public names, signatures and kinds
 (a caller cannot tell them apart), and the same construction; the second host's folders are the shared cases'
-(`tests/fixtures/app_folders.json`, which the shell runs too, with the host forced); its two refusals read nothing,
-send nothing, and are said in one sentence (`haides --stop`: one line, exit code 1)."""
+(`tests/fixtures/app_folders.json`, which the shell runs too, with the host forced); its refusal reads nothing,
+sends nothing, and is said in one sentence (`haides --stop`: one line, exit code 1). The second host's owner of a
+connection is `tests/contract/test_mac_peer.py`'s, its openers `tests/contract/test_mac_openers.py`'s."""
 import asyncio                                                               # the two ports' coroutines
 import inspect                                                               # names and signatures
 import json                                                                  # the shared cases
@@ -14,18 +15,24 @@ import pytest                                                                # o
 from ade import __main__ as entry                                            # `haides --stop`
 from ade.adapters import host                                                # the host, forced for `--stop`
 from ade.adapters.backend_end import BackendEnd                              # the first host's halves
+from ade.adapters.browser import Browser
 from ade.adapters.clock import Clock
 from ade.adapters.control_file import ControlInfo                            # a backend, made up
+from ade.adapters.default_app import DefaultApp
 from ade.adapters.env import APP_NAME, AppDirs, Env
+from ade.adapters.file_manager import FileManager
 from ade.adapters.macos.backend_end import MacBackendEnd                     # the second host's halves
+from ade.adapters.macos.browser import MacBrowser
+from ade.adapters.macos.default_app import MacDefaultApp
 from ade.adapters.macos.env import MacEnv
+from ade.adapters.macos.file_manager import MacFileManager
 from ade.adapters.macos.peer import MacPeerReader
 from ade.adapters.macos.refusal import Refused, refused                      # the one sentence
-from ade.adapters.peer import Owner, PeerReader
-from ade.api.access import same_account                                      # the page's account rule
+from ade.adapters.peer import PeerReader
 from ade.cli import ade as cli                                               # where `--stop` finds the backend
 
-PAIRS = [(Env, MacEnv), (PeerReader, MacPeerReader), (BackendEnd, MacBackendEnd)]  # (first, second)
+PAIRS = [(Env, MacEnv), (PeerReader, MacPeerReader), (BackendEnd, MacBackendEnd), (Browser, MacBrowser),
+         (FileManager, MacFileManager), (DefaultApp, MacDefaultApp)]       # (first, second)
 FIXTURE = json.loads((Path(__file__).resolve().parents[1] / "fixtures" / "app_folders.json").read_text(encoding="utf-8"))
 SECOND_CASES = [case for case in FIXTURE["cases"] if case["host"] == "macos"]  # the second host's cases
 
@@ -89,15 +96,6 @@ def test_the_refusal_is_one_plain_sentence():
     # Catches: a refusal that names the system the person runs, or one with words of its own per part.
     assert refused("stopping the backend") == "not available on this system: stopping the backend"  # the one form
     assert issubclass(Refused, ValueError) and "mac" not in refused("x").lower()  # said as any refusal is
-
-
-def test_the_second_hosts_owner_reads_no_table_and_is_refused():
-    # Catches: a reader that guesses an owner (another account's client would be served), or one that reads files
-    # the second host does not have.
-    reader = MacPeerReader((Path("/made/up/tcp"), Path("/made/up/tcp6")))   # read, they would say «no such file»
-    owner = asyncio.run(reader.owner("127.0.0.1", 50000, "127.0.0.1", 7841))  # a connection to the app's port
-    assert owner == Owner(error="not available on this system: the owner of a connection")  # no account, the reason
-    assert same_account(owner.uid, reader.own()) is False                    # so the page's guard refuses it
 
 
 def test_the_second_hosts_end_refuses_before_anything(monkeypatch):

@@ -13,6 +13,7 @@ import sys                                                                   # t
 
 import pytest                                                                # parametrised look-alikes
 
+from ade.adapters import hosted                                              # the host's own reader, live
 from ade.adapters.peer import Owner, PeerReader                              # under test
 from tests.fakes.peer import OWN_UID, FakePeerReader                         # the fake, the same answers
 
@@ -109,7 +110,8 @@ def test_a_tcp6_that_exists_but_cannot_be_read_is_unreadable_only_when_tcp_has_n
 
 
 def test_a_real_loopback_connection_is_this_process_s_own_account():
-    # Catches: a format read wrong on this machine (byte order, columns, the /proc path): the real tables are read.
+    # Catches: a format read wrong on this machine (byte order, columns, the /proc path; `lsof`'s fields on the
+    # second host): the host's own reader is asked about a real connection.
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)            # the server's socket
     listener.bind(("127.0.0.1", 0))                                          # a free port, opened here
     listener.listen(1)                                                       # one connection
@@ -117,7 +119,7 @@ def test_a_real_loopback_connection_is_this_process_s_own_account():
     accepted, _ = listener.accept()                                          # the server's end
     try:
         own_host, own_port = client.getsockname()                            # the client's address and port
-        reader = PeerReader()                                                # the kernel's tables
+        reader = hosted.peer()                                               # the kernel's tables, or `lsof`
         answer = asyncio.run(reader.owner(own_host, own_port, *listener.getsockname()))  # the four values
         assert answer == Owner(uid=os.geteuid()) and answer.uid == reader.own()  # this process's own account
     finally:

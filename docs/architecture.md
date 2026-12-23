@@ -65,6 +65,28 @@ give it fakes instead. Some of them:
 | `ade/adapters/browser.py`, `ade/adapters/shell_window.py` | where a window is opened: a browser, or the desktop window through its parent |
 | `ade/adapters/file_manager.py`, `ade/adapters/default_app.py` | the desktop's file manager (an item shown in its folder); the desktop's default program for a file (a folder, a special file, a program that is not text or a `.desktop` file is refused; the opener's answer is read within 2 s) |
 
+### The two hosts
+
+The app runs on two systems: the first host, Linux, and the second, macOS. Only `ade/adapters/host.py` names the
+system, and only `ade/adapters/hosted.py` asks it: for each outside thing that differs, it builds the first host's
+class or its subclass in `ade/adapters/macos/`, which has the same public names, signatures and construction
+(`tests/contract/test_halves.py`). The launcher and the shell's mode take every such adapter from `hosted`, never by
+its class:
+
+| port | first host | second host (`ade/adapters/macos/`) |
+|---|---|---|
+| `env` | the `XDG_*` folders | `~/Library/Application Support/haides` |
+| `peer` | the kernel's TCP tables, `/proc/self/net/tcp{,6}` | `/usr/sbin/lsof -F pun -i TCP@<client>:<port>` |
+| `browser`, `open_default` | the Flatpak Chrome, Chrome on the `PATH`, `xdg-open` | `open -n -a "Google Chrome"`, then Chromium, then `open <url>` |
+| `file_manager` | `gdbus` `ShowItems`, then `xdg-open <folder>` | `open -R <path>`, then `open -R <folder>` (selected, never opened: a bundle would start) |
+| `default_app` | `xdg-open <path>` | an allow list: `open <path>` for documents and media; `open -t <path>` for any other text file; a Finder alias and every other type refused |
+| `backend_end` | `/proc/<pid>/cmdline` and a pidfd | refused, in one sentence |
+
+On the second host `lsof`, run by the person's account, lists only that account's processes, so a client of
+another account has no owner there and is refused, as on the first host. Every other adapter is the same class on
+both; the folder dialog (GTK), the font list (`fc-list`) and the terminal profiles (`dconf`) find nothing on macOS
+and say so.
+
 Every adapter the launcher's `Adapters` holds has a fake in `tests/fakes/`: a class with the same public names and
 signatures, and an `ADAPTER` attribute naming the class it stands for. `tests/test_contracts.py` checks each fake
 against its adapter (a coroutine stays a coroutine), so a use case cannot tell the two apart. The fake app,

@@ -57,7 +57,8 @@ async def _served() -> int:
     adapters = launcher.adapters_over(hosted.env(merged))                    # the real ones, over it
     backend: launcher.Backend | None = None                                  # built below
     parent = adapters.parent = ParentLink(adapters.log)                      # standard input and output
-    adapters.browser = ShellWindow(parent, lambda: backend.access.port)      # the port is known after the bind
+    adapters.browser = ShellWindow(parent, lambda: backend.access.port,      # the port is known after the bind
+                                   opener=hosted.open_default)       # an outside address: the host's default browser
     backend = launcher.build(adapters)                                       # every use case
     try:
         return await launcher.serve(backend)                                 # claimed, served, stopped

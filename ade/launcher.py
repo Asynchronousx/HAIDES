@@ -177,15 +177,15 @@ def real_adapters() -> Adapters:
 def adapters_over(env: Env) -> Adapters:
     """The real adapters over `env`: the process's own, or the shell's mode's merged with its login shell's."""
     log = Log(env)                                                           # one log for every adapter that says things
-    return Adapters(clock=Clock(), env=env, log=log, browser=Browser(), cli=ClaudeCli(env), new_pty=Pty,
-                    file_manager=FileManager(str(env.home())),              # `~/…` read from the home, as given
+    return Adapters(clock=Clock(), env=env, log=log, browser=hosted.browser(), cli=ClaudeCli(env), new_pty=Pty,
+                    file_manager=hosted.file_manager(str(env.home())),     # `~/…` read from the home, as given
                     store=SettingsStore(env), transcripts=TranscriptReader(env), git=GitReader(), fs=FsReader(),
                     watch=FsWatch(), highlighter=Highlighter(), fonts=FontLister(), profiles=TerminalProfiles(),
                     control=ControlFile(env), clients=AttachClients(log),
                     seen=SeenStore(env), dialog=FolderDialog(log),           # one of each; the dialog checked at start
                     record=RecordStore(env), diff_seen=DiffSeenStore(env),   # the app's own record; the Diff seen
                     port=APP_PORT, process_end=ProcessEnd(log),              # one address; a bring's hang-up
-                    default_app=DefaultApp(), forks=ForkSource(env),         # a Files row's file; forks
+                    default_app=hosted.default_app(), forks=ForkSource(env),  # a Files row's file; forks
                     ready=ReadyStore(env))                                   # «ready», kept across a start
 
 

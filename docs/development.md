@@ -5,12 +5,15 @@ repository's root unless it says otherwise. How the code is put together is in `
 
 ## What it needs
 
-- Linux and Python 3.14 (`pyproject.toml` asks for 3.14 or newer).
+- Linux, or macOS from source (`docs/architecture.md`, «The two hosts»), and Python 3.14 (`pyproject.toml` asks
+  for 3.14 or newer). On macOS, Homebrew's `python@3.14` will do; `haides --stop` and `haides --autostart` are not
+  there yet (Ctrl+C in the terminal that started it ends the backend).
 - git, which the app runs read-only.
 - Claude Code with background sessions (`claude --bg`, `claude agents`), as observed on version 2.1.322
   (`docs/sessions.md` gives the oldest version the app supports and the newest it was checked on).
 - From source only: a browser of the Chromium family. The window opens in Google Chrome's app mode when the Flatpak
-  `com.google.Chrome` is installed, else in the default browser (`xdg-open`); the packages bring their own window.
+  `com.google.Chrome` is installed, else in the default browser (`xdg-open`); on macOS in the app mode of «Google
+  Chrome», else «Chromium», else the default browser (`open`). The packages bring their own window.
 - For the browser checks: Google Chrome, started headless: the Flatpak `com.google.Chrome`, unless the variable
   `ADE_TEST_BROWSER` names another (see «The CI»).
 - For the desktop window and its checks: Node.js and npm.

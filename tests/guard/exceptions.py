@@ -25,6 +25,9 @@ ALLOWED: "dict[str, dict[str, str]]" = {
         "ade/adapters/default_app.py#_program:os.open": "a read-only open (`O_RDONLY | O_NONBLOCK`) of a file with an "
             "execute bit, to read its first bytes once and tell a script from a program; the matcher reads every "
             "`os.open` as a write",
+        "ade/adapters/macos/default_app.py#_head:os.open": "the first host's read-only open (`O_RDONLY | "
+            "O_NONBLOCK`), for the first bytes of a file that is opened or refused by what it is; the matcher reads "
+            "every `os.open` as a write",
         "ade/adapters/fs_reader.py#_read:os.open": "a read-only open (`O_RDONLY | O_NONBLOCK`) of a file to show, so "
             "that a pipe swapped in after a look never blocks the worker; the open file is looked at, then read; the "
             "matcher reads every `os.open` as a write",

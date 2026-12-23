@@ -30,7 +30,7 @@ from ade import launcher                                                     # t
 from ade.adapters.clock import Clock                                         # the real clock: timers must run
 from ade.adapters.pty_bridge import Pty                                      # the real pty adapter
 from ade.adapters.control_file import ControlFile                            # no fake: the real class
-from ade.adapters.peer import PeerReader                                     # no fake: the real reader of the tables
+from ade.adapters import hosted                                              # no fake: the host's real reader
 from tests.fakes.browser import FakeBrowser                                  # opens nothing
 from tests.fakes.claude_cli import FakeClaudeCli                             # replays the fixture's list
 from tests.fakes.clock import FakeClock                                      # stands still
@@ -78,7 +78,7 @@ def fake_adapters(root: Path, on_open: Callable[[str], None] | None = None,
         dialog=importlib.import_module("tests.fakes.folder_dialog").FakeFolderDialog(),  # none here
         process_end=importlib.import_module("tests.fakes.process_end").FakeProcessEnd(),  # signals nothing
         claim=importlib.import_module("tests.fakes.own").all_but(),          # every row own but a scene's strangers
-        peer=PeerReader(),                                                   # the real account check
+        peer=hosted.peer(),                                                  # the real account check, the host's
         default_app=FakeDefaultApp(on_opened),                               # opens nothing, keeps the paths
         forks=importlib.import_module("tests.fakes.fork_source").FakeForkSource())  # no job file unless a scene's
 
