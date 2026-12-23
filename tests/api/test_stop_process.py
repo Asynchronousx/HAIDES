@@ -12,8 +12,8 @@ import pytest                                                                # t
 
 from ade import __main__ as entry                                            # `ade --stop`
 from ade import launcher                                                     # must not be started here
-from ade.adapters.backend_end import BackendEnd                              # the end, with the program injected
-from tests.desktop_rig import child_env, fake_app, line, never_left, own_folders
+from tests.desktop_rig import (child_env, fake_app, host_backend_end, line, never_left, own_folders,
+                               reads_runtime, replace_backend_end)
 
 PROGRAM = ("-m", "tests.fakes.app", "--scene", "control")                    # the fake app's own command line
 
@@ -37,14 +37,15 @@ async def served_fake(own, monkeypatch):
     app = await fake_app(child_env(own), "control")                          # says where its file goes
     path = Path((await line(app.stderr)).split(" ", 1)[1])                   # `CONTROL <path>`
     await line(app.stdout)                                                   # `ADDRESS …`: served, the file written
-    monkeypatch.setenv("XDG_RUNTIME_DIR", str(path.parents[1]))              # `ade` reads that folder
+    for name, value in reads_runtime(path.parent, Path(own["HOME"]).parent).items():  # `ade` reads that folder, as the host does
+        monkeypatch.setenv(name, value)                                      # restored after the test
     return app, path                                                         # read by the case
 
 
 def test_stop_ends_the_backend_after_both_proofs_and_waits_for_its_end(own, monkeypatch, capsys):
     # Catches: a `--stop` that returns before the backend has ended (`ade --stop && ade --no-window`
     # would then find the old one alive and start nothing), or that leaves its control file behind.
-    monkeypatch.setattr(entry.hosted, "BackendEnd", functools.partial(BackendEnd, program=PROGRAM))  # the fake app's line
+    replace_backend_end(monkeypatch, functools.partial(host_backend_end(), program=PROGRAM))  # the fake app's line
 
     async def body():
         app, path = await served_fake(own, monkeypatch)                      # a backend serves
@@ -79,7 +80,7 @@ def test_stop_refuses_a_process_that_is_not_the_expected_program(own, monkeypatc
 
 def test_stop_refuses_a_backend_that_does_not_answer_the_files_token(own, monkeypatch, capsys):
     # Catches: a pid taken on the file's word alone (a file that is not the backend's, or a pid reused).
-    monkeypatch.setattr(entry.hosted, "BackendEnd", functools.partial(BackendEnd, program=PROGRAM))  # the program matches
+    replace_backend_end(monkeypatch, functools.partial(host_backend_end(), program=PROGRAM))  # the program matches
 
     async def body():
         app, path = await served_fake(own, monkeypatch)                      # a backend serves

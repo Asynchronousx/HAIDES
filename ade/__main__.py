@@ -29,7 +29,7 @@ from ade import shell_mode                                                   # `
 from ade.adapters import backend_start                                       # whether this process leads its session
 from ade.adapters import hosted                                              # the host's halves, chosen in one place
 from ade.adapters import self_exec                                           # packaged or not; the helpers
-from ade.adapters.autostart import Autostart, AutostartRefused               # the desktop's autostart entry
+from ade.adapters.autostart import AutostartRefused                        # the login entry's refusal
 from ade.adapters.backend_end import END_S                                   # `--stop`'s bound
 from ade.adapters.backend_start import BackendStart                          # `--no-window`'s detached start
 from ade.adapters.clock import Clock                                         # the bound of a wait
@@ -237,7 +237,7 @@ def _answers_token(info: ControlInfo, env: Env) -> bool:
 
 def _autostart(word: str) -> int:
     """`ade --autostart on|off|status`: the entry written, removed or reported, in one line; a refusal in words."""
-    entry = Autostart(hosted.env())                                          # under `$XDG_CONFIG_HOME/autostart`
+    entry = hosted.autostart(hosted.env())                                   # the host's entry
     try:
         said = asyncio.run(entry.on()) if word == "on" else entry.off() if word == "off" else entry.said()
     except AutostartRefused as error:                                        # refused, nothing changed

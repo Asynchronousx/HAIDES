@@ -11,7 +11,7 @@ from pathlib import Path                                                     # t
 import pytest                                                                # the autouse folders
 
 from tests import conftest                                                   # the failing `claude`'s folder
-from tests.desktop_rig import never_left, own_folders                        # the test's own folders
+from tests.desktop_rig import app_dirs, never_left, own_folders                        # the test's own folders
 from tests.shell_rig import NO_BLOCK, ended_by_eof, next_address, shell_env, stand_in_shell, started
 
 SYSTEM_PATH = "/usr/bin:/bin"                                                # no `claude` in either (checked below)
@@ -40,7 +40,7 @@ def start_events(own, tmp_path, shell_text: str) -> "tuple[dict, dict, bool]":
             await never_left(app)                                            # killed if it hangs
     code, _out, err = asyncio.run(body())
     assert code == 0, err                                                    # a clean end
-    log = Path(own["XDG_DATA_HOME"]) / "haides" / "haides.log"                      # the app's own log
+    log = app_dirs(own).data / "haides.log"                      # the app's own log
     events = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]  # one per line
     pick = lambda kind: next(e for e in events if e["kind"] == kind)         # the first of a kind
     return pick("start.login_environment"), pick("start.environment"), mark.exists()

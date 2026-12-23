@@ -11,10 +11,10 @@ import pytest                                                                # t
 from ade import __main__ as entry                                            # `ade` and `python -m ade`
 from ade import launcher                                                     # must not be started here
 from ade.adapters.control_file import ControlFile                            # the real file, in the test's folder
-from ade.adapters.env import Env                                             # the test's environment, as read
+from ade.adapters import hosted                                              # the test's environment, as the host reads it
 from ade.cli import ade as cli                                               # nothing may be sent
 from tests.api.control_served import served_with_control                     # a backend, in process
-from tests.desktop_rig import own_folders                                    # the test's own folders
+from tests.desktop_rig import own_folders, replace_backend_end            # the test's own folders; the end's seam
 
 
 def never(*_args, **_kwargs):
@@ -49,8 +49,8 @@ def test_a_flag_with_a_wrong_number_of_arguments_is_refused_in_words_and_never_s
     monkeypatch.setattr(cli, "main", never)                                  # nothing goes to the client
     monkeypatch.setattr(cli, "send", never)                                  # nothing is sent
     monkeypatch.setattr(entry, "BackendStart", never)                        # nothing is started
-    monkeypatch.setattr(entry.hosted, "BackendEnd", never)                   # nothing is ended
-    monkeypatch.setattr(entry, "Autostart", never)                           # no entry is touched
+    replace_backend_end(monkeypatch, never)                                  # nothing is ended
+    monkeypatch.setattr(hosted, "autostart", never)                          # no entry is touched, on either host
     assert entry.main(argv) == cli.EXIT_REFUSED == 1                         # refused
     said = capsys.readouterr()                                               # what the person sees
     assert said.out == "" and said.err == f"haides: {words}: nothing was done\n", said.err
@@ -61,7 +61,7 @@ def test_a_flag_is_read_only_as_the_first_argument(monkeypatch):
     no_backend(monkeypatch)                                                  # nothing built or served
     sent = []                                                                # what reached the client
     monkeypatch.setattr(cli, "main", lambda argv: sent.append(list(argv)) or 0)  # the client, recorded
-    monkeypatch.setattr(entry.hosted, "BackendEnd", never)                   # nothing is ended
+    replace_backend_end(monkeypatch, never)                                  # nothing is ended
     assert entry.main(["select", "--stop"]) == 0 and sent == [["select", "--stop"]]  # the client's, unchanged
 
 
@@ -69,7 +69,7 @@ def test_stop_with_no_backend_running_says_so_and_exits_2(capsys, monkeypatch):
     # Catches: a `--stop` that signals something when no control file names a backend, or exits 0 (a script would
     # take «nothing ran» for «ended»).
     no_backend(monkeypatch)                                                  # nothing built or served
-    monkeypatch.setattr(entry.hosted, "BackendEnd", never)                   # nothing is ended
+    replace_backend_end(monkeypatch, never)                                  # nothing is ended
     assert entry.main(["--stop"]) == cli.EXIT_NO_BACKEND == 2                # none ran
     said = capsys.readouterr()                                               # what the person sees
     assert said.out == "" and said.err == ("haides: no backend runs: there is no control file; nothing was "
@@ -84,7 +84,7 @@ def test_no_window_beside_a_running_backend_says_so_and_starts_nothing(tmp_path,
     async def body():
         async with served_with_control(tmp_path / "app") as (backend, _client):  # a backend runs
             no_backend(monkeypatch)                                          # from here, no second one
-            ControlFile(Env()).write(f"http://127.0.0.1:{backend.access.port}", backend.access.token)  # its file
+            ControlFile(hosted.env()).write(f"http://127.0.0.1:{backend.access.port}", backend.access.token)  # its file
             return await asyncio.to_thread(entry.main, ["--no-window"]), backend.access.port, backend.adapters.browser.opened
     code, port, opened = asyncio.run(body())                                 # asked while it serves
     assert code == 0 and opened == []                                        # done; no window opened
@@ -112,7 +112,7 @@ def test_ade_alone_whose_start_finds_another_backend_asks_that_one_for_a_window(
         async with served_with_control(tmp_path / "app") as (backend, _client):  # the first backend
             def lost(_backend):
                 """The start that found the folder claimed: the first one's file appears now."""
-                ControlFile(Env()).write(f"http://127.0.0.1:{backend.access.port}", backend.access.token)
+                ControlFile(hosted.env()).write(f"http://127.0.0.1:{backend.access.port}", backend.access.token)
                 return launcher.ANOTHER_RUNS                                 # as `run` ends then
             monkeypatch.setattr(launcher, "build", lambda: "made-up backend")  # built …
             monkeypatch.setattr(launcher, "run", lost)                       # … and refused by the claim

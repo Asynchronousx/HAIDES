@@ -80,12 +80,13 @@ its class:
 | `browser`, `open_default` | the Flatpak Chrome, Chrome on the `PATH`, `xdg-open` | `open -n -a "Google Chrome"`, then Chromium, then `open <url>` |
 | `file_manager` | `gdbus` `ShowItems`, then `xdg-open <folder>` | `open -R <path>`, then `open -R <folder>` (selected, never opened: a bundle would start) |
 | `default_app` | `xdg-open <path>` | an allow list: `open <path>` for documents and media; `open -t <path>` for any other text file; a Finder alias and every other type refused |
-| `backend_end` | `/proc/<pid>/cmdline` and a pidfd | refused, in one sentence |
+| `backend_end` | `/proc/<pid>/cmdline` and a pidfd | `sysctl` `KERN_PROCARGS2` and a kqueue on `NOTE_EXIT`; a framework Python (`…/Python.app/Contents/MacOS/Python`) named `python` for the rule |
+| `autostart` | `~/.config/autostart/haides.desktop` | `~/Library/LaunchAgents/haides.backend.plist`; switched off in System Settings read from `launchctl print-disabled` |
+| `folder_dialog` | a GTK 4 helper (`_folder_dialog_gtk.py`) | an `osascript` «choose folder» helper (`_folder_dialog_osascript.py`), the same protocol; the folder an argument, never part of the script |
 
 On the second host `lsof`, run by the person's account, lists only that account's processes, so a client of
 another account has no owner there and is refused, as on the first host. Every other adapter is the same class on
-both; the folder dialog (GTK), the font list (`fc-list`) and the terminal profiles (`dconf`) find nothing on macOS
-and say so.
+both; the font list (`fc-list`) and the terminal profiles (`dconf`) find nothing on macOS and say so.
 
 Every adapter the launcher's `Adapters` holds has a fake in `tests/fakes/`: a class with the same public names and
 signatures, and an `ADAPTER` attribute naming the class it stands for. `tests/test_contracts.py` checks each fake

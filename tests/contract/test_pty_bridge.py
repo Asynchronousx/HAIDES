@@ -10,7 +10,8 @@ import pytest                                                                # p
 
 from ade.adapters import pty_bridge as pty_module                            # its grace, patched per test
 from ade.adapters.pty_bridge import Pty, PtyClosed                           # under test
-from tests.contract.standins import gone, wait_until                         # a reaped process
+from tests.contract.standins import gone, wait_until
+from tests.desktop_rig import open_descriptors                               # `/proc/self/fd`, or `/dev/fd`                         # a reaped process
 from tests.fakes.pty_bridge import FakePty                                   # the same refusals
 
 ENV = {"PATH": "/usr/bin:/bin", "TERM": "xterm-256color", "LANG": "C"}       # a small made-up environment
@@ -24,7 +25,7 @@ SIZE_CHILD = (                                                               # r
 
 def open_fds() -> set[str]:
     """This process's open descriptors."""
-    return set(os.listdir("/proc/self/fd"))                                  # one entry per descriptor
+    return open_descriptors()                                                # one entry per descriptor
 
 
 class Seen:

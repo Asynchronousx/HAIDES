@@ -11,6 +11,19 @@ from ade.adapters.control_file import ControlFile                            # t
 UNWRITABLE = Path("/proc/ade-made-up/ade")                                   # no folder can be made under /proc
 
 
+def _reason() -> str:
+    """How the system says that folder cannot be made, as the backend words it: `mkdir`'s own error («No such file
+    or directory: /proc/ade-made-up»; the second host has no `/proc` and its root says «Read-only file system»)."""
+    try:
+        UNWRITABLE.mkdir(parents=True)                                       # refused on every system
+    except OSError as error:
+        return f"{error.strerror}: {error.filename}"                         # the words the launcher's line has
+    raise AssertionError(f"{UNWRITABLE} can be made")                        # a made-up folder under /proc cannot
+
+
+REASON = _reason()                                                           # what a test expects in the line
+
+
 class _Runtime:
     """The fake environment with its runtime folder moved where nothing can be written."""
 

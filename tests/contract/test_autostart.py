@@ -14,6 +14,7 @@ import pytest                                                                # t
 
 from ade import __main__ as entry                                            # `ade --autostart …`
 from ade.adapters import autostart as module                                 # under test
+from ade.adapters import host                                                # the host, forced
 from ade.adapters.backend_start import FOLDER                                # the folder that holds the package
 from ade.adapters.env import Env                                             # over a made-up environment
 from tests.desktop_rig import own_folders                                    # the test's own folders
@@ -170,8 +171,10 @@ def test_status_in_each_of_its_five_cases(own, tmp_path):
     assert entry_.status() == module.FOREIGN                                 # not this app's
 
 
-def test_ade_autostart_on_status_off_as_typed(own, capsys):
-    # Catches: the flag not reaching the adapter, a refusal that exits 0, or words that name no entry.
+def test_ade_autostart_on_status_off_as_typed(own, capsys, monkeypatch):
+    # Catches: the flag not reaching the adapter, a refusal that exits 0, or words that name no entry. The first
+    # host's entry: the second host's agent is `tests/contract/test_mac_autostart.py`'s.
+    monkeypatch.setattr(host, "host", lambda: host.LINUX)                    # this process on the first host
     assert entry.main(["--autostart", "status"]) == 0                        # nothing yet
     assert capsys.readouterr().out == "off: haides does not start with the desktop.\n"
     assert entry.main(["--autostart", "on"]) == 0                            # this interpreter, this folder

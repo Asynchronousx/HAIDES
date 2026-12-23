@@ -11,7 +11,9 @@ import sys                                                                   # t
 import time                                                                  # a bounded wait
 from pathlib import Path                                                     # the repository, the file
 
-from tests.fakes.scenes.control import LINE                                  # the scene's line on standard error
+from tests.desktop_rig import reads_runtime                                  # the child finds the file as the host reads
+from tests.fakes.scenes.control import LINE
+from tests.fakes.scenes.unwritable_runtime import REASON                     # how the system says a folder cannot be made                                  # the scene's line on standard error
 
 REPO = Path(__file__).resolve().parents[2]                                   # the repository's root
 
@@ -47,7 +49,7 @@ async def ended(app) -> int:
             await app.wait()                                                 # reaped
 
 
-def test_ade_commands_in_a_child_process_prints_the_table():
+def test_ade_commands_in_a_child_process_prints_the_table(tmp_path):
     # Catches: a backend whose control route answers 404 (the client would say «not a command's answer»), a client
     # that cannot find the backend by its file, and a fake app that leaves its folder behind.
     async def body():
@@ -56,7 +58,8 @@ def test_ade_commands_in_a_child_process_prints_the_table():
             path = Path((await line(app.stderr)).split(" ", 1)[1])           # `CONTROL <path>`
             await line(app.stdout)                                           # `ADDRESS …`: served
             assert await appears(path), "no control file while the backend serves"
-            env = {**os.environ, "XDG_RUNTIME_DIR": str(path.parent.parent), "HOME": str(path.parents[2])}
+            env = {**os.environ, "HOME": str(path.parents[2]),               # the host's reader finds the file
+                   **reads_runtime(path.parent, tmp_path)}
             env.pop("CLAUDE_CODE_SESSION_ID", None)                          # a script, not a session
             child = await asyncio.create_subprocess_exec(sys.executable, "-m", "ade", "commands", cwd=str(REPO),
                                                          env=env, stdout=asyncio.subprocess.PIPE,
@@ -92,7 +95,7 @@ def test_an_unwritable_runtime_folder_leaves_the_backend_serving_and_says_so():
     assert address.startswith("ADDRESS http://127.0.0.1:")                   # served all the same
     port = address.split(":")[2].split("/")[0]                               # its port
     assert said == (f"haides runs on 127.0.0.1, port {port}; its window was opened; outside control is off: the "
-                    "control file could not be written (No such file or directory: /proc/ade-made-up). Ctrl+C here "
+                    f"control file could not be written ({REASON}). Ctrl+C here "
                     "ends haides; the sessions keep running.")
     assert code == 0                                                         # a clean end
 

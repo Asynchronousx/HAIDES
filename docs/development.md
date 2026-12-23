@@ -6,8 +6,7 @@ repository's root unless it says otherwise. How the code is put together is in `
 ## What it needs
 
 - Linux, or macOS from source (`docs/architecture.md`, «The two hosts»), and Python 3.14 (`pyproject.toml` asks
-  for 3.14 or newer). On macOS, Homebrew's `python@3.14` will do; `haides --stop` and `haides --autostart` are not
-  there yet (Ctrl+C in the terminal that started it ends the backend).
+  for 3.14 or newer). On macOS, Homebrew's `python@3.14` will do.
 - git, which the app runs read-only.
 - Claude Code with background sessions (`claude --bg`, `claude agents`), as observed on version 2.1.322
   (`docs/sessions.md` gives the oldest version the app supports and the newest it was checked on).
@@ -77,7 +76,9 @@ The backend can start at login, without a window, so that it already runs before
     haides --autostart off    # no longer
 
 `on` writes one entry of the desktop's own autostart, `${XDG_CONFIG_HOME:-~/.config}/autostart/haides.desktop`, which
-the desktop lists among its startup applications, where it can also be switched off. A program started by the
+the desktop lists among its startup applications, where it can also be switched off. On macOS `on` writes a launch agent instead,
+`~/Library/LaunchAgents/haides.backend.plist`, which launchd reads at the next login and which System Settings
+(General, Login Items) lists, where it can be switched off; `on` then says so and never switches it on again itself. A program started by the
 desktop does not read your shell's settings, so the entry carries the two values the app needs, as they are when you
 run `on`: Claude Code's config folder (`CLAUDE_CONFIG_DIR`, when it is set) and your `PATH` (where `claude` is
 found). Run `on` again after you change either, or after you move the checkout or its `.venv` (`status` then says

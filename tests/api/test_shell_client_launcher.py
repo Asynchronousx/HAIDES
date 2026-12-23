@@ -15,7 +15,7 @@ from pathlib import Path                                                     # t
 import pytest                                                                # the autouse folders, the stop
 
 from ade import shell_mode                                                   # under test
-from tests.desktop_rig import appears, never_left, own_folders               # the test's own folders, the bounds
+from tests.desktop_rig import app_dirs, appears, never_left, own_folders               # the test's own folders, the bounds
 from tests.shell_rig import ended_by_eof, next_address, shell_env, stand_in_shell, started
 
 SYSTEM_PATH = "/usr/bin:/bin"                                                # no `claude`, no `ade` in either
@@ -54,14 +54,14 @@ def served(monkeypatch, login_path: str, packaged: bool):
 
 def events(own) -> "list[dict]":
     """The log's `start.client_launcher` events, each without its instant."""
-    log = Path(own["XDG_DATA_HOME"]) / "haides" / "haides.log"                     # the app's own log
+    log = app_dirs(own).data / "haides.log"                     # the app's own log
     lines = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
     return [{k: v for k, v in e.items() if k != "at"} for e in lines if e["kind"] == "start.client_launcher"]
 
 
 def bin_of(own) -> Path:
     """The launcher's folder: the run's data folder's `bin`."""
-    return Path(own["XDG_DATA_HOME"]) / "haides" / "bin"                     # `<data>/haides/bin`
+    return app_dirs(own).data / "bin"                     # `<data>/haides/bin`
 
 
 def test_packaged_the_launchers_folder_comes_first_on_every_claudes_path(own, monkeypatch):

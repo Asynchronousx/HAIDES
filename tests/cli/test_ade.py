@@ -15,7 +15,8 @@ import pytest                                                                # t
 from ade import __main__ as entry                                            # `ade` and `python -m ade`
 from ade import launcher                                                     # must not be started by the client
 from ade.adapters.control_file import ControlFile                            # the real file, for `ade` alone
-from ade.adapters.env import Env                                             # the made-up environment's reader
+from ade.adapters import hosted                                              # the reader the host gives
+from ade.adapters.env import Env                                             # the made-up environment's type
 from ade.cli import ade as cli                                               # under test
 from ade.model.command import Arg, Kind, Spec                                # a command only one backend has
 from ade.usecases.commands.table import Caller, Via                          # what the table was given
@@ -200,7 +201,7 @@ def made_up_home(tmp_path, monkeypatch) -> Env:
     for name, folder in (("HOME", "home"), ("XDG_RUNTIME_DIR", "run"), ("XDG_DATA_HOME", "data")):
         monkeypatch.setenv(name, str(tmp_path / folder))                     # nothing of the person's
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)              # a script
-    return Env()                                                             # reads them
+    return hosted.env()                                                      # reads them, as the host does
 
 
 def test_ade_alone_asks_a_running_backend_for_a_window(tmp_path, monkeypatch, capsys):
@@ -229,7 +230,7 @@ def test_ade_alone_starts_the_backend_when_none_runs_or_its_file_is_stale(tmp_pa
     monkeypatch.setattr(launcher, "run", lambda backend: started.append(backend) or 0)  # … and served
     assert entry.main([]) == 0 and started == ["made-up backend"]            # none runs: started
     ControlFile(env).write("http://127.0.0.1:4321", TOKEN)                   # a file of this process …
-    path = tmp_path / "run" / "haides" / "control.json"                         # … made stale by hand
+    path = env.app_dirs().runtime / "control.json"                            # … made stale by hand
     held = json.loads(path.read_text(encoding="utf-8"))                      # as written
     path.write_text(json.dumps({**held, "pid": dead_pid()}), encoding="utf-8")  # its process gone
     assert entry.main([]) == 0 and started == ["made-up backend"] * 2        # started again

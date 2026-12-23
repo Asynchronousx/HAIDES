@@ -1,7 +1,8 @@
 """The adapter that ends the app's own backend (`adapters/backend_end`): its command-line rule written out
 case by case, and its signal on processes this test started itself (a Python child that sleeps, the
 adapter told to expect its command line): through a pidfd, through `os.kill` on a system without one, a process that
-does not end within the bound, and every refusal before anything is sent.
+does not end within the bound, and every refusal before anything is sent. The live cases run the host's own class
+(`adapters/hosted`): on the second host its kqueue and the kernel's copy of the command line.
 """
 import asyncio                                                               # the adapter is async
 import os                                                                    # the test's own pids; no pidfd
@@ -12,6 +13,7 @@ import sys                                                                   # t
 import pytest                                                                # the cases
 
 from ade.adapters import backend_end as module                               # under test
+from ade.adapters import hosted                                              # the host's own class, live
 from ade.adapters.clock import Clock                                         # the real clock: the bound is short
 from tests.desktop_rig import child_env, own_folders                         # the test's own folders
 from tests.fakes.control_file import FakeControlFile                         # a control file in memory
@@ -77,7 +79,7 @@ def child(own, program=SLEEP) -> subprocess.Popen:
 
 def end(pid, program=SLEEP, proof=lambda: True, control=None, end_s=module.END_S):
     """One call of the adapter, run to its end."""
-    ender = module.BackendEnd(Clock(), program, end_s)                       # the real clock
+    ender = type(hosted.backend_end(Clock()))(Clock(), program, end_s)       # the host's class, the real clock
     return asyncio.run(ender.end(pid, proof, control or FakeControlFile()))  # no file: nothing to wait for
 
 

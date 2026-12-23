@@ -13,7 +13,14 @@ import os                                                                    # t
 import signal                                                                # how a fake app is ended
 import sys                                                                   # this interpreter
 import time                                                                  # a bounded wait
+import subprocess                                                            # `lsof`, where there is no `/proc`
+import tempfile                                                              # a scratch home for `reads_runtime`
 from pathlib import Path                                                     # folders
+
+from ade.adapters import hosted                                              # the host's own reader of the folders
+from ade.adapters.clock import Clock                                         # `host_backend_end`
+from ade.adapters.control_file import FILE_NAME                              # the control file's name
+from ade.adapters.env import AppDirs                                         # the app's folders
 
 REPO = Path(__file__).resolve().parents[1]                                   # the repository's root
 FOLDERS = {"HOME": "home", "XDG_CONFIG_HOME": "config", "XDG_DATA_HOME": "data", "XDG_RUNTIME_DIR": "run"}
@@ -37,9 +44,55 @@ def child_env(folders: "dict[str, str]") -> "dict[str, str]":
     return {"PATH": os.environ["PATH"], **folders}                           # explicit, never os.environ as it is
 
 
+def app_dirs(folders: "dict[str, str]") -> AppDirs:
+    """The app's folders over these variables, as the host's own reader names them (the XDG folders on one host,
+    `$HOME/Library/Application Support/haides` on the other, which reads no `XDG_*` variable)."""
+    return hosted.env(folders).app_dirs()                                    # never rebuilt from the names here
+
+
 def control_path(folders: "dict[str, str]") -> Path:
-    """Where a backend over these folders writes its control file (`$XDG_RUNTIME_DIR/haides/control.json`)."""
-    return Path(folders["XDG_RUNTIME_DIR"]) / "haides" / "control.json"         # its usual place
+    """Where a backend over these folders writes its control file: the runtime folder the host reads."""
+    return app_dirs(folders).runtime / FILE_NAME                             # its usual place on this host
+
+
+def reads_runtime(runtime: Path, scratch: Path) -> "dict[str, str]":
+    """An environment under which the host's reader names `runtime` as its runtime folder: the XDG variables where
+    the host reads them; otherwise a home under `scratch` whose app folder is a link to `runtime`."""
+    xdg = {"XDG_RUNTIME_DIR": str(runtime.parent)}                           # `<run>/haides`, as the first host reads
+    if hosted.env({"HOME": str(scratch), **xdg}).app_dirs().runtime == runtime:  # this host reads it
+        return xdg                                                           # as it is
+    home = Path(tempfile.mkdtemp(dir=scratch))                               # the person's home, made up
+    folder = app_dirs({"HOME": str(home)}).runtime                           # the folder the host reads there
+    folder.parent.mkdir(parents=True)                                        # `Library/Application Support`
+    folder.symlink_to(runtime, target_is_directory=True)                     # the one folder both sides meet in
+    return {"HOME": str(home)}                                               # the host reads nothing else
+
+
+def host_backend_end() -> type:
+    """The class `hosted.backend_end` builds on this host (read before a test puts its own in its place)."""
+    return type(hosted.backend_end(Clock()))                                 # `BackendEnd`, or the second host's
+
+
+def replace_backend_end(monkeypatch, make) -> None:
+    """Put `make` where `hosted` builds the end of the backend, whichever host's class it reads by name."""
+    for name in ("BackendEnd", "MacBackendEnd"):                             # each host reads its own name
+        monkeypatch.setattr(hosted, name, make)                              # restored after the test
+
+
+def stdio_targets(pid: int) -> "list[str]":
+    """What descriptors 0, 1 and 2 of process `pid` are open on, by name (`/proc/<pid>/fd` where there is one,
+    `lsof` where there is not)."""
+    if Path("/proc/self/fd").exists():                                       # the kernel says it
+        return [os.readlink(f"/proc/{pid}/fd/{n}") for n in (0, 1, 2)]       # one link each
+    out = subprocess.run(["lsof", "-a", "-p", str(pid), "-d", "0,1,2", "-Fn"], capture_output=True, text=True,
+                         check=False).stdout                                 # `f<fd>` then `n<name>` per descriptor
+    return [line[1:] for line in out.splitlines() if line.startswith("n")]   # the names, in descriptor order
+
+
+def open_descriptors() -> "set[str]":
+    """The descriptors this process holds open, by number (`/proc/self/fd` where there is one, `/dev/fd` where not)."""
+    folder = "/proc/self/fd" if Path("/proc/self/fd").exists() else "/dev/fd"  # one entry per descriptor in either
+    return set(os.listdir(folder))                                           # listing opens one itself: callers compare sets
 
 
 async def fake_app(env: "dict[str, str]", *scenes: str):

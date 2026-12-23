@@ -4,10 +4,11 @@ fake apps, or a fake app and `ade` run in a test's process, meet in the one fold
 stays under the app's own root; the test gives the child its environment, never its own as it is."""
 from __future__ import annotations
 
-import os                                                                    # the child's own XDG_RUNTIME_DIR
+import os                                                                    # the child's own environment
 from dataclasses import replace                                              # the folders, one changed
 from pathlib import Path                                                     # the app's folder
 
+from ade.adapters import hosted                                              # the host's reader of the folders
 from ade.adapters.control_file import ControlFile                            # the real adapter, over that folder
 
 
@@ -28,6 +29,6 @@ class _Runtime:
 
 
 def prepare(adapters, root: Path) -> None:
-    """The environment and the control file's adapter over `$XDG_RUNTIME_DIR/haides`."""
-    env = _Runtime(adapters.env, Path(os.environ["XDG_RUNTIME_DIR"]) / "haides")  # as `Env.app_dirs` reads it
+    """The environment and the control file's adapter over the runtime folder the host reads."""
+    env = _Runtime(adapters.env, hosted.env(os.environ).app_dirs().runtime)  # as the host reads it
     adapters.env, adapters.control = env, ControlFile(env)                   # the claim reads `adapters.env`

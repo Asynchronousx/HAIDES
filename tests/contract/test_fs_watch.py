@@ -6,7 +6,6 @@ once it is ready), never built on the loop. The helper's own contract (the bound
 `tests/contract/test_watch_helper.py`.
 """
 import asyncio                                                               # the stream
-import os                                                                    # the descriptor table
 
 import pytest                                                                # expected errors
 
@@ -14,6 +13,7 @@ from ade.adapters.fs_watch import FsWatch, WatchUnavailable                  # u
 from ade.model.settings import HIDDEN_FOLDERS                                # .git, node_modules, …
 from ade.model.tree import ADDED, DELETED, MODIFIED, FsEvent                 # the vocabulary
 from tests.contract.test_watch_helper import none_left                       # no helper left behind
+from tests.desktop_rig import open_descriptors                               # `/proc/self/fd`, or `/dev/fd`
 from tests.fakes.fs_watch import FakeFsWatch                                 # the same filter
 
 BOUND_S = 10.0                                                               # generous: never a speed check
@@ -68,22 +68,27 @@ def test_event_vocabulary(tmp_path):
     async def run():
         filtered = Collected(await FsWatch().start([str(root)], HIDDEN_FOLDERS))  # the app's watcher
         everything = Collected(await FsWatch().start([str(root)], ()))       # the differential one
-        for path in hidden:                                                  # churn in hidden folders first
-            path.write_text("x", encoding="utf-8")
-        (root / "new.txt").write_text("x", encoding="utf-8")                 # a create
-        await filtered.until(lambda: ADDED in filtered.kinds(root / "new.txt"))
-        await everything.until(lambda: all(ADDED in everything.kinds(p) for p in hidden))  # they did happen
-        (root / "gone.txt").unlink()                                         # a delete
-        await filtered.until(lambda: filtered.kinds(root / "gone.txt") == {DELETED})
-        (root / "src" / "old.txt").rename(root / "src" / "renamed.txt")      # a rename
-        await filtered.until(lambda: filtered.kinds(root / "src" / "renamed.txt"))
-        await filtered.until(lambda: filtered.kinds(root / "src" / "old.txt"))
-        await filtered.stop(), await everything.stop()                       # both released
-        assert filtered.kinds(root / "src" / "old.txt") == {DELETED}         # the old name: one deleted
-        assert filtered.kinds(root / "src" / "renamed.txt") == {ADDED}       # the new name: one added
-        assert filtered.kinds(root / "new.txt") <= {ADDED, MODIFIED}         # a create, perhaps its write
-        assert not [e for e in filtered.events if "/.git" in e.path or "node_modules" in e.path
-                    or "/.claude/worktrees" in e.path]                       # nothing hidden got through
+        try:
+            for path in hidden:                                                  # churn in hidden folders first
+                path.write_text("x", encoding="utf-8")
+            (root / "new.txt").write_text("x", encoding="utf-8")                 # a create
+            await filtered.until(lambda: ADDED in filtered.kinds(root / "new.txt"))
+            await everything.until(lambda: all(ADDED in everything.kinds(p) for p in hidden))  # they did happen
+            (root / "gone.txt").unlink()                                         # a delete
+            await filtered.until(lambda: filtered.kinds(root / "gone.txt") == {DELETED})
+            (root / "src" / "old.txt").rename(root / "src" / "renamed.txt")      # a rename
+            await filtered.until(lambda: filtered.kinds(root / "src" / "renamed.txt"))
+            await filtered.until(lambda: filtered.kinds(root / "src" / "old.txt"))
+            await filtered.stop(), await everything.stop()                       # both released
+            assert filtered.kinds(root / "src" / "old.txt") == {DELETED}         # the old name: one deleted
+            assert filtered.kinds(root / "src" / "renamed.txt") == {ADDED}       # the new name: one added
+            assert filtered.kinds(root / "new.txt") <= {ADDED, MODIFIED}         # a create, perhaps its write
+            assert not [e for e in filtered.events if "/.git" in e.path or "node_modules" in e.path
+                        or "/.claude/worktrees" in e.path]                       # nothing hidden got through
+        except BaseException:                                                # a failed check leaves no helper to the next test
+            for collected in (filtered, everything):                         # both
+                await collected.stop()                                       # released
+            raise
         assert await none_left() == []                                       # both helpers ended
 
     asyncio.run(run())
@@ -125,7 +130,7 @@ def test_a_stopped_consumer_releases_the_watcher(tmp_path):
     """Breaking out of the stream and closing it ends the helper: its pipes leave this process's descriptor table
     and no child is left. Would catch: one helper (and its inotify descriptors) leaked per selected session."""
     async def run():
-        table = lambda: set(os.listdir("/proc/self/fd"))                     # the open descriptors
+        table = open_descriptors                                              # the open descriptors
         before = table()                                                     # the table before
         stream = await FsWatch().start([str(tmp_path)], ())                  # watching
         assert table() != before                                             # the helper's pipes are held

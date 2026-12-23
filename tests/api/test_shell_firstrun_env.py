@@ -16,7 +16,7 @@ import pytest                                                                # t
 
 from ade.adapters.claude_cli import SIGNED_OUT                               # the one signed-out answer
 from ade.model import supported                                              # the version the app was checked on
-from tests.desktop_rig import BOUND_S, appears, never_left, own_folders      # the test's own folders, the bounds
+from tests.desktop_rig import BOUND_S, app_dirs, appears, never_left, own_folders      # the test's own folders, the bounds
 from tests.shell_rig import ended_by_eof, next_address, shell_env, stand_in_shell, started
 
 SYSTEM_PATH = "/usr/bin:/bin"                                                # no `claude` in either (checked below)
@@ -74,7 +74,7 @@ def first_run(own, tmp_path, exports_folder: bool) -> "tuple[set[str], list[str]
     shell, seen = stand_ins(tmp_path, exports_folder)                        # the only shell and `claude` run
     Path(own["HOME"]).mkdir()                                              # a person's home is there: every `claude` runs in it
     env = shell_env(own, shell, PATH=SYSTEM_PATH)                            # no `claude` on it, no folder named
-    log = Path(own["XDG_DATA_HOME"]) / "haides" / "haides.log"                     # the app's own log
+    log = app_dirs(own).data / "haides.log"                     # the app's own log
 
     async def body():
         app = await started(env, "-m", "ade", "--shell")                     # the shell starts it

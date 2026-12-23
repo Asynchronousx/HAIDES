@@ -16,9 +16,10 @@ from ade import __main__ as entry                                            # `
 from ade import launcher                                                     # must not be started here
 from ade.adapters.backend_start import BackendStart                          # the detached start
 from ade.adapters.control_file import ControlFile                            # the file, as the client reads it
-from ade.adapters.env import Env                                             # the test's environment, as read
+from ade.adapters import hosted                                              # the test's environment, as the host reads it
+from tests.fakes.scenes.unwritable_runtime import REASON                     # how the system says a folder cannot be made
 from tests.desktop_rig import (ADDRESS, appears, child_env, control_path, ended, fake_app, line, never_left,
-                               own_folders, reaped)
+                               own_folders, reaped, stdio_targets)
 
 NO_WINDOW = ("no_window", "xdg_runtime")                                     # windowless, in the test's runtime folder
 
@@ -78,7 +79,7 @@ def test_two_starts_on_one_runtime_folder_leave_one_backend_and_the_second_says_
             said = await line(first.stdout)                                  # it serves
             second = await fake_app(child_env(own), *NO_WINDOW)              # the same folder
             out, err = await asyncio.wait_for(second.communicate(), 30)      # it ends by itself
-            held = ControlFile(Env()).read()                                 # still the first one's
+            held = ControlFile(hosted.env()).read()                                 # still the first one's
             return said, second.returncode, out.decode(), held.pid, first.pid, *(await ended(first))
         finally:
             await never_left(first)                                          # killed if it hangs
@@ -107,7 +108,7 @@ def test_without_a_window_an_unwritable_runtime_folder_ends_the_backend_and_says
     assert code == 1 and ADDRESS not in out, out                             # ended, not cleanly; no window
     port = out.split("port ", 1)[1].split(",", 1)[0]                         # from the line itself
     assert out == (f"haides runs on 127.0.0.1, port {port}, without a window, but outside control is off: the control "
-                   "file could not be written (No such file or directory: /proc/ade-made-up). Nothing could reach "
+                   f"file could not be written ({REASON}). Nothing could reach "
                    "it: it ends now; the sessions keep running.\n"), out
 
 
@@ -134,13 +135,13 @@ def test_no_window_starts_the_backend_apart_and_says_so_once_it_answers(own, mon
     monkeypatch.setattr(entry.backend_start, "leads_its_session", lambda: False)  # typed in a terminal
     monkeypatch.setattr(entry, "BackendStart", functools.partial(BackendStart, program=program, env=child_env(own)))
     code = entry.main(["--no-window"])                                       # `ade --no-window`, as typed
-    info = ControlFile(Env()).read()                                         # the backend it started
+    info = ControlFile(hosted.env()).read()                                         # the backend it started
     assert info is not None, "no control file once `ade --no-window` returned"
     try:
         port = info.address.rsplit(":", 1)[1]                                # its port
         assert code == 0 and capsys.readouterr().out == windowless(port) + "\n"  # one line, then done
         assert os.getsid(info.pid) == info.pid                               # a session of its own
-        assert [os.readlink(f"/proc/{info.pid}/fd/{n}") for n in (0, 1, 2)] == ["/dev/null"] * 3  # no terminal
+        assert stdio_targets(info.pid) == ["/dev/null"] * 3  # no terminal
     finally:
         os.kill(info.pid, signal.SIGTERM)                                    # this run's own process, by its pid
         assert reaped(info.pid) in (0, None)                                 # a clean end

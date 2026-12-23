@@ -5,6 +5,7 @@ on a home folder, 0.6–1.2 s on a project). Every test that starts a helper che
 import asyncio                                                               # the stream; the heartbeat
 import json                                                                  # the helper's lines
 import os                                                                    # the process table
+import subprocess                                                            # `ps`, where there is no `/proc`
 import sys                                                                   # the app's own interpreter
 from pathlib import Path                                                     # the trees
 
@@ -19,9 +20,17 @@ BOUND_S = 10.0                                                               # g
 HEARTBEAT_S, LATE_MAX_S = 0.010, 0.050                                       # the gate: a 10 ms beat, never 50 ms late
 
 
-def helpers() -> list[int]:
-    """This process's children that run the watcher's helper, reaped or not (a zombie still names its parent)."""
-    found = []                                                               # their pids
+def processes() -> "list[tuple[int, int, bool, bytes]]":
+    """Every process as (pid, parent, a zombie of a Python program, its command line): read from `/proc` where there
+    is one, else from `ps` (the same four facts)."""
+    rows = []                                                                # one per process
+    if not Path("/proc/self").exists():                                      # no `/proc`: the table `ps` prints
+        table = subprocess.run(["ps", "-ax", "-o", "pid=,ppid=,state=,command="], capture_output=True, text=True,
+                               check=False).stdout                           # one line per process
+        for text in table.splitlines():
+            pid, parent, state, command = (text.split(None, 3) + [""])[:4]   # the command may hold spaces
+            rows.append((int(pid), int(parent), state.startswith("Z") and "python" in command, command.encode()))
+        return rows                                                          # as listed
     for entry in os.listdir("/proc"):                                        # every process
         if not entry.isdigit():                                              # not a process
             continue
@@ -32,10 +41,14 @@ def helpers() -> list[int]:
             continue
         name, _, rest = stat.partition("(")[2].rpartition(")")               # the name may hold spaces
         state, parent = rest.split()[:2]                                     # after the name
-        zombie = state == "Z" and name.startswith("python")                  # ended, never reaped: no cmdline left
-        if int(parent) == os.getpid() and (b"_watch_helper" in cmdline or zombie):
-            found.append(int(entry))                                         # ours, alive or a zombie
-    return found
+        rows.append((int(entry), int(parent), state == "Z" and name.startswith("python"), cmdline))  # ended, never reaped: no cmdline left
+    return rows                                                              # as read
+
+
+def helpers() -> list[int]:
+    """This process's children that run the watcher's helper, reaped or not (a zombie still names its parent)."""
+    return [pid for pid, parent, zombie, cmdline in processes()              # every process
+            if parent == os.getpid() and (b"_watch_helper" in cmdline or zombie)]  # ours, alive or a zombie
 
 
 async def none_left() -> list[int]:

@@ -59,23 +59,44 @@ class BackendEnd:
         Raises `ValueError` before anything is sent for a pid it refuses, and the system's `OSError` (a process of
         another user) when the system refuses."""
         _checked(pid)                                                        # one ordinary process, not this one
-        held = _pidfd(pid)                                                   # held from here; None: no pidfd here
+        held = self._hold(pid)                                               # held from here; None: no pidfd here
         try:
             if not proof():                                                  # the token unanswered
                 raise ValueError("the backend did not answer its control file's token: nothing was sent")
-            if not _gone(pid, held):                                         # it has not ended by itself meanwhile
-                if not is_backend(_command_line(pid), self._program):        # another program holds it
+            if not self._gone(pid, held):                                    # it has not ended by itself meanwhile
+                if not is_backend(self._command_line(pid), self._program):   # another program holds it
                     raise ValueError(f"process {pid} is not haides's backend: nothing was sent")
-                _term(pid, held)                                             # the one signal
+                self._term(pid, held)                                        # the one signal
             return await self._ended(pid, held, control)                     # bounded
         finally:
-            if held is not None:                                             # opened here
-                os.close(held)                                               # released
+            self._release(held)                                              # released
+
+    # The host's four steps: the second host's half (`adapters/macos/backend_end`) gives its own.
+    def _hold(self, pid: int) -> int | None:
+        """The process held from before the proofs to the signal: a pidfd, or None (none here, or gone already)."""
+        return _pidfd(pid)                                                   # Linux 5.3 and later
+
+    def _gone(self, pid: int, held: int | None) -> bool:
+        """True once the process has ended."""
+        return _gone(pid, held)                                              # its pidfd, else `/proc`
+
+    def _command_line(self, pid: int) -> list[str]:
+        """The process's command line, one item per argument; empty when gone."""
+        return _command_line(pid)                                            # `/proc/<pid>/cmdline`
+
+    def _term(self, pid: int, held: int | None) -> None:
+        """The one signal, SIGTERM; gone meanwhile is fine."""
+        _term(pid, held)                                                     # through the pidfd, else by number
+
+    def _release(self, held: int | None) -> None:
+        """What `_hold` opened, closed."""
+        if held is not None:                                                 # opened here
+            os.close(held)                                                   # released
 
     async def _ended(self, pid: int, held: int | None, control: ControlFile) -> bool:
         """Wait, on the app's clock, until the process is gone and its control file removed (or naming another)."""
         deadline = self._clock.monotonic() + self._end_s                     # the bound
-        while not (_gone(pid, held) and _removed(control, pid)):             # still ending
+        while not (self._gone(pid, held) and _removed(control, pid)):        # still ending
             if self._clock.monotonic() >= deadline:                          # past the bound
                 return False                                                 # said by the caller
             await asyncio.sleep(PAUSE_S)                                     # a pause

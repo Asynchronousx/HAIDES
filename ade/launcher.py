@@ -182,7 +182,7 @@ def adapters_over(env: Env) -> Adapters:
                     store=SettingsStore(env), transcripts=TranscriptReader(env), git=GitReader(), fs=FsReader(),
                     watch=FsWatch(), highlighter=Highlighter(), fonts=FontLister(), profiles=TerminalProfiles(),
                     control=ControlFile(env), clients=AttachClients(log),
-                    seen=SeenStore(env), dialog=FolderDialog(log),           # one of each; the dialog checked at start
+                    seen=SeenStore(env), dialog=hosted.folder_dialog(log),  # one of each; the dialog checked at start
                     record=RecordStore(env), diff_seen=DiffSeenStore(env),   # the app's own record; the Diff seen
                     port=APP_PORT, process_end=ProcessEnd(log),              # one address; a bring's hang-up
                     default_app=hosted.default_app(), forks=ForkSource(env),  # a Files row's file; forks

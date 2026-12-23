@@ -1,7 +1,7 @@
 """The one place where the host chooses a half (guard: the only importer of `adapters/host`): the app's folders and
 the process environment (`env`), the owner of a connection (`peer`), the end of the backend (`backend_end`), the
-browser (`browser`, `open_default`), the file manager (`file_manager`) and a file's default program (`default_app`),
-each built for the host this process runs on, or for the one a check forces with the last argument.
+browser (`browser`, `open_default`), the file manager (`file_manager`), a file's default program (`default_app`), the
+entry that starts the backend at login (`autostart`) and the folder dialog (`folder_dialog`), each built for the host this process runs on, or for the one a check forces with the last argument.
 
 On the first host each answer is today's class, built with today's arguments. A class is read by its name in this
 module at each call (never kept in a default argument), so that a check may put its own in its place.
@@ -12,18 +12,23 @@ from typing import Mapping                                                   # a
 
 from ade.adapters import browser as browsers                                 # the first host's default browser
 from ade.adapters import host as hosts                                       # the host's name, read here only
-from ade.adapters.backend_end import BackendEnd                              # the first host's halves
+from ade.adapters.autostart import Autostart                                 # the first host's halves
+from ade.adapters.backend_end import BackendEnd
 from ade.adapters.browser import Browser
 from ade.adapters.clock import Clock
 from ade.adapters.default_app import DefaultApp
 from ade.adapters.env import Env
 from ade.adapters.file_manager import FileManager
+from ade.adapters.folder_dialog import FolderDialog
+from ade.adapters.log import Log
 from ade.adapters.macos import browser as mac_browsers                       # the second host's default browser
-from ade.adapters.macos.backend_end import MacBackendEnd                     # the second host's halves
+from ade.adapters.macos.autostart import MacAutostart                        # the second host's halves
+from ade.adapters.macos.backend_end import MacBackendEnd
 from ade.adapters.macos.browser import MacBrowser
 from ade.adapters.macos.default_app import MacDefaultApp
 from ade.adapters.macos.env import MacEnv
 from ade.adapters.macos.file_manager import MacFileManager
+from ade.adapters.macos.folder_dialog import MacFolderDialog
 from ade.adapters.macos.peer import MacPeerReader
 from ade.adapters.peer import PeerReader
 
@@ -66,3 +71,13 @@ def file_manager(home: str, host: str | None = None) -> FileManager:
 def default_app(host: str | None = None) -> DefaultApp:
     """A file's default program."""
     return MacDefaultApp() if _second(host) else DefaultApp()                # `xdg-open`, or `open`
+
+
+def autostart(env: Env, host: str | None = None) -> Autostart:
+    """The entry that starts the backend at login, over `env`'s folders."""
+    return MacAutostart(env) if _second(host) else Autostart(env)            # a desktop entry, or a launch agent
+
+
+def folder_dialog(log: Log, host: str | None = None) -> FolderDialog:
+    """The system's folder dialog, its failures said in `log`."""
+    return MacFolderDialog(log) if _second(host) else FolderDialog(log)      # GTK's, or `osascript`'s

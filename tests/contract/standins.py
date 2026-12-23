@@ -5,6 +5,7 @@ Each stand-in appends one JSON line per call to its record (argv, working direct
 behaves as its rule says: sleep, print, fail with a code. A rule is chosen by the first argument, else the default.
 """
 import json                                                                  # the spec and the record
+import os                                                                    # a process, probed by signal 0
 import sys                                                                   # this interpreter, for the shebang
 import time                                                                  # bounded waits
 from pathlib import Path                                                     # files
@@ -72,7 +73,9 @@ def wait_until(condition, timeout_s: float = 10.0) -> bool:
 def gone(pid: int) -> bool:
     """True when no process has `pid` any more (it ended and was reaped)."""
     try:
-        Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")                # exists while the process (or zombie) does
-    except FileNotFoundError:                                                # no such process
+        os.kill(pid, 0)                                                      # no signal: succeeds while the process (or zombie) does
+    except ProcessLookupError:                                               # no such process
         return True                                                          # gone
+    except PermissionError:                                                  # another user's: there
+        return False                                                         # still there
     return False                                                             # still there, perhaps a zombie
