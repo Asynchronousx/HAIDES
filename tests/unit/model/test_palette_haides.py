@@ -14,7 +14,7 @@ HAIDES_FILE = {                                                              # t
     "blue": "#5f8ad0", "magenta": "#957bd0", "cyan": "#10b8b8", "white": "#b9c4c4",
     "bright_black": "#5d6a6b", "bright_red": "#f2606f", "bright_green": "#8cc265", "bright_yellow": "#e6c560",
     "bright_blue": "#7ea6f0", "bright_magenta": "#b49af2", "bright_cyan": "#4fd8d8", "bright_white": "#eef4f4",
-    "roles": {"orange": "#ff8f3f", "accent": "#10b8b8", "dim": "#97a2a2", "red": "#f7737f"},  # the four stated
+    "roles": {"orange": "#ff8f3f", "accent": "#10b8b8", "dim": "#97a2a2", "red": "#f7737f"},  # stated
 }
 HAIDES_ROLES = {                                                             # its twenty roles once derived
     "ground": "#20282a", "raised": "#2b3335", "line": "#444c4e", "text": "#d3dddd", "dim": "#97a2a2",
@@ -33,7 +33,7 @@ def test_haides_is_the_first_built_in_palette_and_its_file_is_as_bundled():
     assert dict(BUILTIN["haides"]) == HAIDES_FILE
 
 
-def test_haides_derives_its_twenty_roles():
+def test_haides_derives_its_twenty_one_roles():
     """Every role of `ROLES` once derived, written out."""
     # Catches: a rule that drifts on this ground, a stated role overridden by a derived one.
     roles = palette.derive(palette.from_file(BUILTIN["haides"])).roles       # every role

@@ -5,10 +5,10 @@ at 1440×900. No session is started: an attach runs the fake `cat`.
 - With the keys in the list, the entry `r restart to update` stands before `? help` only while the selected row is
   older, its actions hold `restart`, the edit mode is off and the agent view's row is not lit; its hint carries the
   row's words. A current row: no entry. The edit mode's keys are the mode's own. The agent view lit: no entry.
-- `r` twice sends one `restart`: after the first the row reads `r again to restart · esc` and the entry
+- `r` twice sends one `restart`: after the first the row reads `r again to restart · esc cancel` and the entry
   `r again to restart`; once the pushed row is no longer older the entry goes.
 - Two presses of the entry from the list send one `restart`.
-- From the session's keys with the list shown (`ctrl+q sessions • restart to update • help`): a press brings the keys
+- From the session's keys with the list shown (`ctrl+q quick commands restart to update help`): a press brings the keys
   to the list, the row and the entry read their pending words, nothing is sent; `r` then sends one `restart`.
 - The session alone (the key menu seen in the lower edge's peek): a press arms in place (the entry reads
   `again to restart`, the keys stay in the terminal, nothing sent); a second press sends one `restart`, nothing else
@@ -34,16 +34,16 @@ pytestmark = pytest.mark.browser                                             # c
 MENU = "document.querySelector('#keymenu .menu-keys').innerText.replace(/\\s+/g, ' ').trim()"  # the keys as read
 HINT = """(e => e ? e.title : null)([...document.querySelectorAll('#keymenu .menu-keys .ctl')].find(
   (x) => x.textContent.includes('restart')))"""                              # the entry's hint
-LINE = """(k => { const e = document.querySelector(`#sessions .row[data-key="${k}"] .line + .line .where`);
+LINE = """(k => { const e = document.querySelector(`#sessions .row[data-key="${k}"] .line + .line .where-state`);
   return e ? e.innerText.replace(/\\s+/g, ' ').trim() : null; })"""          # a row's second line, as drawn
 NOW = "window.__sent.slice()"                                                # the commands sent since the record emptied
-LIST_KEYS = "n new session • ↵ open • f session alone • w waiting • {}? help"  # the list's keys; the entry before help
-LIST_OLD, LIST_NOW = LIST_KEYS.format("r restart to update • "), LIST_KEYS.format("")  # an older row; a current one
-LIST_AGAIN = LIST_KEYS.format("r again to restart • ")                       # its first press pending
-TERM_OLD, TERM_NOW = "ctrl+q sessions • restart to update • help", "ctrl+q sessions • help"  # the session's keys
-TERM_AGAIN = "ctrl+q sessions • again to restart • help"                     # its first press pending there
-EDIT = "↵ rename • d hide • p pin • esc done"                                # the edit mode's own keys
-PENDING = "waits · r again to restart · esc"                                 # an older row's line after one press
+LIST_KEYS = "n new session ↵ open f session alone w waiting {}? help"  # the list's keys; the entry before help
+LIST_OLD, LIST_NOW = LIST_KEYS.format("r restart to update "), LIST_KEYS.format("")  # an older row; a current one
+LIST_AGAIN = LIST_KEYS.format("r again to restart ")                       # its first press pending
+TERM_OLD, TERM_NOW = "ctrl+q quick commands restart to update help", "ctrl+q quick commands help"  # the session's keys
+TERM_AGAIN = "ctrl+q quick commands again to restart help"                     # its first press pending there
+EDIT = "↵ rename d hide p pin esc done"                                # the edit mode's own keys
+PENDING = "r again to restart · esc cancel"                                 # an older row's line after one press
 
 
 def menu_is(text: str) -> str:
@@ -142,7 +142,7 @@ async def no_chord(person, _app) -> dict:
     page, seen = person.page, {}                                             # the page; what was found
     await unfolded(person)                                                   # 1440×900, the keys in the list
     await page.eval(SENT)                                                    # every command from here
-    seen["menu"] = await picked(person, DONE, LIST_KEYS.format("restart to update • "))  # no key drawn
+    seen["menu"] = await picked(person, DONE, LIST_KEYS.format("restart to update "))  # no key drawn
     seen["once"] = [await click_entry(person, "restart to update"), await settle(0.5), await page.eval(NOW)]
     seen["twice"] = [await click_entry(person, "again to restart"), await settle(0.8), await page.eval(NOW)]
     return seen                                                              # for the assertions
@@ -177,5 +177,5 @@ def test_with_no_chord_for_restart_the_entry_has_no_key_and_works_by_a_press(tmp
     seen = run_pair(tmp_path, request, ("waits", "behind", "behind_keys"), no_chord)  # one run
     print(f"seen: {json.dumps(seen, ensure_ascii=False)}")                   # every value, before any is judged
     # Catches: an entry hidden with its chord, or one that needs a key to work.
-    assert seen["menu"] == LIST_KEYS.format("restart to update • ")
+    assert seen["menu"] == LIST_KEYS.format("restart to update ")
     assert seen["once"][2] == [] and seen["twice"][2] == ["restart"]

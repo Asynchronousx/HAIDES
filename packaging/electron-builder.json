@@ -80,6 +80,10 @@
   },
   "rpm": {
     "artifactName": "${productName}-${version}.${arch}.${ext}",
+    "fpm": [
+      "--rpm-posttrans",
+      "/src/packaging/rpm-after-update.sh"
+    ],
     "depends": [
       "gtk3",
       "libnotify",

@@ -143,7 +143,7 @@ def test_a_list_that_cannot_be_read_after_the_launch_is_not_known_rather_than_no
     # Catches: a launch that ended with code 0, after which every read of the list failed,
     # answered «not started» although the list was never read.
     async def body():
-        from ade.adapters.claude_cli import CliError, CliResult, CommandLine  # a failing list
+        from ade.model.command_line import CliError, CliResult, CommandLine  # a failing list
         rig = Rig(tmp_path, [entry("0000000a")])                             # one session
         await rig.sessions.poll_once()                                       # listed
         rig.join()                                                           # a page

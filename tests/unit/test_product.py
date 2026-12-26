@@ -7,6 +7,7 @@ slug is `haides`, and the app id and the rest wait for the account).
 """
 import importlib.util                                                        # tools/ is not a package
 import json                                                                  # the made-up files
+import re                                                                    # a refusal, word for word
 import sys                                                                   # the module registered while it loads
 import tomllib                                                               # the check's own read of pyproject.toml
 from pathlib import Path                                                     # files
@@ -44,7 +45,7 @@ def test_the_repository_product_is_read_whole():
     # Catches a reader that drops or renames a field of the real file.
     product = module().read_product(REPO / "product.json")                   # the real one
     assert sorted(product) == sorted(["name", "slug", "appId", "homepage", "maintainer", "repository", "copyright"])
-    assert product["slug"] == "haides"                                          # the slug, written out
+    assert product["slug"] == "haides"                                       # the slug, written out
     assert product["name"] == "HAIDES"                                       # the name, as the person wrote it
 
 
@@ -118,13 +119,25 @@ def test_the_apps_libraries_are_pyprojects_exact_pins(tmp_path):
         module().read_dependencies(made)
 
 
+def test_a_library_of_another_system_is_left_out_and_any_other_marker_is_refused(tmp_path):
+    # Catches a build that asks for a library its own system does not have, or one that drops a library unseen.
+    made = tmp_path / "pyproject.toml"                                       # one pin for each kind
+    head = '[project]\nname = "x"\nversion = "1.0"\ndependencies = ["a==1.0", '  # the rest is the case's
+    made.write_text(head + '"b==2.0; sys_platform == \'win32\'"]\n', encoding="utf-8")  # exact, and elsewhere alone
+    assert module().read_dependencies(made) == ["a==1.0"]                    # not this build's
+    for other in ("b==2.0; python_version < '3'", "b>=2; sys_platform == 'win32'", "b==2.0; sys_platform == 'linux'"):
+        made.write_text(head + f'"{other}"]\n', encoding="utf-8")            # a marker that is none of the two
+        with pytest.raises(module().ProductError, match=re.escape(other)):   # refused, named
+            module().read_dependencies(made)
+
+
 def test_the_description_is_pyprojects(tmp_path):
     # Catches a deb with an empty Description and an rpm whose Summary is `_`.
-    assert module().read_description(REPO / "pyproject.toml") == (          # written out, as pyproject.toml has it
-        "Every Claude Code session, in one window")
+    assert module().read_description(REPO / "pyproject.toml") == (           # written out, as pyproject.toml has it
+        "All your agentic coding sessions, finally in one place.")
     made = tmp_path / "pyproject.toml"                                       # one with none
     made.write_text('[project]\nname = "x"\nversion = "1.0"\n', encoding="utf-8")
-    with pytest.raises(module().ProductError, match="description"):         # refused, named
+    with pytest.raises(module().ProductError, match="description"):          # refused, named
         module().read_description(made)
 
 

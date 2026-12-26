@@ -7,7 +7,7 @@ import subprocess                                                            # t
 import pytest                                                                # parametrised cases
 
 from ade.adapters import git_reader as git_module                            # its bounds, patched per test
-from ade.adapters.git_reader import GitReader, GitRefused, GitResult         # under test
+from ade.adapters.git_reader import GitMissing, GitReader, GitRefused, GitResult  # under test
 from tests.contract.standins import calls, gone, standin                     # stand-in programs
 from tests.fakes.git_reader import NOT_A_REPOSITORY, FakeGitReader           # the fake, same refusals
 
@@ -181,6 +181,18 @@ def test_no_git_or_no_folder_raises_the_system_error(recorded, tmp_path):
         asyncio.run(GitReader().run(str(tmp_path / "gone"), "status"))
 
 
+def test_no_git_is_told_apart_from_a_folder_that_is_gone(recorded, tmp_path):
+    """`GitMissing` for a machine without git and for nothing else: the page has one sentence for it.
+    Would catch: «git is not installed» said of a folder that somebody removed, or the other way round."""
+    with pytest.raises(GitMissing):                                          # no git
+        asyncio.run(GitReader().run_at(str(tmp_path), "/", "status"))
+    folder, record = recorded                                                # now there is one
+    standin(folder, "git", record=record)                                    # present
+    with pytest.raises(FileNotFoundError) as gone:                           # the folder is not
+        asyncio.run(GitReader().run(str(tmp_path / "gone"), "status"))
+    assert not isinstance(gone.value, GitMissing) and calls(record) == []    # another error; nothing was run
+
+
 def test_fake_answers_from_its_table_and_records_the_folder():
     """Scripted calls answer as scripted; anything else is «not a git repository».
     Would catch: a test unable to play the no-repository note."""
@@ -189,3 +201,14 @@ def test_fake_answers_from_its_table_and_records_the_folder():
     assert asyncio.run(fake.run("/p", "diff", "HEAD", "--", "a.txt")) == GitResult(0, b"made-up diff", "", False)
     assert asyncio.run(fake.run("/q", "status")) == NOT_A_REPOSITORY         # unscripted
     assert fake.calls == [("/p", "diff", ("HEAD", "--", "a.txt")), ("/q", "status", ())]
+
+
+@pytest.mark.parametrize("said, home", [
+    ({"HOME": "/home/made-up"}, "/home/made-up"), ({}, "share/home"),        # wherever it is set; the home share
+    ({"HOMEPATH": "/away"}, "/made/up"), ({"HOMEPATH": ""}, "/made/up"),     # one out of reach; half of one: the profile
+    ({"HOMEPATH": "", "USERPROFILE": ""}, "")])                              # nothing at all
+def test_the_persons_home_is_looked_for_as_git_looks(said, home, tmp_path):
+    # Catches: an ignore file of the person's that git finds, and that is not found for a folder of somebody else's.
+    (tmp_path / "share/home").mkdir(parents=True)                            # a home share that is there
+    third = {"HOMEDRIVE": str(tmp_path / "share"), "HOMEPATH": "/home", "USERPROFILE": "/made/up"}  # as that host sets them
+    assert git_module._home({**third, **said}) == (f"{tmp_path.as_posix()}/{home}" if home.startswith("share") else home)

@@ -1,5 +1,5 @@
-"""Pages the claude.ai artifacts connector published, listed among a session's artifacts (`model.connector_pages`,
-through `model.transcript.artifacts` and `digest`).
+"""Pages the claude.ai artifacts connector published, listed among a session's artifacts
+(`model.claude.connector_pages`, through `model.claude.transcript.artifacts` and `digest`).
 
 The call and its result are the recorded shape (`tests/fixtures/transcript-connector.json`, Claude Code 2.1.x, one
 `publish_version`); the three other tools' results are assumed alike until one is recorded. Every expected value is
@@ -10,8 +10,9 @@ import json                                                                  # t
 
 import pytest                                                                # tables of cases
 
-from ade.model import connector_pages                                        # under test
-from ade.model.transcript import Artifact, artifacts, digest                 # the list and the digest
+from ade.model.claude import connector_pages                                 # under test
+from ade.model.claude.transcript import artifacts, digest                    # the list and the digest
+from ade.model.conversation import Artifact                                  # a page a session published
 
 from tests.unit.model.test_transcript import recorded                       # a fixture's (kind, line) pairs
 

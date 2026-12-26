@@ -60,7 +60,7 @@ def test_parse_status_branch_headers():
     assert changes.parse_status(NO_COMMIT) == StatusReport("main", None, True, (
         FileEntry("b.txt", Status.ADDED), FileEntry("a.txt", Status.UNTRACKED)))  # every file as added
     assert changes.parse_status(AHEAD) == StatusReport("main", 2, False, ())  # two ahead
-    assert changes.parse_status(DETACHED) == StatusReport(None, None, False, ())  # no branch
+    assert changes.parse_status(DETACHED) == StatusReport(None, None, False, (), "e1a9c99")  # no branch: its commit
     assert changes.parse_status(b"") == StatusReport(None, None, False, ())  # nothing at all
 
 

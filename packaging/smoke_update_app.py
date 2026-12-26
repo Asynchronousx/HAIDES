@@ -245,10 +245,10 @@ def leftovers(marker: str, mounts: list[str], args, work: Path) -> None:
         raise SmokeFailed(f"{len(ours_left)} AppImage mount(s) of the run were left behind")
 
 
-def offered(page: dict, version: str) -> None:
-    """The page's check answers `available` with N+1's version."""
-    answer = evaluate(page, CHECK)                                           # the bridge's first call
-    if answer != {"state": "available", "version": version}:                 # anything else
+def offered(page: dict, version: str, only_page: bool = False) -> None:
+    """The page's check answers `available` with N+1's version, and that its install would open a page, `only_page`."""
+    answer, more = evaluate(page, CHECK), {"page": True} if only_page else {}  # the bridge's first call; what it adds
+    if answer != {"state": "available", "version": version, **more}:         # anything else
         raise SmokeFailed(f"checkForUpdates() answered {answer}")            # said
     said(f"checkForUpdates() answered {answer}")                             # said
 
@@ -413,7 +413,7 @@ def proof_system(args, work: Path) -> None:
     marker, port = env["XDG_RUNTIME_DIR"], S.free_port()                     # the run's mark; the port
     app, tree, page = start_app([args.app, *switches(args, port)], env, work, "n")  # /usr/bin/<slug>
     try:
-        offered(page, args.version)                                          # available
+        offered(page, args.version, only_page=True)                          # available, and only its page is opened
         answer = evaluate(page, INSTALL)                                     # the page path
         want = {"state": "error", "error": NO_PAGE} if args.expect == "error" else {"state": "page", "url": args.page}
         if answer != want:                                                   # anything else

@@ -11,7 +11,7 @@ from dataclasses import replace                                              # a
 import pytest                                                                # parametrised cases
 
 from ade.model import layer_answer, search                                   # what an answer is; the filter
-from ade.model.session import row_from_entry                                 # what a read gives
+from ade.model.claude.entry import row_from_entry                            # what a read gives
 from tests.layer.planted import WELL, WELL_FILES, layers, plant, said, started  # made-up packages; the wiring
 from tests.usecases.rig import entry                                         # list entries in the recorded shape
 

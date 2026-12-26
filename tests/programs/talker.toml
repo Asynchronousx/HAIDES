@@ -1,0 +1,22 @@
+name = "talker"
+label = "Talker"
+program = "talker"
+versions = []
+marks = ["TALKER_SESSION"]
+[lines]
+start = ["--session", "{id}"]
+prompt = ["--session", "{id}", "--prompt={prompt}"]
+resume = ["--session", "{id}"]
+[id]
+from = "ours"
+shape = "{hex:8}"
+[account]
+variable = "TALKER_HOME"
+folder = ".talker"
+[answer]
+file = "{id}.jsonl"
+prompt = { type = "asked" }
+prompt_text = "text"
+words = { type = "said" }
+words_text = "text"
+ended = { type = "over" }

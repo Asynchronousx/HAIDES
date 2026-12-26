@@ -9,7 +9,8 @@ The contract, as built here:
   backend, and merged with the process's own; the real adapters over it (`launcher.adapters_over`), so that every
   `claude` and pty gets the login shell's PATH;
 - packaged, after that read, the client's launcher `<data>/haides/bin/haides` written (`adapters/client_launcher`),
-  said in one log event, and its folder put first on that PATH when it was written;
+  said in one log event, and its folder put first on that PATH when it was written (on the third host nothing is: the
+  folder of the packaged program, which has that name there);
 - `ShellWindow` in place of the browser and a `ParentLink` on standard input and output;
 - served by `launcher.serve`, in the foreground: the runtime folder claimed as `ade` claims it (held by another
   backend: the launcher's «another runs» line, exit code `launcher.ANOTHER_RUNS`, no `ADDRESS` line, and no window
@@ -20,14 +21,15 @@ The contract, as built here:
 from __future__ import annotations
 
 import asyncio                                                               # one event loop for the whole mode
+import os                                                                    # what stands between a PATH's entries
 import sys                                                                   # the refusal's line
 
 from ade import launcher                                                     # the composition root
 from ade.adapters import client_launcher, self_exec                          # the client's launcher, packaged
-from ade.adapters import hosted                                              # the environment's reader, the host's
+from ade.adapters import hosted                                              # the host's halves, chosen in one place
 from ade.adapters.log import Log                                             # what the login shell gave, said
-from ade.adapters.login_env import login_environment                         # the person's own environment
-from ade.adapters.parent_link import ParentLink, readable                    # the parent's lines
+from ade.adapters.hosted import login_environment                            # the person's own environment
+from ade.adapters.parent_link import readable                                # whether the parent's lines can be read
 from ade.adapters.shell_window import ShellWindow                            # the window, through the parent
 from ade.model.login_env import joined_path                                  # the launcher's folder first
 
@@ -50,15 +52,15 @@ async def _served() -> int:
     own = hosted.env()                                                       # the process's own environment
     merged = await login_environment(own.shell_program(), own.environment(), Log(own))  # the login shell's, merged
     folder = hosted.env(merged).app_dirs().data / "bin"                      # the client's launcher's folder
-    done = client_launcher.write(folder, self_exec.client_argv())            # written, none (from source) or failed
+    done = hosted.client_launcher(folder, self_exec.client_argv())           # written, none (from source) or failed
     Log(hosted.env(merged)).event("start.client_launcher", **done.fields())  # once per start, never a path
-    if done.state == client_launcher.WRITTEN:                                # only a launcher that can run
-        merged["PATH"] = joined_path(str(folder), merged.get("PATH", ""))    # first for every claude and pty
+    named = folder if done.state == client_launcher.WRITTEN else done.folder  # only where a `haides` can run
+    if named is not None:                                                    # its folder
+        merged["PATH"] = joined_path(str(named), merged.get("PATH", ""), os.pathsep)  # first for every claude and pty
     adapters = launcher.adapters_over(hosted.env(merged))                    # the real ones, over it
     backend: launcher.Backend | None = None                                  # built below
-    parent = adapters.parent = ParentLink(adapters.log)                      # standard input and output
-    adapters.browser = ShellWindow(parent, lambda: backend.access.port,      # the port is known after the bind
-                                   opener=hosted.open_default)       # an outside address: the host's default browser
+    parent = adapters.parent = hosted.parent(adapters.log)                   # standard input and output
+    adapters.browser = ShellWindow(parent, lambda: backend.access.port, hosted.address_opener())  # the port: after the bind
     backend = launcher.build(adapters)                                       # every use case
     try:
         return await launcher.serve(backend)                                 # claimed, served, stopped

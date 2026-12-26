@@ -15,13 +15,14 @@ WRITTEN = {                                                                  # e
     "--s20": 20, "--s24": 24, "--s28": 28, "--s32": 32, "--s40": 40,         # the spacing steps
     "--control": 24, "--head": 28, "--field": 32, "--tab": 40, "--gutter": 32,  # the boxes, the bar's gutter
     "--bar-min": 240, "--bar-max": 360,                                      # the bar's two bounds
-    "--icon": 16, "--hint": 20, "--dline": 19, "--branch-icon": 14, "--strip": 34, "--strip-entry": 26,
+    "--icon": 16, "--bar-sign": 12, "--hint": 20, "--dline": 19, "--card-sign": 25, "--strip": 34,
+    "--strip-entry": 26,                                                     # a mark within a line; the strip, its entry
     "--strip-list": 320, "--column": 600, "--theme-name": 96, "--swatch": 12, "--value-box": 48, "--choice": 76,
     "--account-menu": 320,                                                   # the account's menu in the top bar
     "--help-name": 136, "--file-max": 460, "--file-min": 300,                # the other lengths of the sheets
     "--mark": 16, "--about-mark": 56, "--wordmark": 17,                      # the mark, its About box, the wordmark
-    "--card-mark": 56, "--first-mark": 64, "--first-wordmark": 19, "--start-column": 416,  # the start card's
-    "--mark-row": 24, "--topbar": 36, "--bar-wordmark": 11,                  # the top bar: its mark, height, name
+    "--card-mark": 56, "--first-mark": 128, "--first-wordmark": 22, "--start-column": 416,  # the start card's
+    "--mark-row": 24, "--topbar": 36, "--bar-wordmark": 14,                  # the top bar: its mark, height, name
 }
 ZOOMS = (90, 110, 125, 150, 50)                                              # the zooms the task names
 

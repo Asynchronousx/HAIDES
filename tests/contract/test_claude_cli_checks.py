@@ -6,9 +6,10 @@ import json                                                                  # w
 
 import pytest                                                                # parametrised cases
 
-from ade.adapters import claude_cli as cli_module                            # its bound, patched per test
-from ade.adapters.claude_cli import ClaudeCli, CliError                      # under test; the typed failure
+from ade.adapters.claude import cli as cli_module                            # its bound, patched per test
+from ade.adapters.claude.cli import ClaudeCli                                # under test
 from ade.adapters.env import Env                                             # a made-up environment
+from ade.model.command_line import CliError                                  # the typed failure
 from tests.contract.standins import calls, gone, standin                     # stand-in programs
 
 MADE_UP = "made-up-address@example.invalid"                                  # a value no check may return or keep
@@ -104,7 +105,7 @@ def test_login_runs_auth_status_json_in_the_folder_given(world):
     (0, [SIGNED_IN], None),                                                  # not an object
 ])
 def test_login_is_true_false_or_unknown(world, code, printed, expected):
-    # Catches: «not logged in» said to a person signed in another way (an API key, a cloud provider), or exit 1 read
+    # Catches: «not signed in» said to a person signed in another way (an API key, a cloud provider), or exit 1 read
     # as an error that hides the signed-out answer.
     claude(world, code=code, stdout=json.dumps(printed, indent=2))           # pretty, as Claude Code prints it
     assert login(world) is expected                                          # the reduction

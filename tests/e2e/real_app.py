@@ -15,7 +15,9 @@ from pathlib import Path                                                     # f
 from aiohttp import web                                                      # the server, in this process
 
 from ade import launcher                                                     # the real composition
-from ade.adapters.claude_cli import ClaudeCli                                # every real adapter
+from ade.adapters import hosted                                              # this host's reader of a connection's owner
+from ade.adapters.claude.cli import ClaudeCli                                # every real adapter
+from ade.adapters.claude.transcript_reader import TranscriptReader           # what a conversation says
 from ade.adapters.clock import Clock
 from ade.adapters.control_file import ControlFile
 from ade.adapters.env import AppDirs, Env
@@ -25,11 +27,9 @@ from ade.adapters.fs_watch import FsWatch
 from ade.adapters.git_reader import GitReader
 from ade.adapters.highlighter import Highlighter
 from ade.adapters.log import Log
-from ade.adapters.peer import PeerReader
 from ade.adapters.pty_bridge import Pty
 from ade.adapters.settings_store import SettingsStore
 from ade.adapters.terminal_profiles import TerminalProfiles
-from ade.adapters.transcript_reader import TranscriptReader
 from ade.api.access import new_code                                          # the one-time code
 from tests import conftest                                                   # the failing `claude`'s folder
 from tests.fakes.browser import FakeBrowser                                  # the test opens the page itself
@@ -63,6 +63,18 @@ class OwnDirsEnv(Env):
                        home=home)                                            # nothing restored «as left»
 
 
+async def serve(backend, clock: Clock) -> "tuple[web.AppRunner, str]":
+    """The backend served on a free loopback port and started (`launcher.start`): its server, to be cleaned up by whoever
+    asked, and the window's address with a fresh one-time code."""
+    runner = web.AppRunner(backend.app, access_log=None)                     # no access log: it would hold the secret
+    await runner.setup()                                                     # the application's start
+    await web.TCPSite(runner, launcher.HOST, 0).start()                      # a free port
+    backend.access.port = runner.addresses[0][1]                             # the Host check can pass
+    await launcher.start(backend)                                            # settings, one poll, the clock
+    code = new_code(backend.access, clock.monotonic())                       # works once, for 10 s
+    return runner, f"http://{launcher.HOST}:{backend.access.port}/{code}"    # opened by the test's Chrome
+
+
 class RealApp:
     """The backend over the real adapters, served on a free loopback port."""
 
@@ -80,19 +92,14 @@ class RealApp:
             ready=launcher.ReadyStore(env),                                  # real; `ready.json` there too
             record=launcher.RecordStore(env),                                # real; `record.json` there too
             process_end=launcher.ProcessEnd(Log(env)),                       # the hang-up a bring sends
-            peer=PeerReader())                                               # the account check, real
+            peer=hosted.peer())                                              # the account check, real
         self.backend = launcher.build(self.adapters)                         # the real wiring
         self.runner: "web.AppRunner | None" = None                           # set by `start`
 
     async def start(self) -> str:
-        """Serve, start (`launcher.start`), and return the window's address with a fresh one-time code."""
-        self.runner = web.AppRunner(self.backend.app, access_log=None)       # no access log: it would hold the secret
-        await self.runner.setup()                                            # the application's start
-        await web.TCPSite(self.runner, launcher.HOST, 0).start()             # a free port
-        self.backend.access.port = self.runner.addresses[0][1]               # the Host check can pass
-        await launcher.start(self.backend)                                   # settings, one poll, the clock
-        code = new_code(self.backend.access, self.adapters.clock.monotonic())  # works once, for 10 s
-        return f"http://{launcher.HOST}:{self.backend.access.port}/{code}"   # opened by the test's Chrome
+        """Served and started; the window's address."""
+        self.runner, address = await serve(self.backend, self.adapters.clock)
+        return address
 
     async def stop(self) -> None:
         """Stop the backend: its pty closes, no session is stopped."""

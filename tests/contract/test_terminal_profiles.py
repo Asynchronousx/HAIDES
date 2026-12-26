@@ -4,7 +4,9 @@ import asyncio                                                               # t
 
 import pytest                                                                # parametrised cases
 
+from ade.adapters import hosted                                              # which system has which
 from ade.adapters.terminal_profiles import ProfilesError, TerminalProfiles  # under test
+from ade.model.path_form import LINUX, MACOS, WINDOWS                        # the three
 from tests.contract.standins import calls, standin                           # stand-in programs
 from tests.fakes.terminal_profiles import FIXTURE, FakeTerminalProfiles      # the fixture; the fake
 
@@ -59,3 +61,11 @@ def test_the_fake_answers_like_the_real_one():
     fake.error = ProfilesError("made-up failure", "raw")                     # a failing dconf
     with pytest.raises(ProfilesError):                                       # raised
         asyncio.run(fake.dump_raw())
+
+
+def test_a_system_with_no_such_terminal_says_so_itself():
+    """Where GNOME Terminal is, nothing is absent, whatever is stored; on the two others the one sentence.
+    Would catch: a start there that says «no dconf» as if something had failed."""
+    absent = {host: hosted.profiles(host).absent for host in (LINUX, MACOS, WINDOWS)}  # as each is built
+    sentence = "not available on this system: the terminal's own font"       # the one form of a refusal
+    assert absent == {LINUX: None, MACOS: sentence, WINDOWS: sentence}

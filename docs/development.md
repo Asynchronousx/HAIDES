@@ -5,14 +5,12 @@ repository's root unless it says otherwise. How the code is put together is in `
 
 ## What it needs
 
-- Linux, or macOS from source (`docs/architecture.md`, «The two hosts»), and Python 3.14 (`pyproject.toml` asks
-  for 3.14 or newer). On macOS, Homebrew's `python@3.14` will do.
+- Linux and Python 3.14 (`pyproject.toml` asks for 3.14 or newer).
 - git, which the app runs read-only.
 - Claude Code with background sessions (`claude --bg`, `claude agents`), as observed on version 2.1.322
   (`docs/sessions.md` gives the oldest version the app supports and the newest it was checked on).
 - From source only: a browser of the Chromium family. The window opens in Google Chrome's app mode when the Flatpak
-  `com.google.Chrome` is installed, else in the default browser (`xdg-open`); on macOS in the app mode of «Google
-  Chrome», else «Chromium», else the default browser (`open`). The packages bring their own window.
+  `com.google.Chrome` is installed, else in the default browser (`xdg-open`); the packages bring their own window.
 - For the browser checks: Google Chrome, started headless: the Flatpak `com.google.Chrome`, unless the variable
   `ADE_TEST_BROWSER` names another (see «The CI»).
 - For the desktop window and its checks: Node.js and npm.
@@ -25,12 +23,13 @@ repository's root unless it says otherwise. How the code is put together is in `
     .venv/bin/pip install --only-binary :all: -c constraints.txt -e '.[test]'
 
 `constraints.txt` pins every dependency, the dependencies' own included, and the install takes wheels only. The app
-itself needs three libraries (`pyproject.toml`): aiohttp, watchfiles and Pygments. The `test` extra adds pytest, and
-tree-sitter with its JavaScript grammar, which the guard uses to read the page's and the shell's modules.
+itself needs three libraries (`pyproject.toml`): aiohttp, watchfiles and Pygments. A line there that names another system
+(`sys_platform`) is installed on that one alone. The `test` extra adds pytest, and tree-sitter with its JavaScript grammar,
+which the guard uses to read the page's and the shell's modules.
 
 The install puts the command `haides` in `.venv/bin/`; `.venv/bin/python -m ade` is the same command. `haides` alone starts
-the backend and opens the window in a browser; `haides <command>` sends one command to the running backend. The README
-says the rest. The window is an app-mode window of the first Chrome that starts: the Flatpak `com.google.Chrome`,
+the backend and opens the window in a browser; `haides <command>` sends one command to the running backend
+(`docs/guide.md`, «From another session»). The window is an app-mode window of the first Chrome that starts: the Flatpak `com.google.Chrome`,
 then `google-chrome`, `chromium` and `chromium-browser` from the `PATH`; with none of them, the default browser
 (`xdg-open`). The one module that starts a browser is `ade/adapters/browser.py`.
 
@@ -76,9 +75,7 @@ The backend can start at login, without a window, so that it already runs before
     haides --autostart off    # no longer
 
 `on` writes one entry of the desktop's own autostart, `${XDG_CONFIG_HOME:-~/.config}/autostart/haides.desktop`, which
-the desktop lists among its startup applications, where it can also be switched off. On macOS `on` writes a launch agent instead,
-`~/Library/LaunchAgents/haides.backend.plist`, which launchd reads at the next login and which System Settings
-(General, Login Items) lists, where it can be switched off; `on` then says so and never switches it on again itself. A program started by the
+the desktop lists among its startup applications, where it can also be switched off. A program started by the
 desktop does not read your shell's settings, so the entry carries the two values the app needs, as they are when you
 run `on`: Claude Code's config folder (`CLAUDE_CONFIG_DIR`, when it is set) and your `PATH` (where `claude` is
 found). Run `on` again after you change either, or after you move the checkout or its `.venv` (`status` then says
@@ -91,13 +88,14 @@ Then:
     haides --no-window        # starts the backend without a window, apart from this terminal, if none runs
     haides --stop             # ends the backend (its process); the sessions keep running
 
-`haides --stop` ends **the backend**, after checking that the process is HAIDES's own; it exits 0 (ended), 2 (none ran)
-or 1 (refused, or still ending after 10 s). It is not `haides stop <session>`, a command of the table that stops **one
-session**. Before an update of the checkout: `haides --stop`, update, then `haides --no-window` (or log in again) to start
-it again. One backend runs per person: a second start, at login or typed, finds the first and starts nothing; `haides`
-then asks the first one for a window. Each backend writes one line to its log when it starts
+`haides --stop` ends **the backend**, after checking that the process is HAIDES's own; it exits 0 (ended), 2 (none
+ran) or 1 (refused, or still ending after 10 s). It is not `haides stop <session>`, a command of the table that stops
+**one session**. Before an update of the checkout: `haides --stop`, update, then `haides --no-window` (or log in
+again) to start it again. One backend runs per person: a second start, at login or typed, finds the first and starts
+nothing; `haides` then asks the first one for a window. Each backend writes one line to its log when it starts
 (`${XDG_DATA_HOME:-~/.local/share}/haides/haides.log`, `start.environment`): the config folder it reads, as `~/…`, and
-whether `claude` was found on its `PATH`.
+whether `claude` was found on its `PATH`. Three more lines carry the milliseconds of the start: `start.list_read` (or
+`start.list_late`), `start.state_pushed` and `start.page_joined`, the window's own time in it.
 
 ### The tests
 
@@ -106,10 +104,6 @@ From the repository's root:
     .venv/bin/python -m pytest -q -m "not timing" tests/     # the verifier: models, adapters, use cases, API, client, the guard
     .venv/bin/python -m pytest -q --e2e tests/e2e/           # the browser checks: headless Chrome over the fake app (about 16 min)
     .venv/bin/python tools/gates.py                          # the table of gates and extra rows, each by its tests
-    .venv/bin/python tools/check_private.py                  # no tracked file holds a private detail
-                                                             # (the login name is none once product.json states
-                                                             # it as the public handle, unless git's user.name
-                                                             # holds that word)
 
 No test starts a Claude Code session: a `claude` that fails is first on the `PATH` (`tests/conftest.py`). The checks
 on real sessions (`tests/e2e/test_real.py`) run only with `--e2e --e2e-real`, on a person's go,
@@ -126,17 +120,20 @@ point one way, one module that writes to a pty, every request of the page in one
 | `ade/adapters/` | the only code that touches the outside: `claude`, git, the pty, files, the clock, the browser |
 | `ade/usecases/` | what the window does, over the adapters; `ade/usecases/commands/` is the command table |
 | `ade/api/` | the backend: who may ask, the page's routes and sockets, the control route |
-| `ade/cli/` | the client, `haides <command>` |
+| `ade/cli/` | the client, `haides <command>`, and the check of a coding CLI, `haides --check-cli` |
 | `ade/web/` | the page: `index.html`, its style sheets, `js/` (native ES modules), `vendor/` (the terminal widget) |
-| `ade/launcher.py` | builds every object and runs the backend; `ade/__main__.py` is the `haides` command |
-| `tests/` | one folder per layer, the browser checks in `tests/e2e/`, the fakes and the fake app in `tests/fakes/`, the guard in `tests/guard/` |
-| `tools/` | `gates.py`, `check_private.py`, `freeze_contracts.py` (the contracts' lock), `record_fixtures.py` and `rewrite.py` (fixtures recorded read-only, with made-up values) |
+| `ade/launcher.py` | builds every object; `ade/serving.py` starts, serves and stops them; `ade/__main__.py` is the `haides` command |
+| `tests/` | one folder per layer, the browser checks in `tests/e2e/`, the fakes and the fake app in `tests/fakes/`, a made-up CLI that runs in real terminals in `tests/programs/`, the guard in `tests/guard/` |
+| `tools/` | `gates.py`, `freeze_contracts.py` (the contracts' lock), `record_fixtures.py` and `rewrite.py` (fixtures recorded read-only, with made-up values) |
 
 Imports point one way: model ← adapters ← use cases ← api, cli and the page.
 
 The documents in `docs/`, one line each:
 
 - `docs/guide.md`: the window, by what you want to do, with pictures.
+- `docs/install.md`: the files, the first opening on macOS and Windows, the checksums, a prompt for a coding session.
+- `docs/privacy.md`: what HAIDES reads, keeps and asks for, and what it never does to a session.
+- `docs/calm.md`: what research says about interruptions, and what HAIDES does about it.
 - `docs/architecture.md`: the layers and the way they depend, the adapters, the pushed state, the command table, the
   page, the desktop window, the seam of an optional layer, and where the structure is enforced.
 - `docs/sessions.md`: the `claude` commands the app runs, its own sessions and those elsewhere, what it remembers and
@@ -144,6 +141,9 @@ The documents in `docs/`, one line each:
 - `docs/development.md`: the run from source and the fake app, the checks and their commands, the guard and the
   contracts lock, the packages and their smokes.
 - `docs/security.md`: who the app defends against and how, what it does not defend against, and how to report a problem.
+- `docs/site-films.md`: the site's film and its pictures, how the film is swapped and when the pictures are taken again.
+- `docs/your-cli.md`: for whoever makes a coding CLI: the file that makes it work here, what each thing it does is worth
+  to a person, and the check.
 
 ## The fake app
 
@@ -177,11 +177,11 @@ nothing. `shell/test/e2e/run.js` sets it to the fake app's command, with this tr
 |---|---|
 | `.venv/bin/python -m pytest -q -m "not timing" tests/` | the fast suite: the rules, the adapters' contracts, the use cases over fakes, the API and the client in process, the guard, the contracts lock, the documents' links |
 | `.venv/bin/python -m pytest -q --e2e tests/e2e/` | the browser suite: headless Chrome over the fake app |
-| `.venv/bin/python tools/run_browser.py` | the browser suite once, then each test that failed run again alone, up to twice: one that passes alone is named a start-up failure (a page that never reached its first drawn state inside the long run), one that fails twice fails the run, and so does a run that broke (an exit code other than 0 and 1, or no failed test named). Twice, not once, because two checks have passed only at their second try alone. Its last line is `BROWSER PASS: <n> passed, <k> start-up failures` or `BROWSER FAIL: …` |
+| `.venv/bin/python tools/run_browser.py` | the browser suite once, then each test that failed run again alone, up to twice: one that passes alone is named a start-up failure (a page that never reached its first drawn state inside the long run), one that fails twice fails the run, and so does a run that broke (an exit code other than 0 and 1, or no failed test named). Twice, not once, because two checks have passed only at their second try alone. Its last line is `BROWSER PASS: <n> passed, <k> start-up failures` or `BROWSER FAIL: …`. `--part 2/3` runs the second of three parts of the test files |
 | `.venv/bin/python -m pytest -q -m timing tests/` | the few checks that measure time, kept out of the fast suite |
 | `.venv/bin/python tools/gates.py` | the tests named in its table of gates: the plain ones, then the browser ones |
-| `cd shell && npm test` | the shell's unit checks, Node's own runner over `shell/test/unit/`, Electron and the updater faked |
-| `cd shell && npm run e2e` | the shell, not packaged, over the fake app with no display; then the same shell started with its sandbox switched off, which must start nothing |
+| `cd shell && npm test` | the shell's unit checks, Node's own runner over `shell/test/unit/`, Electron and the updater faked; and the page's rules that need no browser. They pass on each of the three hosts |
+| `cd shell && npm run e2e` | the shell, not packaged, over the fake app with no display; then the same shell started with its sandbox switched off, which must start nothing. `E2E_RUNS=asks` runs the closing question alone |
 
 - **No check of the suites starts a Claude Code session.** `tests/conftest.py` puts a `claude` that only fails (exit
   code 97) first on the `PATH` for the whole run.
@@ -210,7 +210,7 @@ Where the tests live:
 | `tests/layer/` | the seam of an optional layer |
 | `tests/e2e/` | the browser checks, and the harness that drives Chrome |
 | `tests/fakes/` | the adapters' fakes, the fake app and its scenes |
-| `tests/fixtures/` | recorded outputs, with made-up values, and the empty state |
+| `tests/fixtures/` | recorded outputs, with made-up values; the empty state; what a change must leave as it was (`frozen-*.json`); the record's reader as a release shipped it (`release-*/`) |
 | `tests/guard/` | the guard's rules, its exceptions and its matchers |
 
 ## The guard and the contracts lock
@@ -230,6 +230,32 @@ Each rule is proved to fire on made-up files in `tests/guard/test_matchers.py` (
 `tests/unit/test_shell_guard_rules.py`). `.venv/bin/python -m tests.guard.measure` prints the line count of every
 module, the longest function and the import graph.
 
+**What a screen reader is given.** `tests/e2e/test_reader_guard.py`, in the browser suite, opens every surface of the
+page once and fails when something that takes a press or a key has no role or no name in the browser's own
+accessibility tree; its message names the surface and the element. A new control has both from `control` of
+`ade/web/js/look.js`, or writes them through `ade/web/js/aria.js`; a new surface is added to the test. What changes with
+no key moved is told through `ade/web/js/told.js` alone, and `tests/e2e/test_told.py` counts the lines a reader follows:
+one. A session of another coding CLI is read by `tests/e2e/test_reader_cli.py`, with a program of its own in a real
+terminal (the scene `tests.fakes.clis.described`): a change to what a row, a card or a note says is tried there too.
+These checks read the browser's tree; they do not replace a try with a real screen reader.
+
+**The frozen behaviour.** `tests/contract/test_claude_lines_frozen.py` and
+`tests/usecases/test_command_lines_frozen.py` hold every line of `claude` the app builds or runs, written out;
+`tests/usecases/test_state_frozen.py` compares the state every scene of the fake app publishes with
+`tests/fixtures/frozen-states.json`. A change of the code's structure leaves all three as they are. A change that
+means to change what a person sees writes the states again, and its commit says so:
+
+    .venv/bin/python -m tests.usecases.frozen_rig
+
+What this system answers for a written path, for a chord and for a line of the terminal is frozen too, with no window
+and no browser: `tests/usecases/test_linux_paths_frozen.py` asks every rule that takes a path apart, and the key map,
+about one table of texts, and `shell/test/unit/page_golden.test.js` asks the page's own two rules (a key's name, a
+line's links) in Node, behind stand-ins for the browser's names. A change that means to change one of those answers
+writes its file again:
+
+    .venv/bin/python -m tests.usecases.linux_rig           # tests/fixtures/linux-paths.json
+    node shell/test/page_rig.js                            # tests/fixtures/linux-page.json
+
 **The contracts lock**, `tests/contracts.lock`, holds every public name of `ade/` with its signature, every export of
 the page's modules and every command of the table. `tests/test_contracts.py` fails when a name of the lock is removed
 or changed, and lists an added name without failing; it also checks that every fake has its adapter's names and
@@ -246,8 +272,9 @@ the same command:
 | workflow, when | job | what it runs |
 |---|---|---|
 | `checks.yml`, on a push to `main` and on a pull request | checks | `tools/ci_container.sh`: the build image's `ci` stage, built with podman; in it, `tools/ci_checks.sh` on a copy of the tree: the environment from `constraints.txt`, the fast suite (the guard in it), `tools/freeze_contracts.py --check`, then `npm ci --ignore-scripts` and `npm test` in `shell/` |
-| | browser | `tools/ci_browser.sh`, on the runner with the image's Python: the browser suite in the runner's Chrome (`ADE_TEST_BROWSER=google-chrome`) through `tools/run_browser.py`, each test that failed run again alone up to twice, then `tools/gates.py` |
-| `release.yml`, on a tag `v*` | release | `tools/ci_release.sh`: `packaging/build.py all --release`, `packaging/smoke_backend.py`, `packaging/smoke_packages.py` on the four clean systems, then a draft release holding the packages and `SHA256SUMS`; a person publishes it |
+| | browser | `tools/ci_browser.sh`, on the runner with the image's Python: the browser suite in the runner's Chrome (`ADE_TEST_BROWSER=google-chrome`) through `tools/run_browser.py`, each test that failed run again alone up to twice. Three machines take a third of the test files each (`ADE_BROWSER_PART=1/3`); the first runs `tools/gates.py` as well |
+| `release.yml`, on a tag `v*` | native, one run for macOS and one for Windows | `tools/ci_native.sh`, on that system's runner with the image's Python: its packages built as a release (`packaging/native.py --release`), then the app installed from them, used and removed as a person does (`tests/native/lab_packaged.py --release`); the packages, their `SHA256SUMS` and the feed's file are handed to the release job |
+| | release, once both have passed | `tools/ci_release.sh`: `packaging/build.py all --release`, `packaging/smoke_backend.py`, `packaging/smoke_packages.py` on the four clean systems, then a draft release holding the packages of the three systems, one `SHA256SUMS` and each system's feed file; with a system missing, or a package that is not the one its machine built, no draft is made. A person publishes it |
 
 Not in the CI: the checks that measure time (`-m timing`), the checks an optional layer brings with it, and the
 shell's end-to-end harness (`npm run e2e`, which needs Electron's own binary).
@@ -305,9 +332,51 @@ has neither beside the package, and About says so. `repository` is empty or exac
 any other form is refused by every build. Only `packaging/build.py … --release` names an update feed,
 `<repository>/releases/latest/download` (the builder's `generic` provider): the targets are built one run each, and
 after the inspection the AppImage run's feed file is copied beside the packages as `latest-linux.yml`, once every file
-it names is one `SHA256SUMS` lists; `tools/ci_release.sh` uploads it with the packages and `SHA256SUMS`, after
-checking that the workflow's repository is the one `product.json` names. Every other build carries no update feed, and
+it names is one `SHA256SUMS` lists; `tools/ci_release.sh` uploads it with the packages and `SHA256SUMS`, and beside them
+what the two other systems' machines built, after checking that the workflow's repository is the one `product.json` names. Every other build carries no update feed, and
 its window never checks for an update.
+
+**The app built natively.** `python packaging/native.py [--out <folder>] [--folder | --release | --feed <address>]`
+builds the app on the very system it runs on, and installs nothing there. It is the one way to a package of the second
+and the third host, whose frozen programs and signatures no container makes. On the first host it stops at the unpacked
+app, so that the steps the three share can be tried there; the packages of a release are the container's, and nothing of
+theirs is changed.
+`packaging/systems.py` is its one table, a row a system and data alone: what is fetched, with its pin; the hashed list
+of libraries; where each file lies in the app; the names of what a person is given; the builder's own part. A step reads
+the row it is given and never asks which system it is. In order:
+
+- the tools, each fetched by its pin into the build's own folder (`packaging/native_tools.py`);
+- the program's icon, made from the approved set (`packaging/icon_files.py`), never drawn again;
+- the frozen backend, by the container's recipe (`packaging/backend.spec`), and the window's copy, by the container's
+  step;
+- that system's own third-party notices (`packaging/notices.py`), from the very packages that were frozen;
+- the app around both (`packaging/native_config.py`), with an update feed only when one is asked for (see below). A
+  disk image that alone could not be made («Resource busy»: something still reads the volume it is made on, a virus
+  scanner for one) is tried once more, from the app that is whole. When that fails too, the app and the other packages
+  stay and are inspected, the last line says where they are and how to start the app, and the exit code is 1;
+- the inspection (`packaging/native_inspect.py`): the backend and the page whole, the licences and the notices there,
+  Electron's fuses as it ships them, no other feed than the one asked for, no byte of the machine it was built on.
+
+It ends with `SHA256SUMS` beside the packages and the line `native: whole: <app>`, or with `native: FAILED:` and why.
+Nobody signs such a package (the second host's carries a signature that names no one, without which that system starts
+nothing), so each of the two systems warns the person who opens it. `python packaging/native_lock.py` writes the two
+hosts' lists of libraries again when a pin changes; it runs anywhere.
+
+`--release` names the feed that the repository derives and refuses every placeholder, by the rules of the container's
+build. The builder then leaves beside the packages the file that this system's window asks for, by the updater's own
+name (`feed` in `packaging/systems.py`): it goes into the release with them. That window says that there is a newer
+version and opens the release's page; it fetches and replaces nothing, so of that file the version alone counts. Every
+other build names no feed, and its window never asks. `--feed http://127.0.0.1:<port>/` is a test's, on this machine
+alone.
+
+`python tests/native/lab_packaged.py` builds the app so on the second or the third host and uses it as a person does:
+the window's own unit checks, the installer or the disk image, a session of a made-up Claude Code, the system's keyboard
+and mouse, the window closed and opened again, the app removed, with a picture of the screen at each step. The app it
+builds asks a feed on that machine, which announces a newer version; with `--packages`, which brings back what a person
+is given, it is built without one, and with `--release`, which brings back a release's, it asks where the project
+publishes. Told alone, in the unpacked app: `--closing`, what it asks before it ends work, and `--added`, the number on its
+icon, a session in a window of its own, and one that leads the others by the system's own shells. It takes the screen and the
+account's own folders: it refuses to run anywhere but on a machine that is thrown away afterwards.
 
 The smokes run on the host. Each starts throwaway containers with no network; `host` runs on this machine:
 
@@ -321,3 +390,14 @@ The smokes run on the host. Each starts throwaway containers with no network; `h
 ## Before a change is merged
 
 The commands above, run on the change from the repository's root. Each ends with exit code 0 when it passes.
+
+## What comes next
+
+The plan has no dates, and it grows with what people ask for: open an issue with yours.
+
+
+- A comment on a Diff line sent to the session as your own prompt.
+- One search across the sessions, the history and the files.
+
+The app does not depend on an optional layer, a separate Python package installed beside it that can add facts of its own
+to each row: with none installed it is whole. `docs/architecture.md` describes the seam.

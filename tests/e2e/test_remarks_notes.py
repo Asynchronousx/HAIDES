@@ -2,7 +2,7 @@
 `whole` in headless Chrome. The row «split the config reader», whose folder is gone, says so in the app's words in
 Files, the Diff tab and the pane's note (no `Errno`, no `/home/`), the system's text on hover; its Diff tab says «not
 a git repository» once. A handle dragged by a fractional distance is kept as a whole number and nothing is said. The
-page's one helper says a refusal's command name once, whether or not the error already begins with it. The Artifacts
+page's one helper says a refusal's command name once, whether or not the error already begins with it. The Files
 label is the same element after two pushes (a click between press and release is not lost). No session is started.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_remarks_notes.py [--shots DIR]
@@ -52,15 +52,15 @@ async def fractional_drag(person, seen: dict) -> None:
                                           "return (w !== null || said) && [w, said]; })()")  # kept, or refused
 
 
-async def artifacts_head(person, seen: dict) -> None:
-    """The Artifacts label is built once: the same element after two pushes."""
+async def files_head(person, seen: dict) -> None:
+    """The Files label is built once: the same element after two pushes."""
     page = person.page                                                       # the page
-    await page.eval("(window.__label = document.querySelector('#artifacts .label'), 1)")  # the element now
+    await page.eval("(window.__label = document.querySelector('#files .label'), 1)")  # the element now
     for _ in range(2):                                                       # two pushes of the shared view
         before = await page.eval("window.__ade.state().view.branch_shown")   # as pushed
         await page.eval(COMMAND.format("toggle-branch", "{}"))               # the other way
         await until(page, f"window.__ade.state().view.branch_shown !== {str(before).lower()}")  # pushed and drawn
-    seen["same-label"] = await page.eval("document.querySelector('#artifacts .label') === window.__label")
+    seen["same-label"] = await page.eval("document.querySelector('#files .label') === window.__label")
 
 
 async def notes_checks(person, app) -> dict:
@@ -69,12 +69,12 @@ async def notes_checks(person, app) -> dict:
     await gone_folder(person, seen)                                          # the folder gone; no repository
     await fractional_drag(person, seen)                                      # a fractional drag
     seen["helper"] = await person.page.eval(HELPER)                          # the name said once
-    await artifacts_head(person, seen)                                       # a lost click
+    await files_head(person, seen)                                           # a lost click
     return seen                                                              # for the assertions
 
 
 def test_notes_say_the_apps_words_and_a_drag_is_kept(tmp_path, request):
-    """The notes on the page, the helper, the Artifacts head."""
+    """The notes on the page, the helper, the Files head."""
     seen = run_pair(tmp_path, request, ("whole",), notes_checks)             # one run
     files, files_raw = seen["files"]                                         # the note; its hover
     # Catches: `the session's folder is gone: [Errno 2] No such file or directory: '/home/user/books'`.

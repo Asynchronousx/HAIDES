@@ -6,15 +6,18 @@
 // one layer, a direct child of `body` made here, never inside a region: a change inside the bar wakes its lists'
 // observer (`js/scroll_native`), which would put each notch back. The layer is the only part of the page this module
 // changes. It has no wheel or key listener and takes no focus: the browser keeps scrolling each region by its own
-// distance. A frame is asked only after a scroll, a resize or a pointer move that changed what is hovered: nothing
-// runs at rest. The lists of `js/scroll.makeList` hide rows and say `… n more`; they are not scrolled, and get none.
-// The left bar's three lists get none either (the person: «the scroll bar on the left side … needs to go»): they
+// distance. A frame is asked only after a scroll, a resize, a pointer move that changed what is hovered, or a change of
+// a region's own box, hidden by a key say: its thumb goes with it. Nothing runs at rest. The lists of
+// `js/scroll.makeList` hide rows and say `… n more`; they are not scrolled, and get none.
+// The left bar's two lists get none either (the person: «the scroll bar on the left side … needs to go»): they
 // scroll by the wheel and show no thumb; the Diff tab, the file pane, the panels and a subagent's view keep theirs.
+import { mute } from "./aria.js";                                    // what a reader is told: nothing here
 
 const SCROLLERS = ".diff-scroll, .file-body, #panel, #session-tab .agent-view .items";  // the regions
 const SHOWN_MS = 500;                                                // shown after a scroll, as xterm's bar
 const MIN_THUMB = 4;                                                 // a thumb is at least four widths high
-const layer = { el: null, bars: new Map(), over: null, drag: null, asked: false };  // the thumbs and the pointer
+const layer = { el: null, bars: new Map(), over: null, drag: null, asked: false, boxes: null };  // the thumbs, the
+                                                                     // pointer, who says that a region's box changed
 
 /**
  * Make the layer and listen on the document, once (`js/main`).
@@ -22,11 +25,13 @@ const layer = { el: null, bars: new Map(), over: null, drag: null, asked: false 
 export function mount() {
   layer.el = document.createElement("div");                          // every thumb's parent
   layer.el.className = "scroll-bars";                                // scroll_bars.css: over everything
+  mute(layer.el);                                                    // the pointer's: a reader scrolls by reading
   document.body.append(layer.el);                                    // outside every region
   document.addEventListener("scroll", scrolled, { capture: true, passive: true });  // any region's scroll
   document.addEventListener("pointermove", moved, { capture: true, passive: true });  // what the pointer is over
   document.documentElement.addEventListener("pointerleave", () => hover(null));  // out of the window
   window.addEventListener("resize", ask);                            // the regions' boxes moved
+  layer.boxes = new ResizeObserver(ask);                             // or one alone: hidden, shown, wider
 }
 
 /**
@@ -81,7 +86,23 @@ function barOf(el) {
   layer.el.append(thumb);                                            // in the one layer
   bar = { thumb, until: 0, timer: 0 };                               // hidden
   layer.bars.set(el, bar);                                           // kept
+  layer.boxes.observe(el);                                           // until it is hidden, or gone
   return bar;                                                        // made
+}
+
+/**
+ * A region that is not drawn any more, closed or replaced: its thumb goes at once, with no fade over what stands there
+ * now, and a drag of it ends. Another is made when the pointer or a scroll asks for one.
+ * @param {Element} el the region
+ * @param {{thumb: HTMLElement, timer: number}} bar its thumb
+ */
+function drop(el, bar) {
+  bar.thumb.remove();                                                // out of the layer
+  clearTimeout(bar.timer);                                           // no frame for it
+  layer.boxes.unobserve(el);                                         // nor for its box
+  layer.bars.delete(el);                                             // forgotten
+  if (layer.over === el) layer.over = null;                          // the pointer is over something else
+  if (layer.drag && layer.drag.el === el) layer.drag = null;         // the thumb it held is gone
 }
 
 /**
@@ -94,15 +115,15 @@ function ask() {
 }
 
 /**
- * Place every thumb: a region gone from the page loses its thumb; a thumb is shown over its region's right edge while
- * the region overflows and is hovered, held, or was scrolled less than `SHOWN_MS` ago; else hidden.
+ * Place every thumb: a region hidden or gone from the page loses its thumb; a thumb is shown over its region's right
+ * edge while the region overflows and is hovered, held, or was scrolled less than `SHOWN_MS` ago; else hidden.
  */
 function draw() {
   layer.asked = false;                                               // a new frame may be asked
   const now = performance.now(), size = barSize();                   // the time; the thumb's width
   for (const [el, bar] of layer.bars) {                              // every region seen
-    if (!el.isConnected) { bar.thumb.remove(); clearTimeout(bar.timer); layer.bars.delete(el); continue; }  // redrawn
-    const fits = el.scrollHeight <= el.clientHeight + 1;             // nothing to scroll (a hidden one too)
+    if (!el.getClientRects().length) { drop(el, bar); continue; }    // closed, or redrawn as another one
+    const fits = el.scrollHeight <= el.clientHeight + 1;             // nothing to scroll
     const held = layer.drag && layer.drag.el === el;                 // its thumb dragged
     const shown = !fits && (held || layer.over === el || now < bar.until);  // wanted on screen
     if (shown) place(el, bar.thumb, size);                           // over its right edge

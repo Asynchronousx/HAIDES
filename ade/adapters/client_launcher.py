@@ -23,6 +23,9 @@ Nothing here is said in the log: `write` RETURNS what happened (`Outcome`), and 
 leaves nothing usable: an empty or relative program; a folder whose path holds the `PATH` separator (it could not be
 one entry); a folder that cannot be made or written (the error's type name); a launcher that cannot be run once
 written (a folder mounted noexec: a shell would then silently run the NEXT `haides` on the `PATH`).
+
+On the third host no script is found by a name: there the packaged program itself is called `haides`, and what goes on
+the `PATH` is its own folder (`windows/client_launcher.py`, `Outcome.folder`).
 """
 from __future__ import annotations
 
@@ -33,10 +36,12 @@ from dataclasses import dataclass                                            # w
 from pathlib import Path                                                     # the folder
 from typing import Sequence                                                  # the client's command line
 
+from ade.adapters._moved import moved                                        # over the old file
 from ade.adapters.env import APP_NAME                                        # the launcher's name: `haides`
 from ade.model.login_env import SEPARATOR                                    # between a PATH's entries
 
 WRITTEN, NONE, FAILED = "written", "none", "failed"                          # an outcome's states
+OWN = "own"                                                                  # the app's own program has the name
 NO_ABSOLUTE_PROGRAM = "no absolute program"                                  # an empty or relative program
 SEPARATOR_IN_FOLDER = "separator in folder"                                  # a `:` in the folder's path
 NOEXEC = "noexec"                                                            # written, and cannot be run there
@@ -49,10 +54,12 @@ FOLDER_MODE = 0o700                                                          # t
 
 @dataclass(frozen=True)
 class Outcome:
-    """What `write` did: `state` (`WRITTEN`, `NONE` or `FAILED`) and, with `FAILED` only, `error`, the kind of
-    failure (an error's type name or one of this module's words), never a path or a value."""
-    state: str                                                               # written, none or failed
+    """What `write` did: `state` (`WRITTEN`, `NONE`, `FAILED`, or `OWN` where nothing has to be written) and, with
+    `FAILED` only, `error`, the kind of failure (an error's type name or one of this module's words), never a path or a
+    value; `folder`, for the `PATH` and never for the log, where it is not the one that was asked for."""
+    state: str                                                               # written, none, failed or own
     error: str | None = None                                                 # with a failure only
+    folder: Path | None = None                                               # with `OWN` only
 
     def fields(self) -> dict[str, str]:
         """The log event's fields: `state`, and `error` with a failure."""
@@ -110,7 +117,7 @@ def _replaced(path: Path, data: bytes) -> None:
             handle.flush()                                                   # out of Python's buffer
             os.fchmod(handle.fileno(), FILE_MODE)                            # 0755, the umask aside
             os.fsync(handle.fileno())                                        # onto the disk
-        os.replace(temporary, path)                                          # atomic on one file system
+        moved(temporary, path)                                               # atomic on one file system
     except BaseException:                                                    # anything went wrong
         _removed(Path(temporary))                                            # no temporary file is left behind
         raise                                                                # the cause, as raised

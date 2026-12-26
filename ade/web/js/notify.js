@@ -11,14 +11,18 @@
 // line says so once per page, at the first event that would have been shown: never at load, never with no event.
 // The browser's calls are caught: a browser with no `Notification`, or one that throws, never stops the page drawing.
 // The tap: with the setting `sound` on, a push that brought events to a page hidden or behind plays ONE tap
-// (`js/notice_sound`, the `needs` form when one of them needs you), as the line in front does, whether or not the
+// (`js/notice_sound`), as the line in front does, whether or not the
 // permission let a bubble be made; each bubble is made `silent`, so that the system adds no sound of its own. A page
 // with no key or press yet stays silent (`notice_sound.play` asks nothing of the audio before one). Two pages behind
-// tap once each.
-import { refused, say } from "./keymenu.js";                         // the message line; a refusal's words
+// tap once each. An event of a session whose own window has the keyboard (`js/own_window`) is passed: its person sees
+// it; the click on a bubble of one that is in a window of its own brings that window to the front.
+import { show as showWindow } from "./apart_out.js";                // a session's own window, to the front
+import { refused, say } from "./keymenu.js";                        // the message line; a refusal's words
 import * as notice from "./notice.js";                              // the line at the top, in front
-import { play } from "./notice_sound.js";                            // the soft tap, behind too
-import { select } from "./panels.js";                                // `select`, an open panel closed first
+import { play } from "./notice_sound.js";                           // the soft tap, behind too
+import { inFront, isOut } from "./own_window.js";                   // which sessions are out
+import { select } from "./panels.js";                               // `select`, an open panel closed first
+import { getState } from "./store.js";                              // whether a clicked one is out
 
 const MISSING = "a notification could not be shown: the browser has not allowed them (settings › Notifications)";
 const NONE = "a notification could not be shown: this browser has no desktop notifications";  // no `Notification`
@@ -32,8 +36,9 @@ let told = false;                                                    // the miss
  * @param {object} state `model/state.State`
  */
 export function render(state) {
-  const fresh = state.events.filter((event) => !handled.has(event.number));  // not shown nor passed on this page
-  for (const event of fresh) handled.add(event.number);              // shown or passed once
+  const all = state.events.filter((event) => !handled.has(event.number));  // not shown nor passed on this page
+  for (const event of all) handled.add(event.number);               // shown or passed once
+  const fresh = all.filter((event) => !inFront(state, event.key));  // its person sees it in its own window
   forget(state.events);                                              // numbers gone from the state never come back
   if (!loaded) { loaded = true; return; }                            // a page that loads: what is there was shown
   if (!document.hidden && document.hasFocus()) return notice.render(state, fresh);  // in front: the line at the top
@@ -42,14 +47,14 @@ export function render(state) {
 }
 
 /**
- * The tap of a push that brought events to a page hidden or behind: one, of the `needs` form when one needs you; none
+ * The tap of a push that brought events to a page hidden or behind: one, whatever they say; none
  * with the setting `sound` off, or with no event of a kind the notice names.
  * @param {object} state `model/state.State`
  * @param {object[]} fresh the events not shown yet on this page
  */
 function tap(state, fresh) {
-  const kinds = fresh.map((event) => event.kind).filter((kind) => kind === "needs" || kind === "finished");  // known
-  if (kinds.length && state.settings.values.sound === "on") play(kinds);  // one tap; silent before a press
+  const known = fresh.some((event) => ["needs", "finished", "failed"].includes(event.kind));  // what a notice names
+  if (known && state.settings.values.sound === "on") play();  // one tap; silent before a press
 }
 
 /**
@@ -75,6 +80,7 @@ function show(event) {
  */
 function open(bubble, key) {
   try { bubble.close(); window.focus(); } catch (error) { /* the window stays where it is */ }  // forward
+  if (isOut(getState(), key)) return showWindow(key);               // its own window comes forward instead
   select({ session: key }).then((answer) => { if (!answer.ok) say(refused("select", answer.error)); });  // selected
 }
 

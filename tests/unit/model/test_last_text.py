@@ -1,10 +1,10 @@
-"""`model/transcript.last_text` («the cover»): a sleeping session's last lines as
+"""`model/claude/transcript.last_text` («the cover»): a sleeping session's last lines as
 plain text, the person's and the assistant's text only, at most 40 lines or 4 KB, the newest last. Pure: every
 expected value is written out here.
 """
 import json                                                                  # transcript lines
 
-from ade.model.transcript import COVER_BYTES, COVER_LINES, last_text         # under test
+from ade.model.claude.transcript import COVER_BYTES, COVER_LINES, last_text  # under test
 
 
 def raw(*lines) -> list[bytes]:

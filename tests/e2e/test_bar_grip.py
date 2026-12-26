@@ -1,4 +1,4 @@
-"""The left bar's grip stands free of its divider's line, as the key menu's grip stands on the ground: in the line's
+"""The left bar's grip stands free of its divider's line, as the drawer's grip stands on the ground: in the line's
 row the line stops 4 px before the grip and starts again 4 px after it, the gap the ground's colour at rest and lit
 alike, and the grip covers its 3 rows; beside a folded section (no grip) the line is whole. Read from pictures of the
 page, on the fake app with the scene `whole` at 1440×900, the guide's row attached and the bar shown, at zoom 100 and

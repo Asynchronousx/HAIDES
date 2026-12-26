@@ -19,8 +19,8 @@ ANSWER = {"name": "HAIDES", "version": VERSION, "creator": "Asynchronousx",  # p
           "repository": "https://github.com/Asynchronousx/HAIDES",          # as product.json writes it
           "repository_url": "https://github.com/Asynchronousx/HAIDES",      # and linked
           "licence": "AGPL-3.0-only", "notice": "HAIDES is an independent open-source "
-          "project. It is not affiliated with, endorsed by or sponsored by Anthropic. Claude and Claude Code are "
-          "trademarks of Anthropic, PBC.",
+          "project. It is not affiliated with, endorsed by or sponsored by the makers of the coding CLIs it runs. Claude "
+          "and Claude Code are trademarks of Anthropic, PBC; the names of the other CLIs belong to their makers.",
           "placeholders": []}                                                # none left: the maintainer is named
 CALLER = Caller(Via.CONTROL, None, "a script")                               # an outside caller with no session
 

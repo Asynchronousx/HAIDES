@@ -4,7 +4,8 @@ the group, tone and hint of a session that is not running, only `select`, never 
 follow of a drawn row's conversation to the row it is listed under. Pure: every expected value is written out here.
 """
 from ade.model import session                                                # under test
-from ade.model.session import Group, Row, Words, row_from_entry              # a row; the group; the words
+from ade.model.claude.entry import row_from_entry                            # a row, from an entry
+from ade.model.session import Group, Row, Words                              # a row; the group; the words
 
 T = 1794508000000                                                            # a made-up start, milliseconds
 SID = "00000000-0000-4000-8000-0000000000c1"                                 # its conversation
@@ -24,18 +25,17 @@ def listed(key: str, sid: str, kind: str = "background", **fields) -> Row:
 
 def test_every_rule_reads_a_recorded_row_as_asleep_and_never_raises():
     # Catches: a drawn row that breaks the list (`EntryShapeError` from a rule that reads its state), drawn orange or
-    # green, offered stop, restart, delete or a terminal, or counted as an open session.
+    # green, offered stop, restart, delete or a terminal; its folder forgotten by New session.
     row = recorded()                                                         # a background one
     plain = recorded(f"sid:{SID}", None)                                     # an interactive one
     for r in (row, plain):                                                   # both kinds of drawn row
         assert session.group_of(r) is Group.ENDED and session.tone_of(r) == "dim"
-        assert session.state_words(r) == Words("asleep · a click wakes it", False)
+        assert session.state_words(r) == Words("asleep: a click wakes it", False)
         assert session.hint_of(r) == "asleep: it was open when the app or the machine stopped; ↵ or a click wakes it"
         assert session.actions_for(r) == ("select", "hide", "rename") and session.answer_awaited(r) is False  # C
     assert session.next_waiting([row, plain], None) is None                  # never where `w` goes
     assert session.nobody_waits([row], row.key) == session.NOBODY_WAITS      # and never the one that waits
-    assert session.folder_counts([row, listed("000000d1", "x")], "/home/user/p") == (
-        session.FolderCount("/home/user/p", 0), session.FolderCount("/home/user/q", 1))  # first, with none
+    assert set(session.known_folders([row, listed("000000d1", "x")])) == {row.cwd, "/home/user/q"}
 
 
 def test_the_selection_follows_a_drawn_rows_conversation_to_one_listed_row_of_either_kind():

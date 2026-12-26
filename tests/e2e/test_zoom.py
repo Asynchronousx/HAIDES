@@ -13,6 +13,7 @@ import pytest                                                                # t
 
 from tests.e2e.cdp import CTRL                                               # modifier bits
 from tests.e2e.pair_rig import press_head, run_pair, unfolded                # the fake app, Chrome, the manager; a head press
+from tests.e2e.sign_sizes import BAR                                         # how large a sign is, by its place
 from tests.e2e.test_layout import drag                                       # real pointer events on a handle
 from tests.e2e.test_settings import click                                    # a real click
 from tests.e2e.test_window import until                                      # a page condition
@@ -26,8 +27,8 @@ TYPED = "window.__ade.screen().replace(/\\s+/g, '')"                         # t
 BOXES = """(() => { const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.width, b.height]; };
   const a = document.getElementById('app').getBoundingClientRect(), e = document.scrollingElement;
   const t = document.querySelector('#term').getBoundingClientRect(), x = document.querySelector('#term .xterm-screen').getBoundingClientRect();
-  return {row: r('#sessions .row.selected')[1], label: r('#sessions .label')[1], ctl: r('#controls .ctl'), tabs: r('#tabs')[1],
-          icon: r('#controls .icon'), bar: r('#bar')[0], fills: [a.left, a.top, a.width, a.height, e.scrollWidth, e.scrollHeight],
+  return {row: r('#sessions .row.selected')[1], label: r('#sessions .label')[1], ctl: r('#controls .help-ctl'), tabs: r('#tabs')[1],
+          icon: r('#controls .help-ctl .icon'), bar: r('#bar')[0], fills: [a.left, a.top, a.width, a.height, e.scrollWidth, e.scrollHeight],
           grid: window.__ade.size(), inside: x.left >= t.left - 1 && x.top >= t.top - 1 && x.right <= t.right + 1 && x.bottom <= t.bottom + 1};
 })()"""                                                                      # the fixed boxes, the window, the terminal
 WORD = """(() => { const s = document.querySelector('#term .xterm-screen').getBoundingClientRect(), g = window.__ade.size();
@@ -96,7 +97,7 @@ def test_everything_scales_and_the_pointer_is_right(tmp_path, request):
     """The fixed boxes, the bar's share, the file pane, the window, the grid, the pointer, a width kept."""
     seen = run_pair(tmp_path, request, ("whole",), sizes_checks)             # one run
     base = seen["100"]                                                       # at 100 %
-    assert base["row"] == 55 and base["ctl"] == [24, 24] and base["tabs"] == 40 and base["icon"] == [16, 16]
+    assert base["row"] == 55 and base["ctl"] == [24, 24] and base["tabs"] == 40 and base["icon"] == [BAR, BAR]
     for factor, key in ((1.5, "150"), (0.8, "80")):                          # each zoom
         z = seen[key]                                                        # as drawn
         # Catches: a box that keeps its 100 % size (it would overlap or be cut when the text grows).
@@ -142,7 +143,7 @@ async def keys_checks(person, app) -> dict:
     await page.eval("document.getElementById('sessions').focus()")           # the bar
     seen["bar"] = await press(person, steps)                                 # in the bar
     for name, opener in (("new", lambda: press_head(person, ".plus")),     # two panels by a click: the head's `+`,
-                         ("settings", lambda: click(person, ".menu-settings"))):  # then the settings control
+                         ("settings", lambda: click(person, ".tb-settings"))):  # then the settings control
         await opener()                                                       # opened, its box focused
         await until(page, "!document.getElementById('panel').hidden")
         seen[name] = await press(person, steps)                              # in the panel
@@ -154,7 +155,7 @@ async def keys_checks(person, app) -> dict:
     seen["help"] = await press(person, steps)                                # in the help panel
     seen["sentence"] = await until(page, "document.querySelector('.help-terminal').innerText")
     await person.key("Escape")                                               # closed
-    await click(person, ".menu-settings")                                    # the settings panel: the row
+    await click(person, ".tb-settings")                                    # the settings panel: the row
     await until(page, "document.querySelectorAll('.settings-themes .settings-row').length === 4 && "
                       "document.querySelectorAll('.settings-fonts .settings-row').length > 0")  # filled: the row stays
     for want in (110, 120, 130):                                             # `+` three times

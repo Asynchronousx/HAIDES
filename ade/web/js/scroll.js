@@ -7,6 +7,8 @@
 // rooms measured in one arrangement whatever is shown (every row in flow, the class set): beside the hint, without it.
 // A region that carries `data-wheel="pass"` (the help's two lists, `js/panel_help`, and no other) leaves a wheel turn
 // it did not use to the panel that holds it: none of its rows moved (every row fits, or it is at its end that way).
+// The hint is for the eye: a list of choices tells a screen reader how many they are with each one (`js/aria`).
+import { mute } from "./aria.js";                                    // the hint kept from a reader
 import { place } from "./same.js";                                 // rows placed without taking a kept one out
 
 const PASS = "pass";                                                 // `data-wheel`'s value: an unused turn goes on
@@ -21,6 +23,7 @@ export function makeList(el) {
   const more = document.createElement("div");                        // `… n more`
   body.className = "list-body";                                      // clips, never scrolls natively
   more.className = "list-more";                                      // dim, under the rows
+  mute(more);                                                        // for the eye alone
   el.append(body, more);                                             // in the region
   const list = { el, rows: [], top: 0, end: false, body, more };     // the first shown row, or the end
   body.addEventListener("wheel", (event) => {                        // a wheel turn over the list

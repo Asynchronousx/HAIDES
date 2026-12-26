@@ -19,6 +19,7 @@ from typing import Callable, Sequence                                        # a
 HELPER_FLAG = "--helper"                                                     # `ade --helper <name> …`
 HELPERS: tuple[tuple[str, str], ...] = (                                     # (name, module): closed
     ("watch", "ade.adapters._watch_helper"),                                 # the recursive watcher
+    ("folder-dialog", "ade.adapters.macos._folder_dialog_osascript"),        # the second host's folder dialog
 )
 
 

@@ -14,8 +14,8 @@ import json                                                                  # e
 import pytest                                                                # the `browser` marker
 
 from tests.e2e.cdp import CTRL, META                                         # the modifier bits
-from tests.e2e.files_menu_page import (CHECKOUT, FILE, FILE_MENU, FOLDER_MENU, GHOST_MENU, MENU, SAID, act, click,
-                                       esc, press, ready, row, run, told, unfold)  # the shared means
+from tests.e2e.files_menu_page import (CHECKOUT, FILE, FILE_MENU, FOLDER_MENU, GHOST_MENU, MENU, PAGE_MENU, SAID, act,
+                                       click, esc, press, ready, row, run, told, unfold)  # the shared means
 from tests.e2e.pane_page import command                                      # a command, as a click sends it
 from tests.e2e.test_window import click_row, until                           # a row's click; a page condition
 from tests.fakes.scenes.files_menu import INNER, SPACED                      # the scene's two entries
@@ -73,11 +73,11 @@ async def ctrl_clicks(person, app) -> dict:
 async def alone_line(person, app) -> dict:
     """With the key menu hidden by its setting, a copy's words are drawn alone on the line (K0.3)."""
     page = person.page                                                       # page 1
-    await command(page, "setting", {"name": "key_menu", "value": "hidden"})  # the person's setting
-    await until(page, "window.__ade.state().settings.values.key_menu === 'hidden'")
+    await command(page, "setting", {"name": "quick_commands", "value": "asked"})  # the person's setting
+    await until(page, "window.__ade.state().settings.values.quick_commands === 'asked'")
     await act(person, app, "README.md", "Copy relative path")                # a copy
     seen = await page.eval(ALONE)                                            # the line, drawn alone
-    await command(page, "setting", {"name": "key_menu", "value": "shown"})   # back
+    await command(page, "setting", {"name": "quick_commands", "value": "always"})   # back
     return seen
 
 
@@ -110,7 +110,7 @@ def test_the_menu_of_each_kind_and_each_act(tmp_path, request):
     print(f"seen: {json.dumps(seen, ensure_ascii=False)}")                   # every value, before any is judged
     k, a, c = seen["kinds"], seen["acts"], seen["ctrl"]                      # by part
     # Catches: an entry missing, added, dimmed into the list, reordered or worded otherwise for a kind.
-    assert [k["README.md"], k[INNER], k[SPACED], k[LOADER]] == [FILE_MENU] * 4
+    assert [k["README.md"], k[INNER], k[SPACED]] == [PAGE_MENU] * 3 and k[LOADER] == FILE_MENU  # one line more: a page
     assert [k["billing"], k["leak"]] == [FOLDER_MENU] * 2 and k[GHOST] == GHOST_MENU
     # Catches: a path cut at a space, a link followed by the file manager, a link not followed by the opener.
     assert a["reveal_spaced"]["lines"] == [f"REVEALED {CHECKOUT}/{SPACED}"] and a["reveal_spaced"]["said"] == ""

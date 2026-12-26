@@ -13,8 +13,8 @@ from ade.adapters import self_exec                                           # w
 from ade.cli import ade as cli                                               # the client
 from tests.desktop_rig import REPO, child_env, own_folders                   # the test's own folders
 
-USAGE = ("usage: haides --shell | haides --helper <name> [<argument>…] | haides <command> [<argument>…] (the packaged app "
-         "starts its backend from its own window)\n")                        # the one usage line, written out
+USAGE = ("usage: haides --shell | haides --helper <name> [<argument>…] | haides --check-cli <cli> [<argument>…] | "
+         "haides <command> [<argument>…] | haides --help (the packaged app starts its backend from its own window)\n")  # in full
 
 
 def never(*_args, **_kwargs):
@@ -77,7 +77,7 @@ def test_from_source_the_flags_reach_their_parts_as_before(monkeypatch):
 def test_an_unknown_helper_is_refused_in_one_line_with_code_two(capsys):
     # Catches: a name from the command line reaching `importlib` (any module of the app run as a helper).
     assert entry.main(["--helper", "launcher"]) == 2                         # refused
-    assert capsys.readouterr().err == "haides: --helper: no helper 'launcher': the helpers are watch\n"
+    assert capsys.readouterr().err == "haides: --helper: no helper 'launcher': the helpers are watch, folder-dialog\n"
     assert entry.main(["--helper"]) == 2                                     # no name at all
 
 

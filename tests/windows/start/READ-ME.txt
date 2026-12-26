@@ -1,0 +1,53 @@
+TRYING THE APP'S PARTS ON THIS PC                              about 5 minutes
+
+WHY
+  The parts of the app that are made for Windows are written. They ran on a
+  rented Windows machine, but never beside a Claude Code that is signed in.
+  This folder tries them here, and writes one file with the answers.
+
+WHAT TO DO
+  1. Copy this whole folder to the Desktop of the PC. If it came as a .zip
+     file: right click it, "Extract all", then open the folder that comes out.
+  2. Double click the file START (it may be shown as START.cmd).
+     Windows may ask before it runs a file that came from elsewhere:
+     - a blue box, "Windows protected your PC": "More info", "Run anyway";
+     - a small box, "Open File - Security Warning": "Run".
+  3. A black window opens. Part 1 runs by itself, one to three minutes. Leave
+     the window open; lines with "ok" appear one after the other.
+  4. Part 2 asks one question: press Enter. A small session starts in Claude
+     Code and is asked for one word. It is opened, closed, opened twice at
+     the same time, and removed at the end. About 2 minutes.
+     Only if Claude Code itself appears in the window and asks whether you
+     trust the folder: answer yes, type  /exit  and press Enter.
+  5. When the window says "Done", press any key. In this folder there is now
+     a file  report.md : that one file is the result. Bring it back.
+
+IF THE DOUBLE CLICK DOES NOTHING
+  Open PowerShell from the Start menu, paste this whole line, press Enter.
+  It looks for START on the Desktop, and it goes on as above from step 3:
+
+& (gci ([Environment]::GetFolderPath('Desktop')) -Recurse -Depth 2 -Filter START.cmd)[0].FullName
+
+WHAT STAYS BEHIND
+  - In this folder: report.md. To remove everything, delete this folder.
+  - In Claude Code: the one-word conversation, among the past ones, as after
+    every session; and your yes, if it asked about the folder.
+  - Nothing else: no program is installed, no setting is changed, no file is
+    left in another place.
+
+GOOD TO KNOW
+  - No administrator is needed. It signs in to nothing and reads no password.
+    If any other box asks for something (a firewall, an antivirus), answer no:
+    nothing here needs it.
+  - Your own sessions are not touched. If one of them is running, one of the
+    answers will be "not run"; that is fine.
+  - It looks at where your Documents and your Desktop are (OneDrive keeps them
+    on many PCs) and at whether the app can read them: it counts the names and
+    reads one small file. Nothing there is changed or downloaded.
+  - report.md holds times, numbers and "ok" or "NOT OK". Your name, the name
+    of the PC and your folders are taken out before it is written.
+  - "NOT OK" is a useful answer too. Nothing has to be repaired by you.
+  - If the window stands still, wait: a step that does not end is given up
+    after five minutes at most, and report.md says which one it was.
+  - To stop in the middle: close the black window. Start again whenever you
+    like.

@@ -1,12 +1,12 @@
 """The logo's one place: the launch layer's mark (the launch page's picture, `launch.css`) and the start card's mark
 (`centre.css`, `js/card_empty`) are ONE rectangle, within 0.5 px, both in the window's middle across and down, with the
-list shown or not; the card's name and actions hang under its mark. On the fake app (the scene `look`: nothing
-selected, the start card) in headless Chrome, the shell's kept look handed by a stand-in `adeHost` as
-`test_launch_layer.py` hands it; the layer is read by taking `data-state` off the root for one synchronous reading.
-Each window size is its own viewport call.
+list shown or not; so are the layer's name and the card's, under it, and the card's actions hang under both. On the fake
+app (the scene `look`: nothing selected, the start card) in headless Chrome, the shell's kept look handed by a stand-in
+`adeHost` as `test_launch_layer.py` hands it; the layer is read by taking `data-state` off the root for one synchronous
+reading. Each window size is its own viewport call.
 
 - One rectangle at 1440×900 and at 1280×800 with the list not shown, at 1440×900 with the list shown at its default
-  width, and there at a zoom of 110 % (the kept mark 70 px, the card's mark 70 px).
+  width, and there at a zoom of 110 % (the kept mark 141 px, the card's mark 141 px).
 - The two clamps, numerically: in a narrow window with the list shown (1000×800) the card's block lies whole inside its
   cell (the terminal's place) and over no other part, its left on the cell's left (moved right just enough); in a short
   one (1440×560) the same, its bottom on the cell's bottom (risen just enough).
@@ -27,22 +27,24 @@ pytestmark = pytest.mark.browser                                             # c
 FRAMES = "new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))"  # laid out and observed
 MARKS = """(() => { const root = document.documentElement, state = root.dataset.state;
   const box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; };
-  delete root.dataset.state; const layer = box(document.querySelector('#launch svg'));
+  delete root.dataset.state; const [layer, word] = [...document.querySelectorAll('#launch svg')].map(box);
   if (state !== undefined) root.dataset.state = state;
-  return { layer, card: box(document.querySelector('#pane .card-mark-box svg.card-first')),
-    inner: [innerWidth, innerHeight] }; })()"""                              # the two marks, as drawn
+  return { layer, card: box(document.querySelector('#pane .card-mark-box svg.card-first')), word,
+    name: box(document.querySelector('#pane .card-mark-box svg.wordmark')),
+    inner: [innerWidth, innerHeight] }; })()"""                              # the two marks and names, as drawn
 BLOCK = """(() => { const edges = (s) => { const e = document.querySelector(s), r = e && e.getBoundingClientRect();
     return r && r.width > 0 && r.height > 0 ? [r.left, r.top, r.right, r.bottom] : null; };
   const parts = Object.fromEntries(['#topbar', '#bar', '#tabs', '#strip', '#keymenu', '#filepane']
     .map((s) => [s, edges(s)]).filter(([, r]) => r));
   const m = document.querySelector('#pane .card-mark-box svg.card-first').getBoundingClientRect();
   return { card: edges('#pane .pane-card'), cell: edges('#term'), pane: edges('#pane'), parts,
-    centre: [m.left + m.width / 2, m.top + m.height / 2], inner: [innerWidth, innerHeight] }; })()"""  # the block
+    centre: [m.left + m.width / 2, m.top + m.height / 2], mark: m.width, inner: [innerWidth, innerHeight] };
+  })()"""                                                                     # the block
 CARD = "(e => !!e && e.getBoundingClientRect().width > 0)(document.querySelector('#pane .card-mark-box svg.card-first'))"
 ONE = (("1440x900", 1440, 900, False, 100), ("1280x800", 1280, 800, False, 100),
        ("1440x900 list", 1440, 900, True, 100), ("1440x900 list 110", 1440, 900, True, 110))  # name, size, list, zoom
-SIZE = {100: 64, 110: 70}                                                    # the card's mark at each zoom: the kept size
-LOOK = {"ground": "#20282a", "accent": "#10b8b8", "dim": "#97a2a2", "bar": 36}  # the default palette, as kept
+SIZE = {100: 128, 110: 141}                                                   # the card's mark at each zoom: the kept size
+LOOK = {"ground": "#20282a", "accent": "#10b8b8", "dim": "#97a2a2", "text": "#d3dddd"}  # the default palette, as kept
 
 
 async def arranged(page, width: int, height: int, listed: bool) -> None:
@@ -68,7 +70,8 @@ async def one_place(person, seen: dict) -> None:
     for name, width, height, listed, percent in ONE:                         # each start
         await arranged(page, width, height, listed); await zoomed(page, percent)  # its window
         mark = {"x": 0, "y": 0, "size": SIZE[percent], "w": width, "h": height}  # kept at that zoom
-        added = await with_kept(page, {**LOOK, "mark": mark})                # the start, with the kept look
+        bar = round(36 * percent / 100)                                      # the top bar's height tells the zoom
+        added = await with_kept(page, {**LOOK, "bar": bar, "mark": mark})    # the start, with the kept look
         await until(page, CARD, 10.0); await page.eval(FRAMES)               # the card drawn and placed
         seen[name] = await page.eval(MARKS)                                  # both marks
         if name == "1440x900":                                               # the launch's picture, and the card's
@@ -83,13 +86,18 @@ async def one_place(person, seen: dict) -> None:
 
 
 async def clamps(person, seen: dict) -> None:
-    """A narrow window with the list shown; a short one without it."""
+    """A narrow window with the list shown; a short one without it; one lower than the card, then a high one."""
     page = person.page                                                       # page 1
     await arranged(page, 1000, 800, True)                                    # narrow, the list at its default width
     seen["narrow"] = await page.eval(BLOCK)                                  # the block, its cell, the other parts
     await arranged(page, 1440, 560, False)                                   # short
     seen["short"] = await page.eval(BLOCK)
     await person.shot("b_short")
+    await arranged(page, 1000, 440, False)                                   # shorter than the card
+    seen["low"] = await page.eval(BLOCK)
+    await person.shot("b_low")
+    await arranged(page, 1440, 900, False)                                   # high again
+    seen["high"] = await page.eval(BLOCK)
 
 
 async def sweep(page, sizes, listed: bool, axis: int) -> "int | None":
@@ -133,7 +141,9 @@ def test_the_launch_and_the_start_card_draw_the_mark_in_one_place_and_the_card_s
         # Catches: a card's mark elsewhere than the launch's (a jump at the swap), or either off the window's middle.
         assert all(abs(a - b) <= 0.5 for a, b in zip(layer, card)), (name, layer, card)
         assert all(abs(a - b) <= 0.5 for a, b in zip(card, middle)), (name, card, middle)
-    for name, edge in (("narrow", 0), ("short", 3)):                         # moved right; risen
+        # Catches: a name that jumps, or changes its size, when the card takes the layer's place.
+        assert all(abs(a - b) <= 0.6 for a, b in zip(seen[name]["word"], seen[name]["name"])), (name, seen[name])
+    for name, edge in (("narrow", 0), ("short", 3), ("low", 3)):             # moved right; risen; with a smaller mark
         block = seen[name]                                                   # as read
         # Catches: a card cut by its pane's edge or drawn over the list, the line, the strip or the key menu.
         assert inside(block["card"], block["cell"]) and inside(block["cell"], block["pane"]), (name, block)
@@ -142,3 +152,5 @@ def test_the_launch_and_the_start_card_draw_the_mark_in_one_place_and_the_card_s
         assert abs(block["card"][edge] - block["cell"][edge]) <= 0.5, (name, block)
     assert seen["narrow"]["centre"][0] > seen["narrow"]["inner"][0] / 2 + 0.5  # moved right, off the middle
     assert seen["short"]["centre"][1] < seen["short"]["inner"][1] / 2 - 0.5    # risen, off the middle
+    # Catches: a card cut in a low window; a mark made smaller where the card has its room, or left small afterwards.
+    assert 56 <= seen["low"]["mark"] < 128 and [seen[name]["mark"] for name in ("narrow", "short", "high")] == [128] * 3

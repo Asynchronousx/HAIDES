@@ -79,7 +79,7 @@ def test_an_outside_caller_waits_for_the_quiet_period(tmp_path):
         by_page = await unfold(rig, "a.py")                                  # the person's own
         return by_caller, by_page["ok"], rig.hub.state()["view"]["unfolded"]
     by_caller, page_ok, after = asyncio.run(case())
-    assert by_caller == {"ok": False, "error": "the person is typing: inside the quiet period"}
+    assert by_caller == {"ok": False, "error": "the person is at the keys of HAIDES now: try again in a few seconds"}
     assert page_ok is True and after == ["a.py"]                             # the person's press kept
 
 

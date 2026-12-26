@@ -5,6 +5,7 @@ expected value is written out here.
 import pytest                                                                # tables of cases
 
 from ade.model import subagent                                               # under test
+from ade.model.claude.subagent import from_meta                              # a meta file, in the model's words
 from ade.model.settings import SUBAGENT_RUNNING_MAX_S                        # the bound
 from ade.model.subagent import Mark, StripEntry                              # the records
 
@@ -33,7 +34,7 @@ def test_the_bound_is_the_plans():
 def test_running_asks_a_file_written_within_the_bound(meta, alive, written, now, mark):
     # Catches: an old file read as running because no flag was ever written, a tick lost to the time,
     # or a caller with no clock whose marks change.
-    assert subagent.strip_entry("ag", meta, alive, written, now).mark is mark  # written out above
+    assert subagent.strip_entry(from_meta("ag", meta, written), alive, now).mark is mark  # written out above
 
 
 def test_running_first_by_id_then_the_others_newest_first():

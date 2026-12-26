@@ -19,7 +19,8 @@ from tests.e2e.test_window import until                                      # a
 from tests.fakes.scenes.notice_stack import CALM                             # the row attached first
 
 SCENE = ("notice_stack",)                                                    # the fake app's scene
-LINES = """[...document.querySelectorAll('#notice .notice-line')].map((l) => { const r = l.getBoundingClientRect();
+LINES = """[...document.querySelectorAll('#notice .notice-line')].map((l) => { l.getAnimations().forEach((a) => a.finish());
+  const r = l.getBoundingClientRect();  // where it stands, its way in (js/message_moves) over
   const [dot, name, words] = l.children; return {key: l.dataset.key, dot_cls: dot && dot.className,
   dot: dot && dot.textContent, name: name && name.textContent, words: words && words.textContent,
   words_cls: words && words.className, n: l.children.length, box: [r.left, r.top, r.width, r.height],

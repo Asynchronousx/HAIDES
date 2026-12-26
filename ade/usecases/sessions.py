@@ -1,161 +1,221 @@
-"""The poll loop and the follow rule. Claude Code is the source of truth: no session list is stored.
+"""The session list: every source's reads, put together, pushed, and followed by the panels. The coding CLIs are the
+source of truth: no session list is stored.
 
-Acting on sessions is `usecases/lifecycle`; this module reads them. A list that cannot be read, or that changed
-shape, is pushed raw as `rows_problem`; its rows are then not shown as if they were true: the last poll's rows are
-what was read, and a failed read has none (said, never a silent empty state).
+Each source is read on its own (`usecases/source_poll`): a lock, a series on the clock and a bound each, so that one
+that is slow or broken holds up nobody. What each last read gave is merged (`model/merge`) at every publish, which has
+no await. A list that cannot be read, or that changed shape, is pushed as `rows_problem`; its rows are then not shown
+as if they were true: the last read's rows are what was read, and a failed read has none (said, never a silent empty
+state). Such a read, and a read of one source, prove nothing of another's rows: nothing kept for those is dropped.
+
+A row's key names its source: `poll_once`, `problem`, `rows_of`, `record_of` and `unread` take one, and mean the
+default source with none. Acting on sessions is `usecases/lifecycle`; the follow rule is `usecases/followers`.
 """
 from __future__ import annotations
 
-import asyncio                                                               # one read of the list at a time
-from dataclasses import replace                                              # a row, enriched
-from typing import Mapping, Protocol, Sequence                               # the two seams; the groups
+import asyncio                                                               # the first reads, in the background
+from functools import partial                                                # one source's read, for the clock
+from typing import Callable, Iterable, Mapping, Sequence                     # the record's maker; keys; the groups
 
-from ade.adapters.claude_cli import ClaudeCli, CliError                      # the list
-from ade.adapters.clock import Clock, Timer                                  # the poll's timer
-from ade.adapters.env import Env                                             # the folder the list is read from
+from ade.adapters.clock import Clock, Timer                                  # each poll's timer
+from ade.adapters.env import Env                                             # the home, as the environment gives it
 from ade.adapters.fs_reader import FsReader                                  # the home and a folder, resolved on disk
 from ade.adapters.log import Log                                             # events
-from ade.model.behind import behind                                          # an older Claude Code than the installed
+from ade.adapters.source_port import SessionSource                           # who lists sessions
 from ade.model.complete import FolderMatchState                              # the field's answer
-from ade.model.pin import is_pinned, pinned_first                            # the pinned rows first
-from ade.model.session import (EntryShapeError, Row, followed_conversation, followed_key, folder_counts,  # a session
-                               order_rows, row_from_entry, state_words, waited_words)
+from ade.model.merge import SourceList, bar_problem, merged                  # each source's last read, put together
+from ade.model.order import Numbers                                          # what the rows are ordered by
+from ade.model.session import (Row, followed_conversation, followed_key, known_folders, state_words,  # a session
+                               waited_words)
 from ade.model.settings import COUNTS_TICK_S, poll_interval                # the counts' tick; the list's interval
-from ade.model.state import FolderState, Problem, row_state, with_pin        # what the page receives
+from ade.model.source import DEFAULT, full_key, source_of                    # whose row a key names; a row, there
+from ade.model.source_state import source_words, sources_state               # the CLIs, as a page knows them
+from ade.model.state import FolderState, Problem                             # what the page receives
 from ade.model.used import used_folders                                      # the folders sessions run in
 from ade.model.view import follow_row                                        # the selection follows
+from ade.usecases.behind import Behind                                       # what comes behind a read
 from ade.usecases.changes import Changes                                     # every row's counts
-from ade.usecases.pending import Pending                                     # the panels' signs while they read
 from ade.usecases.diff_seen import DiffSeen                                  # the Diff numbers once seen
 from ade.usecases.folders import folders_matching                            # the new-session panel's folder list
-from ade.usecases.layer_seam import row_answer                               # an optional layer's answer, checked
-from ade.usecases.list_problems import list_problem, shape_problem           # a read that failed or misshaped
+from ade.usecases.followers import Follower, Followers                       # the panels follow the selected row
+from ade.usecases.groups import Groups                                       # the groups made by hand
 from ade.usecases.notify import Notices                                      # desktop notifications' events
+from ade.usecases.pushed_rows import pushed_rows                             # the rows as the page receives them
 from ade.usecases.ready_mark import ReadyMarks                               # «ready»: finished, not looked at
-from ade.usecases.record import Recorder, visible                            # the app's own record; the rows seen
+from ade.usecases.record import Recorder, redrawn, visible                  # the app's own record; the rows seen
+from ade.usecases.row_facts import Layer, RowFacts                           # what a list does not say of a row
 from ade.usecases.seen import Seen                                           # which question was looked at
 from ade.usecases.shown_folders import learn_shown                          # a folder as the person reads it
-from ade.usecases.transcripts import Transcripts                             # whether a row has had a prompt
+from ade.usecases.source_poll import Judge, SourcePoll                       # one source, read; its check
+from ade.usecases.sources import Sources                                     # every source
+from ade.usecases.transcripts import Transcripts                             # the selected row's, read again
 from ade.usecases.view import ViewHub                                        # the selection; the pushed rows
-
-RAW_MAX_CHARS = 20_000                                                       # what a problem shows of the raw output
-
-
-def _held_of(row: Row) -> tuple[str, str | None, str, str | None]:
-    """What roots the followers on `row`: a change of any of the four re-roots them."""
-    return row.key, row.name, row.cwd, row.session_id                        # (key, name, cwd, session_id)
-
-
-class Follower(Protocol):
-    """A use case that is rooted on the selected row and is re-rooted when that row moves."""
-
-    async def follow(self, row: Row | None) -> None:
-        """Root on `row`, or on nothing."""
-
-    def let_go(self) -> None:
-        """Forget the row it is rooted on and push its empty shape at once, with no read; a call still under way
-        for that row writes and pushes nothing afterwards."""
-
-
-class Layer(Protocol):
-    """An optional collaborator, installed by `usecases.layer_seam`: all the core sees of a layer."""
-
-    async def state(self, session_id: str | None, cwd: str) -> Mapping[str, object] | None:
-        """One session's answer (`model.layer_answer`: string keys, JSON values), or None."""
 
 
 class Sessions:
-    """Polls `claude agents --json --all`, builds the rows, applies the follow rule."""
+    """Reads every source, holds what each last read gave, pushes the rows, applies the follow rule."""
 
-    def __init__(self, cli: ClaudeCli, clock: Clock, env: Env, hub: ViewHub, log: Log, transcripts: Transcripts,
+    def __init__(self, sources: Sources, clock: Clock, env: Env, hub: ViewHub, log: Log, transcripts: Transcripts,
                  changes: Changes, fs: FsReader, followers: Sequence[Mapping[str, Follower]] = (),
                  layer: Layer | None = None, seen: Seen | None = None, notices: Notices | None = None,
-                 record: Recorder | None = None):
-        """No row until the first poll. `followers` are groups re-rooted side by side, each one follower after the
-        other in its order, each named by its panel in `panels.pending` (`model.pending.NAMES`; another name has no
-        sign). With no `layer`, no row ever carries a layer's answer. `fs` resolves
-        the home once, at the first poll, and a folder under no home once per path (`cwd_shown`, `shown`). `seen`
-        judges, at every poll, which question the person has looked at; with None, none ever is.
+                 recorder: Callable[[SessionSource], Recorder | None] = lambda source: None):
+        """No row until the first poll. `followers` are the groups re-rooted side by side (`usecases/followers`). With
+        no `layer`, no row ever carries a layer's answer. `fs` resolves the home once, at the first poll, and a folder
+        under no home once per path (`cwd_shown`, `shown`). `seen` judges at every poll which question was looked at.
         `notices` hears every read, with whether it was whole; with None, no event is ever made.
-        `record` keeps the app's own sessions (only those are shown) and gives the rows of
-        those that were open when the app or the machine stopped; with None, every row is shown."""
-        self._cli, self._clock, self._env, self._hub, self._log = cli, clock, env, hub, log  # the outside world
+        `recorder` makes the record of a source as it joins: it keeps the app's own sessions (only those are shown) and
+        gives the rows of those that were open when the app or the machine stopped; for a source with None, every row
+        is shown."""
+        self._clock, self._env, self._hub, self._log = clock, env, hub, log  # the outside world
+        self._sources = sources                                              # who is asked, by a row's key
         self._fs, self._homes = fs, None                                     # the disk; the two homes, read once
         self._shown: dict[str, str] = {}                                     # folder → as read, learnt once per path
-        self._transcripts, self._changes = transcripts, changes              # the rows' enrichment
-        self._groups = tuple(dict(group) for group in followers)            # re-rooted side by side, each in order
-        self._followers = tuple(f for group in self._groups for f in group.values())  # every one, for `let_go`
-        self._layer, self._said = layer, set()                               # a layer; its failures said
+        self._transcripts, self._changes = transcripts, changes              # the selected row's; the others' counts
+        self._facts = RowFacts(transcripts, changes, fs, log, layer)         # the rows' enrichment
         self._seen, self._notices = seen, notices                            # what was not seen; notifications
-        self._record = record                                                # the app's own record
-        self._rows: tuple[Row, ...] = ()                                     # the last poll's rows, in order
-        self._drawn: tuple[Row, ...] = ()                                    # the record's rows the last poll drew
-        self._shown_rows: tuple[Row, ...] = ()                               # both, in order: what the person sees
-        self._problem: Problem | None = None                                 # the last poll's problem
-        self._held: tuple[str, str | None, str, str | None] | None = None    # (key, name, cwd, session_id) followed
-        self._callers: dict[str, str] = {}                                   # row key → the outside caller that started it
-        self._first: dict[tuple[str, str], int] = {}                         # ("key"|"sid", name) → the first start seen
+        self._recorder = recorder                                            # a source's own record, made as it joins
+        self.groups = Groups(clock, log, hub, lambda: [one.source.source for one in self._polls.values()])  # by hand; by CLI
+        self._followers = Followers(followers, hub, log, self._selected, self._put_folders, self._keep)  # the panels
+        self._behind = Behind(self._followers, transcripts, clock, log, self._selected, self._keep)  # behind a read
+        self._rows: tuple[Row, ...] = ()                                     # every source's last rows, in order
+        self._shown_rows: tuple[Row, ...] = ()                               # with the drawn ones: what the person sees
         self._visible, self._running = True, False                           # a window is visible; timers set
-        self._poll_timer: Timer | None = None                                # the list's timer
         self._counts_timer: Timer | None = None                              # the other rows' counts
-        self._lock = asyncio.Lock()                                          # one read of the list at a time
-        self._locks = tuple(asyncio.Lock() for _ in self._groups)            # one re-root of a group at a time
-        self._epoch = 0                                                      # moved by `let_go`: a re-root under way stops
-        self._pending = Pending(hub)                                         # `panels.pending`: the signs
-        self._soon: set[asyncio.Task] = set()                                # re-roots of `follow_soon`; the first counts
-        self._listeners: list = []                                           # told the selected row after each poll
-        self._moved: list = []                                               # told the row the followers moved to
-        self._pushed = lambda problem: problem                               # what `rows_problem` shows (a verdict's seam)
+        self._tasks: set[asyncio.Task] = set()                               # re-roots, first reads and first counts
+        self._listeners: list = []                                           # (after any read?, told the selected row)
+        self._model_numbers: Callable[[], Mapping[str, int]] = dict          # of each whose models were asked for
         self._diff_seen: DiffSeen | None = None                              # the Diff numbers once seen; None: never
-        self._ready: ReadyMarks | None = None                                # «ready» marks; None: no row is ever ready
+        self._ready: ReadyMarks | None = None                                # «ready» marks; None: no row is ready
+        self._polls: dict[str, SourcePoll] = {}                              # source id → its reads, the default first
+        for source in sources.all():                                         # those there are
+            self._join(source)                                               # each with its record
+        sources.on_added(self._join)                                         # and any that comes later
+        sources.on_removed(self._leave)                                      # until it goes
+
+    def _join(self, source: SessionSource) -> None:
+        """One more source: its reads, its record, and its own word that its sessions changed (`on_change`: a read now
+        and not at the next poll). While the app runs it is read at once, in the background, then on the clock."""
+        one = SourcePoll(source, self._recorder(source), self._facts, self._seen, self._clock, self._log)  # its own
+        self._polls[one.id] = one                                            # its rows are the app's from now on
+        source.on_change = partial(self._changed, one)                       # a source that is polled never calls it
+        self.put_sources()                                                   # a page is told who there is
+        if self._running:                                                    # it joins a running app
+            self._begin(one)                                                 # as at the start
+
+    def _leave(self, source: SessionSource) -> None:
+        """A source that is not there any more (`Sources.remove`): its reads end, one under way included (it publishes
+        nothing: `_publish`), and its rows leave the list at once, with their part of every count and its problem.
+        What is kept of them on disk stays, for the day the same account is added again. Whoever removes it lets the
+        selection go first (`usecases/accounts`)."""
+        one = self._polls.pop(source.source.id)                              # nothing of it is listed from now on
+        one.stop()                                                           # no read of it on the clock
+        source.on_change = None                                              # nor at its own word
+        self._transcripts.keep_only(one.id, ())                              # what its conversations said goes
+        self.put_sources()                                                   # a page is told who is left
+        self._put_lists(None)                                                # the others' rows, as last read
+
+    def put_sources(self) -> None:
+        """Tell a page which CLIs and accounts there are, the sign that stands for each and what each offers, one alone
+        as well as several (`model.source_state`). Nothing is read or run."""
+        there = [one.source.source for one in self._polls.values()]          # who there is, the default one first
+        self._hub.put("sources", sources_state(there, self._model_numbers(), self.lacking(), self._sources.chosen))
+
+    def source_words(self) -> dict[str, tuple[str, str]]:
+        """What finds each account's sessions in the filter, by its id, in their order; nothing with one alone."""
+        return source_words([one.source.source for one in self._polls.values()])  # as they are now
+
+    def lacking(self) -> dict[str, str]:
+        """What each source that cannot be used now lacks, by its id (`Verdict.lacks`)."""
+        return {id: one.lacks for id, one in self._polls.items() if one.lacks}  # as each was last checked
 
     def start(self) -> None:
         """Poll on the clock (`clock.every`), every `poll_visible_s` while a window is visible or the setting `notify`
-        is not `off`, and `poll_hidden_s` otherwise (`model.settings.poll_interval`); the other rows'
-        counts on `COUNTS_TICK_S`. The launcher polls once before (`poll_once`), so the first timed poll comes one
-        interval later. The counts' first run starts at once, in a task nobody waits for (the start is not slowed),
-        so that a pick in the first seconds finds the rows' transcripts read; the tick's runs follow as before."""
-        self.stop()                                                          # never two series
+        is not `off`, and `poll_hidden_s` otherwise (`model.settings.poll_interval`), each source on its own; the other
+        rows' counts on `COUNTS_TICK_S`. The launcher polls the default source once before (`poll_once`), so its first
+        timed poll comes one interval later; any other source is read now, in a task nobody waits for, and so are the
+        counts, so that a pick in the first seconds finds the rows' transcripts read; the tick's runs follow."""
+        self._withdraw()                                                     # never two series
         self._running = True                                                 # `set_visible` may reschedule
-        self._poll_timer = self._clock.every(self._interval(), self.poll_once)  # the list
+        default, *others = self._polls.values()                              # the one read already; the others
+        default.every(self._interval(), partial(self._poll, default))        # its list
         self._counts_timer = self._clock.every(COUNTS_TICK_S, self._refresh_counts)  # the others' counts
         self._keep(asyncio.get_running_loop().create_task(self._refresh_counts()))  # their first run, now
+        for one in others:                                                   # another CLI, another account
+            self._begin(one)                                                 # the start waits for none
+
+    def _begin(self, one: SourcePoll) -> None:
+        """A source's first read, in the background, its record read before it; then its series on the clock."""
+        async def first() -> None:
+            """What an earlier run kept, then the list."""
+            await one.load_once()                                            # its own record, unless it was read
+            await self._poll(one)                                            # its rows, beside the others'
+        self._keep(asyncio.get_running_loop().create_task(first()))          # nobody waits for it
+        one.every(self._interval(), partial(self._poll, one))                # then one interval at a time
 
     def stop(self) -> None:
-        """Cancel the timers, the re-roots `follow_soon` started and the counts' first run. No session is touched."""
-        for timer in (self._poll_timer, self._counts_timer):                 # both series
-            if timer is not None:                                            # set
-                timer.cancel()                                               # withdrawn
-        self._poll_timer = self._counts_timer = None                         # none pending
-        for task in list(self._soon):                                        # a re-root, or the first counts, under way
+        """Cancel the timers and every task under way: a re-root, a first read, a panel's. No session is touched."""
+        self._withdraw()                                                     # every series
+        for task in list(self._tasks):                                       # whatever goes on in the background
             task.cancel()                                                    # ended with the backend
         self._running = False                                                # `set_visible` schedules nothing
 
-    async def poll_once(self) -> None:
-        """One read of the list: `cli.list_raw(home)`, each entry through `model.session.row_from_entry` (its
-        raw `state`, `status`, `waitingFor` and the entry itself stay on the row), enriched with
-        `transcripts.has_prompt`, `changes.counts`, the caller that started it and the layer's `state`, given the
-        start first seen for it, merged into the app's record (`Recorder.merge`), the own
-        rows judged by `Seen.judge`, ordered by `order_rows`, pushed as `rows` (own rows only),
-        `need_you` and `panels.folders`. A failed list or a changed shape (`CliError`, `EntryShapeError`) is pushed
-        raw as `rows_problem`, never as an empty list; a failing layer is logged and leaves the rows intact. The
-        record's lost sessions are drawn beside the rows (`shown_rows`), never in `rows`. Then `follow`; the
-        selected row's transcripts are read again."""
-        async with self._lock:                                               # a caller's poll waits for a running one
-            await self._read()                                               # then reads afresh
-        held = self._held                                                    # who the followers were rooted on
-        await self.follow()                                                  # the follow rule
-        row = self._selected()                                               # the selected row, as just read
-        if row is not None and self._held == held:                           # not re-rooted: still read what was added
-            await self._transcripts.refresh(row)                             # the strip and the artifacts stay live
-        for listener in self._listeners:                                     # the terminal follows its process
-            await listener(row)                                              # the selected row as listed now
+    def _withdraw(self) -> None:
+        """No series on the clock from now on; what is under way goes on (the start's first read, behind its poll)."""
+        for one in self._polls.values():                                     # every source's
+            one.stop()                                                       # withdrawn
+        if self._counts_timer is not None:                                   # set
+            self._counts_timer.cancel()                                      # withdrawn: harmless twice
+
+    async def poll_once(self, key: str = DEFAULT) -> None:
+        """One read of the source of the row `key` (`SourcePoll.read`), pushed beside what the others last gave: `rows`
+        (own rows only), `need_you` and `panels.folders`. A failed list or a changed shape is pushed
+        raw as `rows_problem`, never as an empty list. The records' lost sessions are drawn beside the rows
+        (`shown_rows`), never in `rows`. Then what comes behind it (`usecases/behind`), never waited for longer than a
+        moment. A source that is not there any more is a `LookupError`."""
+        await self._poll(self._polls[self._sources.of(key).source.id])       # read, pushed, followed
+
+    async def poll_of(self, keys: Iterable[str]) -> None:
+        """One read of each source the rows `keys` are of, side by side; of the default one for none."""
+        ids = dict.fromkeys(source_of(key) for key in keys) or {DEFAULT: None}  # each once
+        await asyncio.gather(*(self.poll_once(full_key(id, "")) for id in ids))  # nobody waits for another
+
+    async def _poll(self, one: SourcePoll) -> None:
+        """`poll_once` of `one`: then the listeners, those of the selected row only when this read can say something of
+        it (`_concerns`): a row of another source is as its own last read left it."""
+        async with one.lock:                                                 # a caller's poll waits for a running one
+            one.asked = False                                                # what changes from here on asks again
+            await self._read(one)                                            # then reads afresh
+        await self.groups.save()                                             # only when it changed one
+        await self._behind.read(partial(self._concerns, one))                # the panels; a long record goes on alone
+        if self._polls.get(one.id) is not one:                               # it left meanwhile, and its rows with it
+            return                                                           # nobody is told of a row that is gone
+        for every, listener in self._listeners:                              # the terminal follows its process
+            if every or self._concerns(one):                                 # what this read is about
+                await listener(self._selected())                             # now, not the one before the reading
+
+    def _concerns(self, one: SourcePoll) -> bool:
+        """Whether a read of `one` says something of the selection: its row is of that source (with nothing selected,
+        the default one), or of a source nothing was read of yet: it then has no row, and the pane must say why."""
+        chosen = self._polls.get(source_of(self._hub.view.selected))         # the selection's source, if it is there
+        return chosen is None or chosen is one or not chosen.last.read       # its own read, or none so far
+
+    def _changed(self, one: SourcePoll) -> None:
+        """A source that knows its sessions at once says they changed: one read of it now, in the background; a second
+        word before that read began asks nothing more. Nothing before the start or after the stop."""
+        if self._running and not one.asked:                                  # none waits already
+            one.asked = True                                                 # until it begins
+            self._keep(asyncio.get_running_loop().create_task(self._poll(one)))  # as a poll
 
     def rows(self) -> tuple[Row, ...]:
-        """The rows of the last poll, in order: every session Claude Code lists, own or not,
-        never a row of the app's record (a launch's «before», the bring's and the wake's steps, the cap, a delete's
-        check, the control endpoint's caller read this; a command that takes a session reads own rows only)."""
-        return self._rows                                                    # what was read; nothing when it failed
+        """The rows of each source's last read, in order: every session listed, own or not,
+        never a row of the app's record (the cap, the control endpoint's caller, a name a command gives read this; a
+        command that takes a session reads own rows only)."""
+        return self._rows                                                    # what was read; none of one that failed
+
+    def rows_of(self, key: str = DEFAULT) -> tuple[Row, ...]:
+        """`rows` of the source of the row `key` alone: what a start's and a resume's «before» and «after», a delete's
+        check, the bring's and the wake's steps compare."""
+        one = self._polls.get(source_of(key))                                # its reads
+        return () if one is None else one.last.rows                          # as its last read gave them
 
     def shown(self, cwd: str) -> str:
         """A folder as the person reads it (`~/…`), as a read learnt it; as written when none did."""
@@ -167,182 +227,173 @@ class Sessions:
             self._notices.known([row])                                       # its words now, as the last poll's
 
     def shown_rows(self) -> tuple[Row, ...]:
-        """What the person sees: the rows of the last poll but the hidden ones and the record's
-        drawn rows (`Row.recorded`), in order: what is pushed, what `select` looks a key up in, what the panels follow."""
+        """What the person sees: the rows of the last reads but the hidden ones, and the records' drawn rows
+        (`Row.recorded`), in order: what is pushed, what `select` looks a key up in, what the panels follow."""
         return self._shown_rows                                              # the listed and the drawn
 
     async def load_record(self) -> None:
-        """The record the last run kept (`Recorder.load`), read once at start before the first poll; or nothing."""
-        if self._record is not None:                                         # built with one
-            await self._record.load()                                        # `record.json`
+        """The records the last run kept (`Recorder.load`) and the groups, read once at start before the first poll."""
+        await self.groups.load()                                            # `groups.json`
+        for one in self._polls.values():                                     # each source's own
+            await one.load()                                                 # its file
 
-    async def hide(self, session_id: str | None) -> None:
-        """An accepted delete hides its conversation's entry (`Recorder.hide`); or nothing."""
-        if self._record is not None:                                         # built with one
-            await self._record.hide(session_id)                              # never drawn asleep again
+    async def hide(self, session_id: str | None, key: str = DEFAULT) -> None:
+        """An accepted delete of the row `key` hides its conversation's entry (`Recorder.hide`); or nothing."""
+        record = self.record_of(key)                                         # its source's
+        if record is not None:                                               # built with one
+            await record.hide(session_id)                                    # never drawn asleep again
 
     @property
     def record(self) -> Recorder | None:
-        """The app's own record, or None: what `hide`, `restore`, `rename` and `history` act on."""
-        return self._record                                                  # as built
+        """The default source's own record, or None: what the past conversations and the agent view ask."""
+        return self._polls[DEFAULT].record                                   # as built
 
-    def problem(self) -> Problem | None:
-        """The last poll's problem: the list failed or changed shape (`rows_problem`), or None."""
-        return self._problem                                                 # as pushed
+    def record_of(self, key: str) -> Recorder | None:
+        """The record that holds the app's own sessions of the source of the row `key`, or None: what `hide`, `rename`,
+        `pin` and `adopt` act on."""
+        one = self._polls.get(source_of(key))                                # its reads
+        if one is None:                                                      # its account was forgotten
+            return None                                                      # nothing of it is kept
+        return self.record if one.id == DEFAULT else one.record              # as built
+
+    def records(self) -> tuple[tuple[str, Recorder], ...]:
+        """Every source's record with its source's id, the default one's first: what the history, the pins and the
+        order put together."""
+        held = [(id, self.record_of(full_key(id, ""))) for id in self._polls]  # each source's, or None
+        return tuple((id, record) for id, record in held if record is not None)  # those that are kept
+
+    def numbers(self) -> Numbers:
+        """What the list is ordered by besides the rows' starts (`model.order`), by conversation
+        (`model.source.conversation_of`): each number put by hand and each pin, whichever source's record holds it."""
+        held = [(id, record.numbers()) for id, record in self.records()]     # each source's own
+        places = {full_key(id, name): at for id, each in held for name, at in each.places.items()}  # by hand
+        pins = {full_key(id, name): at for id, each in held for name, at in each.pins.items()}  # each pin
+        return self.groups.loose(Numbers(places, pins))                     # a group's sessions have neither
+
+    def pins(self) -> dict[str, float]:
+        """Every pin, by its conversation: its instant, whichever source holds it (`numbers`)."""
+        return dict(self.numbers().pins)                                     # none without a record
+
+    def problem(self, key: str = DEFAULT) -> Problem | None:
+        """The last read's problem, of the source of the row `key`: the list failed or changed shape, or None."""
+        one = self._polls.get(source_of(key))                                # its reads
+        return None if one is None else one.last.problem                     # as read
+
+    def unread(self, key: str) -> bool:
+        """Whether the row `key` may be there though no read lists it: its source's last read failed or was misshapen,
+        or none ended yet. Never for a source that is gone: its rows went with it."""
+        one = self._polls.get(source_of(key))                                # its reads
+        return one is not None and (one.last.problem is not None or not one.last.read)  # failed, or not read yet
+
+    def all_read(self) -> bool:
+        """Whether every source's last read was whole: only then is a row that no read lists known to be gone."""
+        return all(one.last.read and one.last.problem is None for one in self._polls.values())  # each of them
 
     async def follow(self) -> None:
-        """The follow rule: take the selected row's `name`, `cwd` and `session_id` from the
-        last poll, never from what was held; when any changed, or the row is another one or gone, call every
-        follower's `follow(row)` so that title, tree, diff and transcript readers are re-rooted. A follower that
-        fails is logged; the others are still re-rooted.
-
-        The groups run side by side, each under a lock of its own (never the list's: a click's re-root does not wait
-        for a read of the list; a pick after a pick waits only for the old group that holds the same lock), so that
-        the tree never waits for a transcript's read. The selection is read once, at the call, so the last selection
-        wins; a `let_go` meanwhile stops each group before its next follower. While a session row's followers read,
-        `panels.pending` names their panels (`usecases.pending`): each name leaves when its follower returns or
-        raises."""
-        await self._follow(None)                                             # no sign begun before the call
+        """The follow rule: the panels re-rooted when the selected row moved (`Followers.follow`)."""
+        await self._followers.follow()                                       # from the last reads
 
     def let_go(self) -> None:
-        """The selection is moving: every follower forgets its row and pushes its empty shape at
-        once (Files, the Diff tab, the Artifacts and the strip empty), the file pane's panel goes with them, no
-        panel is pending any more, and nothing is held, so that the next `follow` re-roots whatever is selected then
-        (A → B → A included). Synchronous, no read: the caller moves the view right after, with no await between."""
-        self._epoch += 1                                                     # a re-root under way stops
-        for follower in self._followers:                                     # worktrees, tree, transcripts, changes
-            try:
-                follower.let_go()                                            # emptied at once
-            except Exception as error:                                       # noqa: BLE001 — one failing follower
-                self._log.event("follow.failed", name=type(follower).__name__,  # must not keep the others' panels
-                                error=f"{type(error).__name__}: {error}")    # said, not hidden
-        self._hub.put("panels.file", None)                                   # the view's `select` closes the file too
-        self._pending.clear()                                                # no sign; a late end ends nothing
-        self._held = None                                                    # nothing held: the next follow re-roots
+        """The selection is moving: every panel empties at once (`Followers.let_go`)."""
+        self._followers.let_go()                                             # no read
 
     def follow_soon(self) -> asyncio.Task:
-        """`follow` in a task of its own, kept until it ends and cancelled by `stop`; returned, so that a caller (a
-        test) can await it. `select` and a start never await it: the selection does not wait for the reads. When the
-        selected row is a session row the follow will root (not the row held already), its panels are named pending
-        at once, in the caller's own step: the page never gets the new selection with emptied panels and no sign."""
-        row = self._selected()                                               # as listed or drawn now
-        roots = row is not None and _held_of(row) != self._held              # a follow will re-root it
-        begun = self._pending.begin() if roots else None                     # the signs, from this step on
-        return self._keep(asyncio.get_running_loop().create_task(self._follow(begun)))  # the re-root, in the background
-
-    async def _follow(self, begun: int | None) -> None:
-        """`follow`, given the token of the signs `follow_soon` began for it (or None): a follow that roots nothing
-        ends them (no follower would); one that roots a session row begins them again, then runs the groups."""
-        epoch, row = self._epoch, self._selected()                           # the generation served; the row now
-        held = None if row is None else _held_of(row)                        # what roots the followers
-        if held == self._held:                                               # nothing moved
-            self._pending.end_all(begun)                                     # its signs, unless a newer begin took over
-            return                                                           # the followers stay as they are
-        self._held = held                                                    # from now on
-        for told in self._moved:                                             # the selection moved (the filter's folder)
-            told(row)                                                        # the row now selected, or None
-        self._put_folders()                                                  # the panel's first folder, at once
-        token = None if row is None else self._pending.begin()               # a session row: its signs, anew
-        if row is None:                                                      # nothing selected, or not shown now
-            self._pending.clear()                                            # no sign
-        await asyncio.gather(*(self._group(group, lock, row, epoch, token)  # side by side
-                               for group, lock in zip(self._groups, self._locks)))
-
-    async def _group(self, group: Mapping[str, Follower], lock: asyncio.Lock, row: Row | None, epoch: int,
-                     token: int | None) -> None:
-        """One group's followers, one after the other under the group's lock; the generation checked before each
-        (a `let_go` meanwhile stops it). Each follower's panel leaves `panels.pending` when it returns or raises."""
-        async with lock:                                                     # this group's re-roots never interleave
-            for name, follower in group.items():                             # in the group's order
-                if epoch != self._epoch:                                     # the selection moved on meanwhile
-                    return                                                   # the next re-root takes it (token stale)
-                try:
-                    await follower.follow(row)                               # re-rooted, or emptied with None
-                except Exception as error:                                   # noqa: BLE001 — one failing follower
-                    self._log.event("follow.failed", name=type(follower).__name__,  # must not stop the others
-                                    error=f"{type(error).__name__}: {error}")  # said, not hidden
-                finally:                                                     # read, failed or cancelled
-                    if token is not None:                                    # a session row's re-root
-                        self._pending.end(name, token)                       # its sign goes
+        """`follow` in a task of its own, its signs shown at once (`Followers.follow_soon`)."""
+        return self._followers.follow_soon()                                 # never awaited by a selection
 
     def _keep(self, task: asyncio.Task) -> asyncio.Task:
         """Keep `task` until it ends (cancelled by `stop`), and return it."""
-        self._soon.add(task)                                                 # kept: not collected mid-way
-        task.add_done_callback(self._soon.discard)                           # forgotten once it ended
+        self._tasks.add(task)                                                # kept: not collected mid-way
+        task.add_done_callback(self._tasks.discard)                          # forgotten once it ended
         return task                                                          # for a caller
 
     async def folders_matching(self, typed: str) -> FolderMatchState:
         """The «another folder» field's answer: `usecases.folders` given this
         reader, the home as the environment gives it, read at the call (the homes `learn_shown` keeps are None until a
-        list was read), and the folders the last poll's rows run in (`model.used.used_folders`, as the list writes
+        list was read), and the folders the last reads' rows run in (`model.used.used_folders`, as the list writes
         them). Here only so that neither the launcher nor the table's `Deps` changes."""
         used = used_folders(self._rows, self._shown)                         # their one order, as read
-        return await folders_matching(self._fs, str(self._env.home()), typed, used)  # one delegation
+        return await folders_matching(self._fs, str(self._env.home()), typed, used, self._hub.host)  # one delegation
 
     def set_visible(self, visible: bool) -> None:
-        """A page reported whether any window is visible: the poll takes the interval `model.settings.poll_interval`
-        gives (the slow one only while hidden with `notify` `off`; a change of `notify` applies here, at
-        the next change of visibility). Turning visible polls at once, so that what the person sees is fresh."""
+        """A page reported whether any window is visible: each poll takes the interval `model.settings.poll_interval`
+        gives (a change of `notify` applies here, at the next change). Turning visible polls at once."""
         if visible == self._visible:                                         # nothing changed
-            return                                                           # the series goes on
+            return                                                           # the series go on
         self._visible = visible                                              # the new interval
         if not self._running:                                                # not started (tests, the start itself)
             return                                                           # nothing to reschedule
-        self._poll_timer.cancel()                                            # the old series
-        self._poll_timer = self._clock.every(self._interval(), self.poll_once)  # the new one
-        if visible:                                                          # the person looks again
-            self._clock.call_later(0, self.poll_once)                        # fresh rows now
+        for one in self._polls.values():                                     # each source
+            one.every(self._interval(), partial(self._poll, one))            # its new series, for the old one
+            if visible:                                                      # the person looks again
+                self._clock.call_later(0, partial(self._poll, one))          # fresh rows now
 
     def use_layer(self, layer: Layer | None) -> None:
         """Take an optional layer, or None: the seam's call at start, once the settings are loaded."""
-        self._layer = layer                                                  # from the next poll on
+        self._facts.use_layer(layer)                                         # from the next poll on
 
-    def use_pushed_problem(self, given) -> None:
-        """Push `given(problem)` as `rows_problem` (a verdict in its place); `problem()` keeps the read's own."""
-        self._pushed = given                                                 # from the next push on
+    def use_asked(self, asked: Callable[[str], tuple[str, bool]]) -> None:
+        """What HAIDES asks the person about the row of a key, or "", and whether an order of its is out (`usecases/lead_row`)."""
+        self._facts.asked = asked                                            # from the next read on
+
+    def use_judge(self, id: str, judge: Judge) -> None:
+        """Take the check of the source `id` (`usecases/readiness`): a verdict in the place of its problem, which
+        `problem()` keeps, and what it lacks beside its name."""
+        self._polls[id].judge = judge                                        # until it leaves
+
+    def use_model_numbers(self, given: Callable[[], Mapping[str, int]]) -> None:
+        """Push `given()` with the sources: a number of each whose models were asked for (`usecases/model_lists`)."""
+        self._model_numbers = given                                          # from the next push on
 
     def use_diff_seen(self, diff_seen: DiffSeen | None) -> None:
         """Take the Diff numbers once seen (`usecases/diff_seen`): every push of the rows carries `counts_seen`."""
         self._diff_seen = diff_seen                                          # from the next push on
 
     def use_ready(self, ready: ReadyMarks | None) -> None:
-        """Take the «ready» marks (`usecases/ready_mark`): every read is handed to them, every push of the rows stamped."""
+        """Take the «ready» marks (`usecases/ready_mark`): handed every read, stamped on every push of the rows."""
         self._ready = ready                                                  # from the next read on
 
     def put_rows(self) -> None:
-        """Push the last poll's rows again, nothing read: the `tab` and `select` commands' call, so that the Diff
-        numbers go (or come back) at once rather than at the next poll."""
-        self._put_rows(whole=False)                                          # the listing as the last read gave it
+        """Push the last reads' rows again, nothing read: `tab` and `select`: the Diff numbers go or come at once."""
+        self._put_rows(None)                                                 # the listing as the last read gave it
 
     def order_again(self) -> None:
-        """The shown rows ordered again from the last poll's rows and pushed, nothing read (`pin`'s call: a pin
-        moves its row at once, never through a read of the list, which can fail; and a «ready» mark cleared by a look,
-        the launcher's)."""
-        self._shown_rows = self._ordered(self._rows, self._drawn)            # the pins as the record holds them now
-        self._put_rows(whole=False)                                          # the listing as the last read gave it
+        """The shown rows ordered again from the last reads' rows and pushed, nothing read: a pin moves its row at
+        once, never through a read, which can fail; a look clears a «ready» mark so (`usecases/row_marks`)."""
+        self._shown_rows = self._ordered()                                   # the pins as the records hold them now
+        self._put_rows(None)                                                 # the listing as the last read gave it
 
-    def _ordered(self, rows: Sequence[Row], drawn: Sequence[Row]) -> tuple[Row, ...]:
-        """The rows the person sees, in order: `order_rows`, then the pinned ones first (`model.pin.pinned_first`); the
-        listed ones stamped with the «ready» marks (`ReadyMarks.stamp`): the one place the shown rows are made."""
-        pins = {} if self._record is None else self._record.pins()          # none without a record
-        listed = visible(self._record, rows)                                 # none hidden
+    def _own(self) -> tuple[Row, ...]:
+        """The listed rows the person sees, in order: none hidden, each with its label."""
+        return merged(visible(one.record, one.last.rows) for one in self._polls.values())  # every source's
+
+    def _ordered(self) -> tuple[Row, ...]:
+        """The rows the person sees, in order (`model.groups.arranged`), the listed ones stamped with the «ready» marks:
+        the one place the shown rows are made. Nothing here counts places: a source read later finds its rows' own."""
+        listed = self._own()                                                 # none hidden
         listed = listed if self._ready is None else self._ready.stamp(listed)  # «ready» on the rows that are
-        return pinned_first(order_rows((*listed, *drawn)), pins)             # the record's rows beside them
+        drawn = [row for one in self._polls.values() for row in redrawn(one.record, one.last.drawn)]  # those asleep
+        return self.groups.arranged((*listed, *drawn), self.numbers())    # whichever source each is of
 
     def on_selected(self, listener) -> None:
-        """Be told, after every poll, the selected row as listed (or None): an `async (row) -> None`."""
-        self._listeners.append(listener)                                     # called in order
+        """Be told the selected row as listed (or None), after every poll that says something of it (`_concerns`): an
+        `async (row) -> None`."""
+        self._listeners.append((False, listener))                            # called in order
+
+    def on_read(self, listener) -> None:
+        """As `on_selected`, after every poll of any source: for what looks at every row."""
+        self._listeners.append((True, listener))                             # called in the same order
 
     def on_moved(self, listener) -> None:
         """Be told, at once, each time the selection moves to another row (or none): a `(row) -> None`."""
-        self._moved.append(listener)                                         # called in order
+        self._followers.on_moved(listener)                                   # called in order
 
     def set_caller(self, key: str, caller: str) -> None:
         """Remember that the row `key` was started by an outside caller, so that the window shows it."""
-        self._callers[key] = caller                                          # kept for the backend's life
+        self._facts.set_caller(key, caller)                                  # kept for the backend's life
 
     def _selected(self) -> Row | None:
-        """The selected row of the last poll, listed or drawn, or None (none selected, or not shown now)."""
+        """The selected row of the last reads, listed or drawn, or None (none selected, or not shown now)."""
         key = self._hub.view.selected                                        # the shared view's selection
         return next((r for r in self._shown_rows if r.key == key), None) if key else None  # by its key
 
@@ -351,132 +402,99 @@ class Sessions:
         of the windows' visibility; decided there."""
         return poll_interval(self._hub.state()["settings"]["values"], self._visible)  # the settings as they are now
 
-    async def _read(self) -> None:
-        """Read the list once and publish what was read, or the problem."""
-        try:
-            entries = await self._cli.list_raw(str(self._env.app_dirs().home))  # every session, whoever started it
-        except CliError as error:                                            # failed, timed out, or not an array
-            self._log.event("list.failed", error=str(error))                 # the message names the line, not a prompt
-            self._publish((), list_problem(error, RAW_MAX_CHARS), self._drawn_rows((), False))  # none shown as true
-            return                                                           # done
-        rows, bad = [], []                                                   # parsed rows; misshapen entries
-        for entry in entries:                                                # each entry, as written
-            try:
-                rows.append(row_from_entry(entry))                           # raw values kept
-            except EntryShapeError as error:                                 # a changed shape
-                bad.append(error)                                            # shown, never dropped in silence
-        installed = await self._cli.installed_program()                      # once a read: what a run would start
-        enriched = [await self._enrich(row, installed) for row in rows]      # prompt, counts, caller, layer, behind
-        placed = [self._first_start(row) for row in enriched]                # where each row stays (rows never move)
-        if self._record is not None:                                         # the own sessions recorded
-            await self._record.merge(placed, whole=not bad)                  # after the placing
-        if self._seen is not None:                                           # «needs you» is what was not seen
-            placed = await self._judged(placed, whole=not bad)               # own rows only; no mark dropped if misshapen
-        if self._notices is not None and self._record is not None:           # a row the record showed on its own
-            self._notices.known([row for row in placed if row.key in self._record.revealed()])  # notifies nothing now
-        drawn = self._drawn_rows(placed, not bad)                            # what was open when the app stopped
-        self._homes = await learn_shown(self._fs, self._env, self._homes, self._shown, [*placed, *drawn])  # as read
-        followed = None if bad else self._followed(placed)                   # a whole read only
+    async def _read(self, one: SourcePoll) -> None:
+        """Read one source's list once and publish what was read, or the problem."""
+        got = await one.read()                                               # its rows, as the app holds them
+        if got.failed:                                                       # no list: nothing is known of a row
+            return self._publish(one, got)                                   # said
+        if self._notices is not None and one.record is not None:             # a row the record showed on its own
+            self._notices.known([row for row in got.rows if row.key in one.record.revealed()])  # notifies nothing now
+        both = [*got.rows, *got.drawn]                                       # listed, and drawn from the record
+        self._homes = await learn_shown(self._fs, self._env, self._homes, self._shown, both, self._hub.host)  # as read
+        followed = None if got.problem else self._followed(one, got.rows)    # a whole read only
         if followed is not None:                                             # read and moved with no await between
             old = self._hub.view.selected                                    # the key it leaves
-            self._hub.apply(lambda view: follow_row(view, followed))         # the conversation's new key, tab and file kept
+            self._hub.apply(lambda view: follow_row(view, followed))         # its new key, the tab and file kept
             if self._diff_seen is not None:                                  # the Diff numbers once seen
                 self._diff_seen.moved(old, followed)                         # its mark goes with it
-        self._publish(order_rows(placed), shape_problem(bad, len(entries), RAW_MAX_CHARS) if bad else None, drawn)
+        self._publish(one, got)                                              # beside what the others last gave
 
-    async def _judged(self, rows: Sequence[Row], whole: bool) -> list[Row]:
-        """`Seen.judge` over the own rows only (`seen.json` holds no key of a session not
-        own), after this read's merge (a row claimed by it is judged at once); the others as read."""
-        own = [row for row in rows if self._record is None or self._record.owns(row)]  # the app's own
-        judged = {row.key: row for row in await self._seen.judge(own, whole)}  # marks and waits
-        return [judged.get(row.key, row) for row in rows]                    # in the order given
-
-    def _drawn_rows(self, rows: Sequence[Row], whole: bool) -> tuple[Row, ...]:
-        """The record's rows drawn beside `rows` (`Recorder.drawn`: after a read that was not whole, none it did not
-        draw at the last whole read); none with no record."""
-        return () if self._record is None else self._record.drawn(rows, whole)  # the record's asleep rows
-
-    def _followed(self, rows: Sequence[Row]) -> str | None:
-        """Where the selection follows its conversation after a whole read: a `sid:` key to its background row
-        (`followed_key`), or a drawn row's key to the row its conversation is listed under now
+    def _followed(self, one: SourcePoll, rows: Sequence[Row]) -> str | None:
+        """Where the selection follows its conversation after a whole read of its own source: a `sid:` key to its
+        background row (`followed_key`), or a drawn row's key to the row its conversation is listed under now
         (`followed_conversation`)."""
         selected = self._hub.view.selected                                   # read now, moved with no await between
-        drawn = {row.key: row.session_id for row in self._drawn}             # the last poll's drawn rows
+        if source_of(selected) != one.id:                                    # a row this read says nothing of
+            return None                                                      # it stays where it is
+        drawn = {row.key: row.session_id for row in one.last.drawn}          # the last poll's drawn rows
         return followed_key(rows, selected) or followed_conversation(rows, selected, drawn)  # either, or None
 
-    def _first_start(self, row: Row) -> Row:
-        """`row` with the start first seen for it («Rows never move»), looked up by its key and by its
-        conversation (`session_id`): either hit keeps the first start, the key's first, and both are then recorded (a
-        background row's key is its id; its `session_id` changes on `/clear` and on a branch; a restart may change
-        the id). Kept in memory for the backend's life; nothing prunes it. A row this run has not placed yet takes the
-        start an earlier run placed it by, from the app's record (rows never move across restarts)."""
-        names = [("key", row.key)] + ([("sid", row.session_id)] if row.session_id else [])  # its two names
-        first = next((self._first[n] for n in names if n in self._first), None)  # kept by this run
-        if first is None and self._record is not None:                       # an earlier run's, by the record
-            first = self._record.first_start(row.key, row.session_id)        # its key first, then its conversation
-        first = row.started_at if first is None else first                   # or as listed now
-        for name in names:                                                   # both, from now on
-            self._first[name] = first                                        # the first start seen
-        return replace(row, first_started_at=first)                          # placed by it
-
-    async def _enrich(self, row: Row, installed: str | None) -> Row:
-        """The row with what the list does not say: whether it has had a prompt (only where it decides the
-        words: blocked with nothing named), its counts, its outside caller, the layer's answer, and whether its
-        process runs an older Claude Code than `installed` (`model.behind`: one link read, a background row with a
-        pid only; a restart is what updates it, and only a background row has one)."""
-        first_wait = row.state == "blocked" and row.waiting_for is None      # the one case a prompt decides
-        has_prompt = await self._transcripts.has_prompt(row) if first_wait else None  # None reads as «a prompt»
-        live = row.kind == "background" and row.pid is not None              # a process of its own to read
-        running = await self._fs.program_of(row.pid) if live and installed else None  # its program, as linked
-        return replace(row, has_prompt=has_prompt, counts=self._changes.counts(row),  # the first group's sums
-                       caller=self._callers.get(row.key), layer=await self._layer_state(row),
-                       behind=behind(running, installed))                    # the words, or ""
-
-    async def _layer_state(self, row: Row) -> Mapping[str, object] | None:
-        """The layer's answer for one row (`layer_seam.row_answer`: as given, or `{"failed": True}` alone, the rest of
-        the row intact, said once per row and type); with no layer, None on every row."""
-        return None if self._layer is None else await row_answer(self._layer, row, self._log, self._said)
-
-    def _publish(self, rows: tuple[Row, ...], problem: Problem | None, drawn: Sequence[Row] = ()) -> None:
-        """Keep and push what one poll read: the rows (each with how long it waited, on the wall clock) and the drawn
-        rows of the record beside them, in order, «n need you», the oldest wait, the
-        folders' table, the problem; then the notifications' events of this read (`Notices.poll`, whole when there is
-        no problem). Only the listed rows count, notify and carry a conversation."""
-        self._rows, self._problem = rows, problem                            # the last poll's
+    def _publish(self, one: SourcePoll, got: SourceList) -> None:
+        """Keep what one read gave and push it beside what every other source last gave: the rows (each with how long it
+        waited, on the wall clock) and the drawn rows of the records beside them, in order, «n need you», the oldest
+        wait, the folders' table, the problem; then the notifications' events of this read (`Notices.poll`). Only the
+        listed rows count, notify and carry a conversation. Nothing of a source that left while it was read."""
+        if self._polls.get(one.id) is not one:                               # it left while it was read
+            return                                                           # nothing of it is listed
+        one.last, whole = got, got.problem is None                           # the last read's; did it say it all?
+        self.groups.read(one.id, one.record if whole else None)              # who went on, and who is gone for good
+        mine = visible(one.record, got.rows)                                 # its rows the person sees
         if self._ready is not None:                                          # the «ready» marks, as read
-            self._ready.read(visible(self._record, rows), whole=problem is None)  # set or cleared at a whole read
-        self._drawn, self._shown_rows = tuple(drawn), self._ordered(rows, drawn)  # none hidden; the pinned first
-        self._transcripts.carry(rows)                                        # each row's conversation, remembered
-        now = self._clock.now()                                              # the wall clock
-        self._put_rows(whole=problem is None)                                # every row the person sees
-        self._hub.put("need_you", sum(1 for row in visible(self._record, rows) if state_words(row).orange))  # orange
-        since = [row.waiting_since for row in visible(self._record, rows) if row.waiting_since is not None]  # waits
+            self._ready.read(mine, whole, one.id)                            # set or cleared at a whole read
+        self._transcripts.carry(got.rows)                                    # each row's conversation, remembered
+        if whole:                                                            # who is not in a whole read is gone
+            self._transcripts.keep_only(one.id, (*got.rows, *got.drawn))     # and what they said with them
+        self._put_lists(one.id if whole else None)                           # beside what the others last gave
+        if self._notices is not None:                                        # desktop notifications
+            self._notices.poll(mine, whole, one.id)                          # whole only; none hidden
+
+    def _put_lists(self, read: str | None) -> None:
+        """Push what every source last gave, together: the rows, «n need you», the oldest wait, the folders' table, the
+        problem. `read` is the source just read whole, or None (`_put_rows`)."""
+        self._rows = merged(each.last.rows for each in self._polls.values())  # every session listed
+        self._shown_rows = self._ordered()                                   # none hidden; the pinned first
+        now, own = self._clock.now(), self._own()                            # the wall clock; every source's
+        self._put_rows(read)                                                 # every row the person sees
+        self._hub.put("need_you", sum(1 for row in own if state_words(row).orange))  # orange
+        since = [row.waiting_since for row in own if row.waiting_since is not None]  # waits
         self._hub.put("waited", waited_words(now - min(since)) if since else "")  # the oldest, in words
         self._put_folders()                                                  # the new-session panel's table
-        self._hub.put("rows_problem", self._pushed(problem))                 # None when all was read; a verdict
-        if self._notices is not None:                                        # desktop notifications
-            self._notices.poll(visible(self._record, rows), whole=problem is None)  # whole only; none hidden
+        self.put_problem()                                                   # None when all was read; a verdict
 
-    def _put_rows(self, whole: bool) -> None:
-        """Push `rows`: the shown rows in order, each with `counts_seen` (`DiffSeen.apply`; `whole` False keeps the
-        last whole read's listing for the marks it drops) and how long it waited, on the wall clock."""
-        rows = self._shown_rows if self._diff_seen is None else self._diff_seen.apply(self._shown_rows, whole)  # seen
-        shown, now = self._shown.get, self._clock.now()                      # a folder as read; the wall clock
-        pins = {} if self._record is None else self._record.pins()          # whether each row is pinned
-        self._hub.put("rows", [with_pin(row_state(row, n, shown(row.cwd, row.cwd), now), is_pinned(row, pins))
-                               for n, row in enumerate(rows, 1)])            # each row, and its pin
+    def said_of(self, key: str = DEFAULT) -> Problem | None:
+        """What the bar says of the source of the row `key`: its last read's problem, or a verdict in its place."""
+        one = self._polls.get(source_of(key))                                # its reads, and its check
+        return None if one is None else one.said                             # as read, or as judged
+
+    def put_problem(self) -> None:
+        """Push `rows_problem`: the default source's, else the first other one's, which names its own (`said_of`), or
+        one line for the accounts signed out; nothing read. What a source has to offer may change with it."""
+        said = [(self.said_of(full_key(id, "")), one.lacks) for id, one in self._polls.items()]  # the default's first
+        self._hub.put("rows_problem", bar_problem(said))                     # one in the bar
+        self.put_sources()                                                   # pushed only when it is another one
+
+    def _put_rows(self, read: str | None) -> None:
+        """Push `rows`: the shown rows in order, each with `counts_seen` (`DiffSeen.apply`; `read` is the source just
+        read whole, or None: no mark is then dropped) and how long it waited, on the wall clock."""
+        rows = self._shown_rows if self._diff_seen is None else self._diff_seen.apply(self._shown_rows, read)  # seen
+        groups = self.groups.state(rows)                                    # those with a row, in order
+        if groups or "groups" in self._hub.state():                          # a list with none is pushed as it was
+            self._hub.put("groups", groups)                                  # before their rows
+        whose = {id: one.source for id, one in self._polls.items()}          # the CLI each row runs on
+        self._hub.put("rows", pushed_rows(rows, self.numbers(), self.groups.inside(rows), whose, self._shown,
+                                          self._clock.now()))                # each row, its pin, its place, its group
 
     def _put_folders(self) -> None:
-        """`panels.folders` from the last poll's rows, the selected session's folder first and pre-chosen:
-        at every poll, and by `follow` as soon as it sees the selection moved, so that the new-session panel never
+        """`panels.folders` from the rows the person sees, those asleep too, the selected session's folder first:
+        at every poll, and by the followers as soon as the selection moved, so that the new-session panel never
         pre-chooses the previous session's folder. No read."""
         shown, first = self._shown.get, getattr(self._selected(), "cwd", None)  # a folder as read; the selected one
-        self._hub.put("panels.folders", [FolderState(path=f.path, sessions=f.sessions, shown=shown(f.path, f.path))
-                                         for f in folder_counts(visible(self._record, self._rows), first)])  # C
+        self._hub.put("panels.folders", [FolderState(path=path, shown=shown(path, path))
+                                         for path in known_folders(self._shown_rows, first)])  # C
 
     async def _refresh_counts(self) -> None:
         """The other rows' counts (the selected row's follow the watcher)."""
         selected = self._hub.view.selected                                   # its counts follow its watcher
-        for row in visible(self._record, self._rows):                        # every own session shown
+        for row in self._own():                                              # every own session shown
             if row.key != selected:                                          # the others
                 await self._changes.refresh(row)                             # one bounded status call each

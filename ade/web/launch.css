@@ -1,15 +1,21 @@
 /* The launch layer (`#launch` in index.html): in the app's window, the page's first paint is the launch page's picture
-   (`shell/launch.js`), so that the mark never leaves while the page's modules load and its first state comes. It
-   exists only with the shell: `js/first_paint.js` sets `html[data-launch]` and the variables below when the window
-   handed its kept look (`adeHost.kept`); in a plain browser nothing sets them and nothing is drawn. Fixed over the
-   whole window, above everything, never pressed; on the kept ground, the 36-unit mark (the same drawing as
+   (`shell/launch.js`), so that the mark and the name never leave while the page's modules load and its first state
+   comes. It exists only with the shell: `js/first_paint.js` sets `html[data-launch]` and the variables below when the
+   window handed its kept look (`adeHost.kept`); in a plain browser nothing sets them and nothing is drawn. Fixed over
+   the whole window, above everything, never pressed; on the kept ground, the 36-unit mark (the same drawing as
    `js/mark.js`'s) with its rest in the kept dim and its lit square in the kept accent with its aura, breathing as the
    launch page does (0.4 to 1, 2.4 s, its phase the wall clock's: `--launch-phase`; an animation of its own name, so
    that `js/breath`, which moves every `breath` onto the document's phase, leaves it alone), still under reduced motion. The
    mark stands where the launch page drew it, ALWAYS in the window's middle: at the kept mark's size (`--launch-size`),
-   else at the first start's mark size (`--first-mark`, 64 px before any state, the launch page's own); the start card's
-   mark stands on the same middle (centre.css). It goes by this sheet alone: once a state is drawn (`data-state`), or
-   when the link line shows (`data-link`). Linked right after style.css (its `--first-mark`), before the script. */
+   else at the first start's mark size (`--first-mark`, 128 px before any state, the launch page's own); the start card's
+   mark stands on the same middle (centre.css). The name's outlines (`js/mark.js`'s) stand under it in the kept text
+   colour, where the card has them: their height and their distance at the kept zoom (`--launch-word`, `--launch-gap`),
+   else the first start's. It goes by this sheet alone: once a state is drawn (`data-state`), or
+   when the link line shows (`data-link`). Linked right after style.css (its `--first-mark`), before the script.
+   Then the start screen's picture (`js/start_scene`), one canvas over the whole window while the root has `data-scene`:
+   over the layer until a state is drawn, and from then on under every word and sign of the page, whose grounds let it
+   through. It leaves the mark and the name their place, and the lit square is still while it plays. A lost backend's
+   line takes it away. */
 #launch { display: none; }
 html[data-launch] #launch {
   display: block; position: fixed; inset: 0; z-index: 2147483647; pointer-events: none;
@@ -21,9 +27,14 @@ html[data-state="ready"] #launch, html[data-link] #launch { display: none; }
   left: calc(50% - var(--launch-size, var(--first-mark)) / 2); top: calc(50% - var(--launch-size, var(--first-mark)) / 2);
   width: var(--launch-size, var(--first-mark)); height: var(--launch-size, var(--first-mark));
 }
+#launch .launch-word {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  top: calc(50% + var(--launch-size, var(--first-mark)) / 2 + var(--launch-gap, var(--s8)));
+  height: var(--launch-word, var(--first-wordmark)); fill: var(--launch-text);
+}
 #launch .launch-rest { fill: var(--launch-dim); }
 #launch .launch-lit {
-  fill: var(--launch-accent); animation: launch-breath 2.4s ease-in-out infinite; animation-delay: var(--launch-phase, 0ms);
+  fill: var(--launch-accent); animation: launch-breath var(--breathes); animation-delay: var(--launch-phase, 0ms);
 }
 @keyframes launch-breath {
   0%, 100% { opacity: 0.4; }
@@ -32,3 +43,9 @@ html[data-state="ready"] #launch, html[data-link] #launch { display: none; }
 @media (prefers-reduced-motion: reduce) {
   #launch .launch-lit { animation: none; opacity: 1; }
 }
+.start-scene { position: fixed; z-index: 2147483647; pointer-events: none; image-rendering: pixelated; }
+html[data-scene] #launch { z-index: 2147483646; }                    /* one under the picture, which comes before it in the document */
+html[data-state="ready"] .start-scene { z-index: -1; }
+html[data-link] .start-scene { display: none; }
+html[data-scene]:not([data-link]) :is(body, #app) { background: transparent; }
+html[data-scene]:not([data-link]) #launch .launch-lit { animation: none; }

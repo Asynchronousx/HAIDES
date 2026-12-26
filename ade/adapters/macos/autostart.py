@@ -4,6 +4,7 @@ writing). launchd reads it at the next login and starts the backend without a wi
 
     ProgramArguments: <interpreter> -m ade --no-window     WorkingDirectory: <the folder that holds `ade`>
     EnvironmentVariables: [CLAUDE_CONFIG_DIR] PATH          RunAtLoad: true   LimitLoadToSessionType: Aqua
+    ProcessType: Interactive
 
 As on the first host, a login session's processes have neither the person's `CLAUDE_CONFIG_DIR` nor the folder of
 `claude` on their PATH, so the agent carries those two values as they are when `on` runs; `on` refuses, in words,
@@ -13,6 +14,11 @@ the agent as this app's (launchd ignores a key it does not know), and `off` remo
 The person can switch a login item off in System Settings (General, Login Items): launchd then lists its label as
 disabled (`launchctl print-disabled gui/<uid>`, read bounded). `status` says so; `on` never switches it on again
 behind the person's back, it says where to. Nothing is loaded or unloaded now: the agent counts from the next login.
+
+`ProcessType` is said because the backend runs the person's sessions, their shells and builds: an agent that leaves it
+out gets «light resource limits …, throttling its CPU usage and I/O bandwidth» (`man launchd.plist`), and what it starts
+with it; `Interactive` is «the same resource limitations as apps, that is to say, none». There is no `KeepAlive`: a
+backend that was ended (`haides --stop`) is not started again before the next login.
 """
 from __future__ import annotations
 
@@ -123,7 +129,7 @@ def agent_text(interpreter: str, folder: Path, carried: dict[str, str]) -> str:
                                    "cannot hold: nothing was written")
     agent = {"Label": LABEL, "ProgramArguments": [interpreter, *PROGRAM], "WorkingDirectory": str(folder),
              "EnvironmentVariables": dict(carried), "RunAtLoad": True, "LimitLoadToSessionType": "Aqua",
-             MANAGED: "true"}                                                # launchd's keys, then this app's mark
+             "ProcessType": "Interactive", MANAGED: "true"}                  # launchd's keys, then this app's mark
     return plistlib.dumps(agent, fmt=plistlib.FMT_XML, sort_keys=True).decode("utf-8")  # one form, always the same
 
 

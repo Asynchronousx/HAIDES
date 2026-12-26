@@ -1,10 +1,10 @@
 """The CI's workflow files and its image hold to their hardening, read line by line (no YAML library is in the
 environment, and none is added): every action pinned by a full commit hash with its tag in a comment; a read-only
 permission at the top, `contents: write` on the release job alone and `pages: write` with `id-token: write` on the
-pages job alone (what a GitHub Pages deploy needs); every `run:` step one of the four scripts of
+pages job alone (what a GitHub Pages deploy needs); every `run:` step one of the five scripts of
 `tools/`, never an inline list of commands; no `pull_request_target`; no secret but the default token; a concurrency
 group that cancels a superseded run; a time bound on every job. The build image's last stage stays the packaging one
-(`packaging/build.py image` builds the last), and the `ci` stage is not it. The four scripts are POSIX `sh` with
+(`packaging/build.py image` builds the last), and the `ci` stage is not it. The five scripts are POSIX `sh` with
 `set -eu`, runnable as they are.
 """
 import os                                                                    # whether a script is runnable
@@ -13,12 +13,12 @@ from pathlib import Path                                                     # f
 
 REPO = Path(__file__).resolve().parents[2]                                   # the repository's root
 WORKFLOWS = REPO / ".github" / "workflows"                                   # where the CI reads them
-SCRIPTS = ("ci_checks.sh", "ci_container.sh", "ci_browser.sh", "ci_release.sh")  # the four entries, under tools/
+SCRIPTS = ("ci_checks.sh", "ci_container.sh", "ci_browser.sh", "ci_native.sh", "ci_release.sh")  # under tools/
 USES = re.compile(r"^\s*(?:-\s+)?uses:\s*(\S+)\s*(#.*)?$")                    # an action, and its comment
 PINNED = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")                       # owner/name@<a full commit hash>
 TAG = re.compile(r"^#\s*v\d+(?:\.\d+)*\s*$")                                 # `# v1.2.3`: the tag the hash is
 RUN = re.compile(r"^\s*(?:-\s+)?run:\s*(.*)$")                                # a step's command
-SCRIPT = re.compile(r"^tools/ci_(?:checks|container|browser|release)\.sh(?:\s+[\w./-]+)*$")  # one script, plain words
+SCRIPT = re.compile(r"^tools/ci_(?:checks|container|browser|native|release)\.sh(?:\s+[\w./-]+)*$")  # one script, plain words
 WRITE = re.compile(r"^(\s*)([\w-]+):\s*write\b")                              # a permission that writes
 JOB_WRITES = {"release": {"contents"}, "pages": {"pages", "id-token"}}      # the jobs that may write, and what
 SECRET = re.compile(r"secrets\.(\w+)")                                        # a secret named
@@ -56,7 +56,7 @@ def jobs(lines: "list[str]") -> "dict[str, list[str]]":
 
 
 def step_rules(lines: "list[str]") -> "list[str]":
-    """Every action pinned by a full hash with its tag in a comment; every `run:` one of the four scripts."""
+    """Every action pinned by a full hash with its tag in a comment; every `run:` one of the five scripts."""
     out = []                                                                 # violations
     for number, line in enumerate(lines, 1):                                 # each line
         if (used := USES.match(line)) and not PINNED.match(used.group(1)):   # a tag, a branch, a local action
@@ -64,7 +64,7 @@ def step_rules(lines: "list[str]") -> "list[str]":
         elif used and not TAG.match(used.group(2) or ""):                    # pinned, but which tag is it?
             out.append(f"{number}: the action {used.group(1)} carries no `# v…` comment naming its tag")
         if (run := RUN.match(line)) and not SCRIPT.match(run.group(1).strip()):  # a command list or a block
-            out.append(f"{number}: a run step that is not one of the four scripts of tools/: {run.group(1)!r}")
+            out.append(f"{number}: a run step that is not one of the five scripts of tools/: {run.group(1)!r}")
     return out                                                               # empty when every step is a script
 
 
@@ -125,13 +125,34 @@ def test_the_workflows_hold_to_their_hardening():
         assert violations(file.read_text(encoding="utf-8")) == [], file.name
 
 
+def test_every_script_is_a_step_of_a_workflow_and_the_draft_waits_for_the_other_systems():
+    # Catches: a system's packages built by hand alone, or a draft made without waiting for them.
+    texts = {f.name: f.read_text(encoding="utf-8") for f in WORKFLOWS.glob("*.y*ml")}  # every workflow
+    started = [name for name in SCRIPTS if any(f"- run: tools/{name}\n" in text for text in texts.values())]
+    assert started == ["ci_container.sh", "ci_browser.sh", "ci_native.sh", "ci_release.sh"]  # the container runs the first
+    native, release = (jobs(texts["release.yml"].splitlines())[name] for name in ("native", "release"))  # its two jobs
+    assert "    needs: native" in release                                    # both systems, or no draft
+    made, asked = "          name: packages-${{ matrix.system }}", "          pattern: packages-*"  # handed on by name
+    assert made in native and asked in release and "          path: packaging/out/others" in release  # where it is read
+    assert [line.split()[-1] for line in native if "- system:" in line] == ["macos", "windows"]  # as the script asks
+
+
+def test_the_browser_suite_is_divided_whole_over_its_machines():
+    # Catches: a part dropped from the list: a third of the suite that nobody runs, under a green check.
+    lines = jobs((WORKFLOWS / "checks.yml").read_text(encoding="utf-8").splitlines())["browser"]  # its job
+    given = next(line for line in lines if line.strip().startswith("part: "))  # one machine a part
+    parts = re.findall(r'"([^"]+)"', given)                                  # as it names them
+    assert parts and parts == [f"{k}/{len(parts)}" for k in range(1, len(parts) + 1)]  # every one, once
+    assert "          ADE_BROWSER_PART: ${{ matrix.part }}" in lines         # and the script is told which
+
+
 def test_the_build_images_last_stage_is_the_packaging_one():
     # Catches: a stage added at the end silently replacing the packaging image that `build.py image` builds.
     text = (REPO / "packaging" / "Containerfile").read_text(encoding="utf-8")  # the real file
     assert stage_rules(text) == [], stages(text)                             # the packaging stage last, `ci` before
 
 
-def test_the_four_scripts_are_posix_sh_with_set_eu_and_runnable():
+def test_the_five_scripts_are_posix_sh_with_set_eu_and_runnable():
     # Catches: a script that goes on after a failure or an unset variable, needs bash, or cannot be run as the
     # workflow calls it.
     for name in SCRIPTS:                                                     # each entry
@@ -159,9 +180,9 @@ def test_a_planted_unpinned_action_or_a_missing_tag_comment_is_found():
 def test_a_planted_inline_command_is_found():
     # Catches: a step that runs commands the local container run never ran, as one line or as a block.
     run = "      - run: tools/ci_container.sh"                               # the real step
-    assert any("not one of the four scripts" in v for v in planted(run, "      - run: pip install -e . && pytest"))
-    assert any("not one of the four scripts" in v for v in planted(run, "      - run: |\n          pytest -q"))
-    assert any("not one of the four scripts" in v for v in planted(run, "      - run: tools/ci_container.sh; curl x"))
+    assert any("not one of the five scripts" in v for v in planted(run, "      - run: pip install -e . && pytest"))
+    assert any("not one of the five scripts" in v for v in planted(run, "      - run: |\n          pytest -q"))
+    assert any("not one of the five scripts" in v for v in planted(run, "      - run: tools/ci_container.sh; curl x"))
 
 
 def test_a_planted_write_trigger_secret_or_unbounded_job_is_found():

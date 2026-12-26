@@ -25,7 +25,7 @@ def test_unknown_command_name_refused():
 
 
 @pytest.mark.parametrize("chord", [
-    "Ctrl+q", "ctrl+Q", "Q", "ctrl+", "ctrl+shift", "shift+ctrl+q", "ctrl+ctrl+q", "left", "space", " ",
+    "Ctrl+q", "ctrl+Q", "Q", "ctrl+", "ctrl+shift", "shift+ctrl+q", "ctrl+ctrl+q", "home", "space", " ",
     "ctrl+ ", "ab", "meta+q", "", "\t",
 ])
 def test_malformed_chord_refused(chord):

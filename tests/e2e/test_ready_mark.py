@@ -5,7 +5,7 @@ pane, the row `FINISH` ends its turn while nobody looks at it. The stand-in of `
 Checked in one run, every value read, then judged: the ready row's mark is the round `●` of every state (never the
 hollow one), in its own green, the value picked on the board in each of the four palettes (within 6 a channel),
 never the accent, orange nor the palette's green; its glow is the orange dot's (the same radius, the same colour at
-80 %) and nothing moves on it, neither the dot nor its `::after`; its second line says `folder · ready`; the
+80 %) and nothing moves on it, neither the dot nor its `::after`; its second line says its folder and «ready»; the
 notice's line carries the same mark and the word «ready»; the filter `ready` keeps that row alone, `working` drops it,
 `turn` finds the idle rows and not it; opened by a click (Help, open over the terminal, closes), it is an idle row
 again. The pictures of the built page are taken here
@@ -43,7 +43,7 @@ DOT = r"""((key) => { const d = document.querySelector(`#sessions .row[data-key=
   return {cls: d.className, glyph: d.textContent, colour: RGBA(cs.color), shadow: at > 0 ? RGBA(s.slice(0, at)) : s,
     blur: at > 0 ? s.slice(at).trim().split(/\s+/)[2] : null, moving: cs.animationName, layer: ly.content,
     layer_moving: ly.animationName, animations: d.getAnimations({subtree: true}).length,
-    where: d.closest('.row').querySelector('.where').textContent}; })"""   # a row's dot as drawn, its second line
+    where: [...d.closest('.row').querySelector('.where').children].map((e) => e.textContent).filter(Boolean).join(' ')}; })"""   # a row's dot as drawn, its second line
 ROLES = "(() => Object.fromEntries(['accent', 'orange', 'green'].map((n) => [n, RGBA(`var(--${n})`)])))()"
 NOTICE = """(async (key, number) => { const notice = await import(new URL('js/notice.js', document.baseURI).href);
   notice.render(window.__ade.state(), [{key, kind: 'finished', number}]); return 1; })"""  # a line, by the page's code
@@ -120,7 +120,7 @@ async def checks(person, _app) -> dict:
     seen["filter"] = {text: sorted(await filtered(page, text)) for text in ("ready", "working", "turn")}
     assert (await command(page, "filter", {}))["ok"]                         # the line closed
     await page.eval("(document.dispatchEvent(new CustomEvent('ade:panel', {detail: 'help'})), 1)")  # `?`'s action
-    await until(page, "document.querySelectorAll('.panel-help .help-legend .help-row').length === 6", 10.0)
+    await until(page, "document.querySelectorAll('.panel-help .help-legend .help-row').length === 9", 10.0)
     seen["legend"] = await page.eval(LEGEND)                                 # its lines
     await page.eval("(document.querySelectorAll('.panel-help .help-legend .help-row')[2]"
                     ".scrollIntoView({block: 'center'}), 1)")               # the legend in sight, for the picture
@@ -142,7 +142,7 @@ def test_a_session_finished_unseen_carries_a_lit_still_green_mark(tmp_path, requ
     print(f"seen: {json.dumps(seen, ensure_ascii=False)}")                   # every value, before any is judged
     rows, mark = seen["rows"], seen["rows"][FINISH]                          # each kind; the ready row's
     # Catches: a ready row drawn as idle, as working, or with a shape of its own (a hollow dot, a check, an icon).
-    assert (mark["cls"], mark["glyph"], mark["where"]) == ("dot ready", "●", "books · ready"), mark
+    assert (mark["cls"], mark["glyph"], mark["where"]) == ("dot ready", "●", "books ready"), mark
     assert [rows[k]["cls"] for k in (NEEDS, WORKS, IDLE)] == ["dot orange", "dot alive", "dot dim"]
     # Catches: a mark that moves (a breath of its own, the working dot's aura layer copied onto it).
     assert (mark["moving"], mark["layer"], mark["layer_moving"], mark["animations"]) == ("none", "none", "none", 0)

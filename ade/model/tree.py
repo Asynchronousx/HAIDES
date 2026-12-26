@@ -10,6 +10,7 @@ from dataclasses import dataclass, replace                                   # t
 from typing import Collection, Iterable, Sequence                            # read-only inputs
 
 from ade.model.changes import FileEntry, Status                              # the marks come from the status call
+from ade.model.path_form import LINUX                                        # the system left out: today's
 from ade.model.paths import is_inside, relative_to_root                      # confinement by path arithmetic
 
 DIR, FILE, LINK = "dir", "file", "link"                                      # an entry's kind
@@ -73,18 +74,18 @@ def nodes_from_listing(directory: str, entries: Sequence[DirEntry], hidden: Coll
     return Listing(tuple(nodes[:keep]), len(nodes) - len(nodes[:keep]))     # cut, the rest counted
 
 
-def apply_event(listed: Collection[str], root: str, event: FsEvent) -> str | None:
+def apply_event(listed: Collection[str], root: str, event: FsEvent, host: str = LINUX) -> str | None:
     """The listed directory (relative to `root`) that one event changes and that must be read again, or None when
     it touches no directory the tree has listed. A create, a rename and a delete all land here.
 
     An added or deleted path changes its parent's listing (a rename is one of each). A modified path changes no
     listing: names and kinds stay, and the marks come from the status call. The root itself added or deleted is
-    `""`. An event outside the root is None; an unknown kind raises `ValueError`."""
+    `""`. An event outside the root is None; an unknown kind raises `ValueError`. `host`: whose paths these are."""
     if event.kind not in (ADDED, MODIFIED, DELETED):                         # the vocabulary the watcher yields
         raise ValueError(f"unknown event kind {event.kind!r} for {event.path!r}")  # a broken adapter, said so
-    if event.kind == MODIFIED or not is_inside(root, event.path):            # no listing changes; or not ours
+    if event.kind == MODIFIED or not is_inside(root, event.path, host):      # no listing changes; or not ours
         return None                                                          # nothing to read again
-    rel = relative_to_root(root, event.path)                                 # inside, so never refused
+    rel = relative_to_root(root, event.path, host)                           # inside, so never refused
     parent = posixpath.dirname(rel) if rel else ""                           # the directory that holds it
     return parent if parent in listed else None                              # only a directory already listed
 

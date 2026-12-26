@@ -59,11 +59,15 @@ async def start_from_panel(app: RealApp, person: AutoPerson, gp: GuardedPerson, 
     await person.shot("real-01-list-shown")                                  # the person's sessions, untouched
     await gp.bar_key("n", "n")                                               # the key map's `n`
     await until(lambda: person.page.eval("!document.getElementById('panel').hidden"), 10)  # the panel
-    await gp.panel_click(".other-folder")                                    # the last row: another folder
+    if await person.page.eval("!document.querySelector('.other-folder').offsetParent"):  # open where none is known
+        await gp.panel_click(".choice-fold[data-row=in]")                    # the folder's list
+    await gp.panel_click(".other-folder")                                    # its field
     await gp.panel_type(str(FOLDER))                                         # the run's folder
-    await gp.panel_click(".choice-fold")                                     # the row «Model and effort» opened
+    await person.page.key("Enter")                                           # taken: in the field, nothing starts
+    await until(lambda: person.page.eval("!document.querySelector('.other-folder').offsetParent"), 10)  # closed
+    await gp.panel_click(".choice-fold[data-row=model]")                     # the models and the efforts
     for row, value in (("model", "haiku"), ("effort", "low")):               # a real run's sessions are on Haiku
-        await gp.panel_click(f".choice-line[data-row={row}] .choice-btn[data-value={value}]")  # each pressed
+        await gp.panel_click(f".choice-inner[data-row={row}] .choice-btn[data-value={value}]")  # each pressed
     await person.shot("real-02-panel")                                       # what will be started, and where
     before = list(app.state()["rows"])                                       # who is listed before the launch
     await gp.panel_start()                                                   # Enter: `claude --bg` in the pane
@@ -156,7 +160,8 @@ async def gate_7_keys(app: RealApp, person: AutoPerson, gp: GuardedPerson, key: 
         await person.dump(f"real-7-{name}")                                  # evidence
         report.setdefault("sent_no_visible_effect", []).append(name)         # said as such
     await step(person, "enter", lambda: _keys(gp, None, SKY, enter=True), lambda s: "blue" in s.lower(), report, 180)
-    await until(lambda: (ours(app, key) or {}).get("status") == "idle", 120)  # its turn is over
+    await until(lambda: (ours(app, key) or {}).get("status") == "idle", 120)  # its turn is over; a quick answer ends
+    await settled(person)                                                    # before the list ever said busy: also drawn
     await step(person, "up-history", lambda: gp.session_key("ArrowUp"), lambda s: s.count("daytime") >= 2, report)
     await step(person, "ctrl-c-3", lambda: gp.session_key("c", CTRL), lambda s: s.count("daytime") <= 1, report)
     for name, k in (("pgup", ("PageUp", 0)), ("pgdn", ("PageDown", 0))):    # a short conversation may not scroll

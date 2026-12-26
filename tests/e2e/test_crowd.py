@@ -24,7 +24,7 @@ HOME_ROW = f"{0xc0 + 7:08x}"                                                 # t
 ATLAS_ROW = f"sid:{crowd.ATLAS_SID}"                                         # the large interactive row, by its key
 RTT_MAX_MS = 300                                                             # a command's round trip, at most (the page,
                                                                              # the socket and the loop together)
-NOTE = "the checkout cannot be watched: the Diff tab is read again every 10 s"  # the tab's words for the slow poll
+NOTE = "this folder is too large to be watched: Files and the Diff tab are read again every 10 s"  # the tab's words for the slow poll
 SELECT_AND_TIME = """(async () => {{
   const send = (name, args) => fetch('command', {{method: 'POST', headers: {{'Content-Type': 'application/json'}},
                                                  body: JSON.stringify({{name, args}})}}).then((r) => r.json());

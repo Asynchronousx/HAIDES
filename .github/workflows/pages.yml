@@ -1,4 +1,4 @@
-# The site: the one page in site/ published on GitHub Pages as it is, with no build step, on a push to main that
+# The site: the pages in site/ published on GitHub Pages as they are, with no build step, on a push to main that
 # touches it or when started by hand. The repository's Pages source must be «GitHub Actions» (its settings). Every
 # step is a pinned action: the files are checked out, packed as the Pages artifact and deployed; nothing else runs.
 name: pages

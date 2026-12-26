@@ -1,14 +1,15 @@
-"""Contract of `adapters.fork_source`: a job file's `forkParentSessionId`, read from a scratch config folder made by
-the test (never Claude Code's own); every other case gives None or «names none», never an exception; an id of another
-shape and a link open nothing (proved with a file such an id or link would reach, and every touch of the disk kept)."""
+"""Contract of `adapters.claude.fork_source`: a job file's `forkParentSessionId` and its `worktreePath`, read from a
+scratch config folder made by the test (never Claude Code's own); every other case gives None or «names none», never an
+exception; an id of another shape and a link open nothing (proved with a file such an id or link would reach, and every
+touch of the disk kept)."""
 import json                                                                  # the files' content
 import os                                                                    # a pipe; a link
 from pathlib import Path                                                     # the scratch folder; what is touched
 
 import pytest                                                                # parametrised cases
 
+from ade.adapters.claude.fork_source import FIELD, JOB_BYTES, WORKTREE, ForkSource  # under test
 from ade.adapters.env import Env                                             # the config folder's one reader
-from ade.adapters.fork_source import FIELD, JOB_BYTES, ForkSource           # under test
 from ade.model.fork import JobFile                                           # what a file read whole says
 
 SHORT = "0000a0f1"                                                           # a made-up short id
@@ -142,3 +143,32 @@ def test_a_link_for_the_folder_or_the_file_is_never_followed(tmp_path, touched):
     assert source(tmp_path).parent(SHORT) is None and source(tmp_path).parent("0000a0f2") is None
     assert [p for m, p in touched if m in READS] == []                       # nothing followed, nothing read
     assert str(real) not in {p for _, p in touched}                          # the file elsewhere never touched
+
+
+def test_the_worktree_a_session_moved_into_is_read(tmp_path):
+    # Catches: the field misnamed, or a value of another kind given as a folder.
+    job(tmp_path, {"cwd": "/p/books", WORKTREE: "/p/books/.claude/worktrees/note"})  # as 2.1.356 writes it
+    job(tmp_path, {"cwd": "/p/books", FIELD: PARENT}, "0000a0f2")            # one that never moved
+    job(tmp_path, {WORKTREE: ["/p"]}, "0000a0f3")                            # a changed shape
+    job(tmp_path, b"{", "0000a0f4")                                          # half written
+    said = [source(tmp_path).worktree(short) for short in (SHORT, "0000a0f2", "0000a0f3", "0000a0f4", "0000a0f5", "..")]
+    assert said == ["/p/books/.claude/worktrees/note"] + [None] * 5          # the one folder named
+
+
+def test_what_a_session_is_woken_with(tmp_path):
+    # Catches: a row at rest read as the conversation before a `/clear`; one word of a half-written file believed; the
+    # person's scratch files, or a worktree, not seen before a row is taken away.
+    talk = "0000000a-0000-4000-8000-000000000001"                            # the conversation it is in now
+    whole = {"resumeSessionId": talk, "linkScanPath": f"/p/projects/-p/{talk}.jsonl", "respawnFlags": ["--model", "x"]}
+    job(tmp_path, whole)                                                     # as 2.1.358 writes it
+    job(tmp_path, whole | {"linkScanPath": f"/p/projects/-p/{PARENT}.jsonl"}, "0000a0f2")  # the two words differ
+    job(tmp_path, {"resumeSessionId": talk, WORKTREE: "/p/tree"}, "0000a0f3")  # one word alone
+    asked = source(tmp_path)
+    assert [asked.resumes(one) for one in (SHORT, "0000a0f2", "0000a0f3", "0000a0f9")] == [talk, None, None, None]
+    assert asked.kept(SHORT) == (["--model", "x"], False, False)             # no scratch folder at all
+    scratch = tmp_path / "cfg" / "jobs" / SHORT / "tmp"
+    scratch.mkdir()
+    assert asked.kept(SHORT)[1] is False                                     # an empty one
+    (scratch / "note").write_text("made-up")
+    assert asked.kept(SHORT)[1] is True and asked.kept("0000a0f3") == (None, False, True)
+    assert asked.kept("0000a0f9") is None                                    # no file: nothing is known

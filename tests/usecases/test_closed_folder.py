@@ -7,8 +7,15 @@ import asyncio                                                               # t
 
 import pytest                                                                # parametrised cases
 
-from ade.usecases._asked import UNOPENED                                     # the options that keep out of submodules
+from ade.adapters.git_place import GitPlaces                                 # what is where on a disk
+from ade.model.conversation import Said                                      # what a conversation says, of any CLI
+from ade.model.path_form import WINDOWS                                      # the third host's paths
+from ade.usecases._asked import UNOPENED, Asked                              # the options that keep out of submodules
+from tests.fakes.git_reader import FakeGitReader                             # what was run, and where
+from tests.fakes.source import FakeConversations                             # the history of another one
 from tests.usecases.changes_rig import DIFF, NUMSTAT, REV_PARSE, STATUS, file_state, ordinary, status  # git's lines
+from tests.usecases.third_rig import ThirdFs                                 # that host's disk, in memory
+from tests.usecases.two_rig import beside, its, there                        # a session of another CLI
 from tests.usecases.worked_rig import CLONE, OWN_ROWS, WorkedRig, worked      # the rig, a clone beside it
 from tests.usecases.worktree_rig import A, AGENT, MAIN, SIDE                 # the row; its repository's worktrees
 
@@ -29,13 +36,13 @@ def shown(tmp_path, settings: str) -> WorkedRig:
     return rig                                                               # not started
 
 
-async def used(rig: WorkedRig, folder: str) -> None:
-    """Everything a page does with a folder it picked in Files."""
+async def used(rig: WorkedRig, folder: str, key: str = A) -> None:
+    """Everything a page does with a folder it picked in Files, for the session `key`, which is the selected one."""
     assert (await rig.pick(folder))["ok"]                                    # accepted: it stays in the switch
     for name, args in (("diff", {}), ("file-diff", {"path": "src/a.py"}), ("file", {"path": "src/a.py"}),
                        ("ls", {"path": "src"}), ("open-file", {"path": "src/a.py"}), ("worktrees", {}),
                        ("open-link", {"text": "src/a.py"})):                 # its reads, a row of it, a click
-        answer = await rig.call(name, **({} if name in ("open-file", "open-link") else {"session": A}), **args)
+        answer = await rig.call(name, **({} if name in ("open-file", "open-link") else {"session": key}), **args)
         assert answer["ok"], (name, answer)                                  # each answers
     await rig.sessions.poll_once()                                           # a poll, the counts read again
     await rig.settle()                                                       # and what it started
@@ -63,6 +70,24 @@ def test_a_closed_folder_shows_its_files_and_says_why_its_changes_are_not_shown(
         lines = await rig.call("file-diff", session=A, path="src/a.py")      # the file pane's other side
         assert (lines["result"]["lines"], lines["result"]["note"], lines["result"]["raw"]) == ([], SAID, WHY)  # the same
         assert (await rig.call("file", session=A, path="src/a.py"))["result"]["lines"] == [[["", "made-up code"]]]
+    asyncio.run(body())
+
+
+def test_a_folder_is_closed_the_same_for_a_session_of_another_cli(tmp_path):
+    # Catches: a folder that is open, or a session's own one that is closed, by which CLI the session runs.
+    async def body():
+        rig, past, row = shown(tmp_path, FILTER), FakeConversations(), there(A, cwd=MAIN)  # its own key, in MAIN too
+        past.said[row.session_id] = Said(worked=(f"{CLONE}/src/a.py",))      # it read there as well
+        beside(rig, row, past=past)                                          # a CLI that is not Claude Code
+        rig.fs.add_file(f"{MAIN}/.git/config", FILTER)                       # the session's own names a program too
+        rig.changed(MAIN, ordinary(b"README.md"), numstat=b"1\t0\tREADME.md\0")  # and has a change
+        await rig.start()                                                    # Claude Code's session first
+        await rig.sessions.poll_once(its(A)), await rig.select(its(A))       # then this one
+        assert rig.hub.state()["panels"]["diff"]["second"] == [file_state("README.md", "modified", 1)]  # its own: shown
+        assert await rig.rows(its(A)) == [*OWN_ROWS, CLONE]                  # the clone offered
+        await used(rig, CLONE, its(A))                                       # everything a page does
+        diff = rig.hub.state()["panels"]["diff"]                             # as pushed
+        assert (ran_in(rig, CLONE), diff["label"], diff["raw"]) == ([], SAID, WHY)  # closed, and said the same
     asyncio.run(body())
 
 
@@ -220,3 +245,16 @@ def test_a_session_in_such_a_folder_is_asked_there(tmp_path):
         assert diff["second"] == [file_state("README.md", "modified", 1)] and diff["notes"] == []  # its change
         assert not [line for line in ran_in(rig, MAIN) if {*line} & {*UNOPENED["diff"]}] and rig.git.alone == []  # as ever
     asyncio.run(body())
+
+
+def test_at_a_drives_root_git_is_asked_as_anywhere_else():
+    """The third host: a checkout that is a whole drive, and a session in a folder of no repository there."""
+    # Catches: the first host's idea of a root, so that git is told a folder that is none, or a session is not asked for.
+    fs, git = ThirdFs("C:/app"), FakeGitReader()                             # its disk; git
+    fs.add_checkout("C:/app"), fs.add_checkout("D:/"), fs.add_dir("E:/plain")  # the session's; a drive; no repository
+    asked = Asked(git, GitPlaces(fs))                                        # who decides
+    asked.use_host(lambda: WINDOWS)                                          # as the launcher tells it
+    asyncio.run(asked.run("D:/", "C:/app", "status"))                        # another folder, harmless
+    assert git.alone == [("D:/", "D:/")]                                     # for itself: nothing is above it
+    asyncio.run(asked.own("E:/plain", "status"))                             # a session's own
+    assert git.calls[-1][0] == "E:/plain"                                    # git says itself that it is none

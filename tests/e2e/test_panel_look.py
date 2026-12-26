@@ -3,8 +3,9 @@ on pictures), in headless Chrome on the fake app at 1440×900: the settings' hea
 `line`, the corner, 4 px inside, 4 px under the head, 18 px to the next head, «More» 20 px further down, the lines
 11 px in), no rule between the blocks; a chosen row raised with a 2 px `text` marker, its weight unchanged; a chosen button raised with a `text` line,
 bold; a row and a button under the pointer raised, nothing else changed, no motion; `↵ start` filled under the
-pointer; the same look in the new-session panel (a folder, Model and Effort, the completion list) and on the worktree
-list's rows; with «Coloured labels» on, the inverse block. No session is started.
+pointer, its fill a fifth of the way to the ground's colour, which its words keep; the same look in New session
+(a box of Model and Effort, a folder the keys are on or the pointer) and on the worktree list's rows. No session is
+started.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_panel_look.py [--shots DIR]
 """
@@ -12,6 +13,7 @@ import json                                                                  # e
 
 import pytest                                                                # the `browser` marker
 
+from tests.e2e.new_session_page import holds, press_box, press_line         # New session: real presses, as it is drawn
 from tests.e2e.pair_rig import run_pair, unfolded                            # the fake app, Chrome, the manager
 from tests.e2e.pane_page import command, settle                              # a command from the page; a pause
 from tests.e2e.settings_page import into_view, unfold                       # folding rows; a row in view
@@ -20,7 +22,9 @@ from tests.e2e.test_window import until                                      # a
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
 ROLES = """(() => { const d = document.createElement('div'); document.body.append(d); const out = {};
   for (const r of ['ground', 'raised', 'line', 'text', 'dim']) { d.style.color = `var(--${r})`; out[r] = getComputedStyle(d).color; }
-  d.remove(); return out; })()"""                                            # each role's computed colour
+  d.style.color = 'color-mix(in srgb, var(--ground) 20%, var(--text))'; out.answers = getComputedStyle(d).color;
+  d.remove(); return out; })()"""                                            # each role's computed colour; a filled
+                                                                             # control's ground under the pointer
 LOOK = """((sel, text) => { const e = [...document.querySelectorAll(sel)].find((x) => x.offsetParent && (!text
   || x.innerText.trim().startsWith(text))); if (!e) return null; const c = getComputedStyle(e), r = e.getBoundingClientRect();
   return {bg: c.backgroundColor, fg: c.color, weight: c.fontWeight, shadow: c.boxShadow, border: c.borderTopColor,
@@ -35,7 +39,7 @@ BOXES = """(() => { const p = document.querySelector('.panel-settings'); const k
           boxes: kids.filter((k) => k.classList.contains('settings-box')).map(box),
           rules: kids.filter((k) => k.classList.contains('rule')).map((k) => k.className)}; })()"""
 CENTRE = """((sel, text) => { const e = [...document.querySelectorAll(sel)].find((x) => x.offsetParent && (!text
-  || x.innerText.trim().startsWith(text))); if (!e) return null; const r = e.getBoundingClientRect();
+  || x.innerText.trim().startsWith(text))); if (!e) return null; e.scrollIntoView({block: 'nearest'}); const r = e.getBoundingClientRect();
   return [r.left + r.width / 2, r.top + r.height / 2]; })"""
 
 
@@ -81,33 +85,28 @@ async def settings(person) -> dict:
     seen["chosen_over"] = await hover(page, ".settings-box-more .settings-btn", "square")
     await person.shot("panel-look-settings")
     await away(page)
-    await command(page, "colours", {"value": "coloured"}); await settle(0.6)  # «Coloured labels» on
-    seen["coloured"] = [await look(page, ".settings-themes .settings-row.chosen"),
-                        await look(page, ".settings-box-more .settings-btn.chosen", "on")]
-    await command(page, "colours", {"value": "quiet"}); await settle(0.4)    # back
     await person.key("Escape"); await settle(0.3)                            # closed
     return seen
 
 
 async def new_panel(person) -> dict:
-    """The new-session panel: the chosen folder, a pressed value of Model, `↵ start` under the pointer, the list Tab
-    walks."""
+    """New session: `↵ start` under the pointer, a model taken, a folder the keys are on, one under the pointer."""
     page, seen = person.page, {}                                             # the page; per case
     await page.eval("(document.dispatchEvent(new CustomEvent('ade:panel', {detail: 'new'})), 1)")
-    await until(page, "document.querySelectorAll('#panel .folders .folder').length > 1", 10.0)
-    await away(page)
-    seen["folder"] = await look(page, "#panel .folders .folder.chosen")      # the selected session's folder
-    seen["count"] = await look(page, "#panel .folders .folder.chosen .count")
-    await page.eval("document.querySelector('#panel .choice-fold').click()"); await settle(0.2)  # its two rows
-    await page.eval("[...document.querySelectorAll('#panel .choice-btn')].find((b) => b.textContent === 'opus').click()")
-    await settle(0.3); await away(page)
-    seen["choice"] = await look(page, "#panel .choice-btn.chosen")           # pressed
-    seen["folder_over"] = await hover(page, "#panel .folders .folder:not(.chosen)")
+    await holds(page, "p.focus === 'new-first-prompt'", 10.0); await away(page)
     seen["start_over"] = await hover(page, "#panel .act.start")              # filled under the pointer
-    await away(page)
-    await page.eval("document.querySelector('#panel .other-folder').focus()"); await settle(0.2)
-    await person.key("Tab"); await settle(0.8); await person.key("Tab"); await settle(0.8)  # opens, then walks
-    seen["name"] = await look(page, ".folder-list .folder-name.on")          # the highlighted name
+    await press_line(person, "model"); await holds(page, "p.open === 'model'")
+    await press_box(person, "model", "opus"); await settle(0.3); await away(page)  # the list stays, on the effort
+    seen["choice"] = await look(page, "#panel .choice-btn.chosen", "opus")
+    seen["choice_over"] = await hover(page, "#panel .choice-btn", "haiku")
+    await person.shot("panel-look-new-model"); await away(page)
+    await press_line(person, "in"); await holds(page, "p.open === 'in'"); await away(page)
+    seen["plain_name"] = await look(page, "#panel .folder-name:not(.on)")
+    await person.key("ArrowDown"); await person.key("ArrowDown"); await settle(0.3)
+    seen["name"] = await look(page, "#panel .folder-name.on")                # the lit folder
+    other = await page.eval("document.querySelector('#panel .folder-name:not(.on)').dataset.name")
+    seen["name_over"] = await hover(page, f'#panel .folder-name[data-name="{other}"]')  # it takes the light,
+    seen["lit"] = await page.eval("document.querySelectorAll('#panel .folder-name.on').length")  # the only one
     await person.shot("panel-look-new")
     await person.key("Escape"); await settle(0.2); await person.key("Escape"); await settle(0.3)
     return seen
@@ -140,18 +139,18 @@ def test_one_chosen_look_and_one_pointer_in_every_panel(tmp_path, request):
     role, s, n = seen["roles"], seen["settings"], seen["new"]                # the roles; the two panels
     b = s["boxes"]                                                           # heads and boxes
     # Catches: the settings still in one column with rules between its blocks, or a box in another order.
-    assert [h[0] for h in b["heads"]] == ["Look", "Alerts", "Start"] and b["rules"] == ["rule rule-last"]
-    assert [[w for w, _p in x["lines"]] for x in b["boxes"]] == [["Theme", "Font", "Text size", "Zoom"],
-            ["Notifications", "Sound"], ["Open on"], ["More"], ["Corners", "Coloured labels", "Key menu", "Edge peek",
-            "Remote typing"]]
+    assert [h[0] for h in b["heads"]] == ["Look", "Alerts", "Session list", "Remote typing and control",
+                                          "Accounts"] and b["rules"] == ["rule rule-last"]
+    assert [[w for w, _p in x["lines"]] for x in b["boxes"]] == [["Theme", "Style", "Font", "Text size", "Zoom"], ["Notifications", "Sound"], ["Sessions"], ["Who leads the others"], ["Claude Code"], ["More"], ["Open on", "Corners",
+            "Quick commands", "Edge peek"]]
     assert [x["rows"] for x in b["boxes"]][:1] == [8]                        # the palettes, the scene's families
     # Catches: a box drawn with another line, corner, padding or gap than the picture's.
     assert {x["border"] for x in b["boxes"]} == {f"1px {role['line']}"} and {x["radius"] for x in b["boxes"]} == {"0px"}
     assert {x["pad"] for x in b["boxes"]} == {"4px 4px"} and {p for x in b["boxes"] for _w, p in x["lines"]} == {"11px"}
-    assert [round(x["top"] - h[1]) for x, h in zip(b["boxes"], b["heads"])] == [4, 4, 4]  # under its head
-    assert [round(h[2] - x["bottom"]) for x, h in zip(b["boxes"], b["heads"][1:])] == [18, 18]  # to the next head
+    assert [round(x["top"] - h[1]) for x, h in zip(b["boxes"], b["heads"])] == [4] * 5  # under its head
+    assert [round(h[2] - x["bottom"]) for x, h in zip(b["boxes"], b["heads"][1:])] == [18] * 4  # to the next head
     # Catches: «More» without the gap above it.
-    assert round(b["boxes"][3]["top"] - b["boxes"][2]["bottom"]) == 38       # 18, then 20 more
+    assert round(b["boxes"][5]["top"] - b["boxes"][4]["bottom"]) == 22       # 18 and 4, as from a head to its box
     # Catches: the chosen value still an inverse block, or two looks for it.
     assert raised_row(s["row"], role) and raised_button(s["button"], role)
     assert s["plain_row"]["bg"] == "rgba(0, 0, 0, 0)" and s["plain_button"]["bg"] == "rgba(0, 0, 0, 0)"
@@ -160,9 +159,10 @@ def test_one_chosen_look_and_one_pointer_in_every_panel(tmp_path, request):
     assert s["row_over"]["bg"] == role["raised"] and s["row_over"]["motion"] == "0s"
     assert s["button_over"]["bg"] == role["raised"] and {**s["button_over"], "bg": None} == {**s["plain_button"], "bg": None}
     assert raised_button(s["chosen_over"], role)
-    # Catches: «Coloured labels» on without the inverse block.
-    assert [(c["bg"], c["fg"]) for c in s["coloured"]] == [(role["text"], role["ground"])] * 2
-    # Catches: the new-session panel left with its inverse blocks, `↵ start` losing its fill under the pointer.
-    assert raised_row(n["folder"], role) and n["count"]["fg"] == role["text"] and raised_button(n["choice"], role)
-    assert n["folder_over"]["bg"] == role["raised"] and n["start_over"]["bg"] == role["text"]
-    assert n["name"] is not None and raised_row(n["name"], role)
+    # Catches: New session with a look of its own for what is chosen or under the pointer, or `↵ start` losing its fill
+    # there or not answering it.
+    assert raised_button(n["choice"], role) and n["choice_over"]["bg"] == role["raised"], n
+    assert (n["start_over"]["bg"], n["start_over"]["fg"]) == (role["answers"], role["ground"])
+    assert role["answers"] != role["text"]
+    assert n["plain_name"]["bg"] == "rgba(0, 0, 0, 0)" and raised_row(n["name"], role) and raised_row(n["name_over"], role), n
+    assert n["lit"] == 1                                                    # Catches: two folders lit together

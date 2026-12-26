@@ -23,7 +23,18 @@ WRITERS = ("ade/adapters/settings_store.py", "ade/adapters/control_file.py", "ad
            "ade/adapters/client_launcher.py",                                # the client's launcher, packaged
            "ade/adapters/record_store.py", "ade/adapters/autostart.py",      # `record.json`; the autostart entry
            "ade/adapters/diff_seen_store.py",                                # `diff_seen.json`
-           "ade/adapters/ready_store.py")                                    # `ready.json`
+           "ade/adapters/ready_store.py",                                    # `ready.json`
+           "ade/adapters/windows/claim.py",                                  # another host's claim: its lock file
+           "ade/adapters/_moved.py",                                         # a written file over the old one
+           "ade/adapters/sources_store.py",                                  # `sources.json`
+           "ade/adapters/starts_store.py",                                   # `starts.json`
+           "ade/adapters/held_store.py",                                     # `held-<source>.json`
+           "ade/adapters/first_offer_file.py",                               # `first_offer.json`
+           "ade/adapters/carry_file.py",                                     # `carry.json`
+           "ade/adapters/groups_file.py",                                    # `groups.json`
+           "ade/adapters/lead_file.py",                                      # `lead.json`
+           "ade/adapters/claude/second_name.py",                             # a conversation's name in another account
+           "ade/adapters/scratch.py")                                        # an empty folder for a CLI that is tried
 PROCESS_PREFIXES = ("os.exec", "os.spawn", "os.posix_spawn", "asyncio.create_subprocess")  # families of calls
 PROCESS_CALLS = frozenset({"os.system", "os.popen", "os.fork", "os.forkpty"})  # single calls
 PROCESS_ATTRS = frozenset({"subprocess_exec", "subprocess_shell"})           # the event loop's own two
@@ -35,12 +46,13 @@ WRITE_NAMES = frozenset({"os.mkdir", "os.makedirs", "os.replace", "os.rename", "
 WRITE_ATTRS = frozenset({"write_text", "write_bytes", "mkdir", "touch", "unlink", "rmdir", "symlink_to", "hardlink_to"})
 WRITE_MODULES = frozenset({"shutil", "tempfile"})                            # modules whose job is to change the disk
 OPENERS = {"open": 1, "io.open": 1, "codecs.open": 1}                        # callee → position of its mode
-DEPENDENCY_HOMES = {"aiohttp": ("ade/api/", "ade/launcher.py"),
+DEPENDENCY_HOMES = {"aiohttp": ("ade/api/", "ade/launcher.py", "ade/serving.py"),
                     "watchfiles": ("ade/adapters/fs_watch.py", "ade/adapters/_watch_helper.py"),  # its helper
+                    "winpty": (),                                            # `pywinpty`: its files, never its code
                     "pygments": ("ade/adapters/highlighter.py",)}            # dependency → where it may be imported
 NETWORK = ("socket", "socketserver", "ssl", "http", "urllib.request", "urllib.error", "urllib3", "requests", "httpx",
            "ftplib", "smtplib", "poplib", "imaplib", "telnetlib", "xmlrpc", "websockets", "websocket", "paramiko")
-RETIRED_WORD = "compan" "ion"                                                 # left with the layer; in two pieces, so
+RETIRED_WORD = "compan" "ion"                                                # left with the layer; in two pieces, so
                                                                              # that this file never holds it
 WORD_EXEMPT = {"ade/model/settings.py": "RETIRED = ",                        # path → the one line that may hold it:
                "tests/layer/test_retired_key.py": "RETIRED_KEY = ",          # the retired key, its one check,
@@ -177,13 +189,13 @@ def host_names(root: Path) -> "list[str]":
 
 
 def dependencies(root: Path) -> "list[str]":
-    """`aiohttp` only under `api/` and in the launcher, `watchfiles` only in `fs_watch`, `pygments` only in
-    `highlighter`; no other network import anywhere."""
+    """`aiohttp` only under `api/`, in the launcher and in `serving`, `watchfiles` only in `fs_watch`, `pygments` only in
+    `highlighter`, `winpty` nowhere (`windows/pseudoconsole` says why); no other network import anywhere."""
     out = []                                                                 # violations
     for f in py_files(root, "ade"):                                          # every module of the app
         for module, line in f.imports():                                     # each import
             homes = DEPENDENCY_HOMES.get(module.split(".")[0])               # a dependency with a home
-            if homes and not _under(f.rel, homes):                           # imported elsewhere
+            if homes is not None and not _under(f.rel, homes):               # imported elsewhere
                 out.append(f"{f.rel}:{line}: imports {module}: allowed only in {list(homes)}")
             network = next((n for n in NETWORK if module == n or module.startswith(n + ".")), None)  # a network module
             if network and not excepted("network-import", f.rel, network):   # and not listed with a reason

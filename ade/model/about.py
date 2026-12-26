@@ -12,8 +12,9 @@ from typing import TypedDict                                                 # t
 
 CREATOR_PLACEHOLDER = "<creator>"                                            # drawn while no maintainer is chosen
 REPOSITORY_PLACEHOLDER = "github.com/<owner>/haides"                         # drawn while no repository is chosen
-NOTICE = ("HAIDES is an independent open-source project. It is not affiliated with, endorsed by or sponsored "
-          "by Anthropic. Claude and Claude Code are trademarks of Anthropic, PBC.")  # the panel's last line
+NOTICE = ("HAIDES is an independent open-source project. It is not affiliated with, endorsed by or sponsored by the makers "
+          "of the coding CLIs it runs. Claude and Claude Code are trademarks of Anthropic, PBC; the names of the other "
+          "CLIs belong to their makers.")                                    # the panel's last line
 _PLACEHOLDER_DOMAIN = re.compile(r"[@./]invalid(?=[/:>\s]|$)", re.IGNORECASE)  # a host under `.invalid` (RFC 2606)
 _MAINTAINER = re.compile(r"^\s*(?P<name>[^<>]*\S)\s*<(?P<address>[^<>\s]+@[^<>\s]+)>\s*$")  # `Name <address>`
 

@@ -14,7 +14,7 @@ import json                                                                  # e
 import pytest                                                                # the `browser` marker
 
 from tests.e2e.cdp import CTRL, SHIFT, key_codes                             # the modifier bits; a key's codes
-from tests.e2e.files_menu_page import (BOX, FILE, FILE_MENU, FOCUS, FOLDER_MENU, LIT, MENU, SAID, WRITTEN, esc, hover,
+from tests.e2e.files_menu_page import (BOX, FILE, PAGE_MENU, FOCUS, FOLDER_MENU, LIT, MENU, SAID, WRITTEN, esc, hover,
                                        move, ready, run, unfold)             # the shared means
 from tests.e2e.pane_page import command                                      # a command, as a click sends it
 from tests.e2e.test_window import until                                      # a page condition
@@ -154,11 +154,11 @@ def test_the_menu_from_the_keyboard(tmp_path, request):
     print(f"seen: {json.dumps(seen, ensure_ascii=False)}")                   # every value, before any is judged
     o, m, c, r = (seen[n] for n in ("opening", "moving", "chords", "refusals"))
     # Catches: the Menu key not opening the hovered row's menu, a box away from the row, nothing lit, keys not taken.
-    assert o["menu"] == FILE_MENU and o["lit"] == 0 and o["focus_open"] == "menu", o
+    assert o["menu"] == PAGE_MENU and o["lit"] == 0 and o["focus_open"] == "menu", o
     assert abs(o["box"]["left"] - o["row"]["left"]) <= 1 and abs(o["box"]["top"] - o["row"]["bottom"]) <= 1, o
     # Catches: arrows that wrap or run past the ends, a held key reaching the list, a plain key reaching the key map.
-    assert (m["two"], m["top"]) == (2, 0) and m["held"] == {"lit": 4, "selected": True}, m
-    assert m["plain"] == {"menu": FILE_MENU, "panel": False}, m
+    assert (m["two"], m["top"]) == (2, 0) and m["held"] == {"lit": 5, "selected": True}, m
+    assert m["plain"] == {"menu": PAGE_MENU, "panel": False}, m
     # Catches: ↵ not running the lit entry inside the key's handler (the clipboard refuses a write without it, K0.2).
     assert m["enter"]["writes"] == ["README.md"] and m["enter"]["said"] == "relative path copied", m
     assert m["enter"]["menu"] is None and m["enter"]["focus"] == o["focus_before"], (m, o)

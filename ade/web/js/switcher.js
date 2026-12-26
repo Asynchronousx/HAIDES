@@ -1,30 +1,38 @@
-// The session switcher: a small box, centred on the window's width with its top at a fifth of its height, to choose a
-// session while the list is not shown (↑ ↓ there, `js/keys`), from anywhere by `page:switch`'s chord, and from the
-// start card's «Choose a session» (`js/card_empty`). No title, no field, no hint: the sessions of `state.rows` in the
-// list's order with the list's numbers, each drawn as a list row's two lines by the list's own rule (`js/row_words`),
-// with no counts and no edit control; the agent view's place, when there is one, first, as its row (`js/view_row`'s
-// `entry`: its fixed second line, the folder in its hint). At most eight entries high, then `js/scroll`'s list and its
-// `… n more`.
+// The session switcher: a small box in the middle of the area where the session is drawn, to choose a session while
+// the list is not shown (↑ ↓ there, `js/keys`), from anywhere by `page:switch`'s chord, and from the start card's
+// «Choose a session» (`js/card_empty`). No title, no field, no hint: the sessions of `state.rows` in the list's order
+// with the list's signs, each drawn as a list row's two lines by the list's own rule (`js/row_words`), with no counts
+// and no edit control; the agent view's place, when there is one, first, as its row (`js/view_row`'s `entry`: its fixed
+// second line). A rest of the pointer brings an entry's facts, as a row's (`js/row_box`). At most eight entries high,
+// then `js/scroll`'s list and its `… n more`. The mark's look is the sheet's and `js/switch_look`'s.
 // The mark is the entry the keys choose; it starts after the entry where the person is (↓, the chord, the card's
-// line) or before it (↑), on the first or the last with none, and stops at the ends; moving it sends nothing. The
-// entry where the person is (the selected session, or the agent view's while it runs) keeps a selected row's strong
-// name, so that the two are told apart. While the box is open it holds the focus (its border is the one line lit,
-// `js/keys_here`) and every key, before the page's other listeners: ↑ ↓ move the mark, the switch's chord moves it
-// down, ↵ chooses, Esc closes with nothing sent and gives the focus back; another chord of `state.window_keys` closes
-// the box (the focus back) and goes on as anywhere; every other key does nothing. A press on an entry chooses it; a
-// press anywhere else closes the box and is swallowed whole. Choosing is a press on that row, the owner's
-// (`pick`, handed at the mount: `js/keys`' `openRow`; the agent view's `press`): the box closes without giving the
-// focus back, the keys going to the terminal once it is live. A push while open redraws the entries, the mark kept
-// on its entry by key or on the nearest place; with no entry left the box closes. The box does not open with no
-// entry, nor in the edit mode (the mode keeps its keys). Opening closes the strip's list and the account's menu.
-import * as account from "./account_menu.js";                       // the account's menu, closed first
+// line) or before it (↑), on the first or the last with none, and goes round: the step after the last entry is the
+// first, the one before the first is the last. Moving it sends nothing. The entry where the person is (the selected
+// session, or the agent view's while it runs) keeps a selected row's strong name, so that the two are told apart.
+// While the box is open it holds the focus (no line of the page is lit then, `js/keys_here`) and every key, before
+// the page's other listeners: ↑ ↓ move the mark, the switch's chord moves it down and with Shift up, ↵ chooses, Esc
+// closes with nothing sent and gives the focus back; another chord of `state.window_keys` closes the box (the focus
+// back) and goes on as anywhere; every other key does nothing. A press on an entry chooses it; a press anywhere else
+// closes the box and is swallowed whole. Choosing is a press on that row, the owner's (`pick`, handed at the mount:
+// `js/keys`' `openRow`; the agent view's `press`): the box closes without giving the focus back, the keys going to
+// the terminal once it is live. A push while open redraws the entries, the mark kept on its entry by key or on the
+// nearest place; with no entry left the box closes. The box does not open with no entry, nor in the edit mode (the
+// mode keeps its keys). Opening closes the strip's list and the account's menu.
+// A screen reader hears the marked entry, in the list's own words, with its place among all of them (`js/aria`).
+import * as account from "./account_box.js";                        // the account's menu, closed first
+import { listed, mute, point, write } from "./aria.js";              // what a reader is told
 import * as edit from "./edit.js";                                   // the edit mode keeps its keys
+import { backTo } from "./keys_here.js";                            // the focus given back
 import { span } from "./look.js";                                    // the look's small builders
 import { viewOf } from "./pane_views.js";                            // a view in the pane: the agent view's lit
+import { raised } from "./row_apart.js";                             // a session in a window of its own
+import { beforeDot, put } from "./row_marks.js";                     // the marks before its dot; the sign of its CLI
+import * as rowLine from "./row_line.js";                            // its second line, the state under its dot
 import { drawn } from "./row_words.js";                              // a row's words and marks, the list's rule
 import { makeList } from "./scroll.js";                              // no native scroll bar, `… n more`
 import * as stripMore from "./strip_more.js";                        // the strip's list, closed first
 import { getState } from "./store.js";                               // the last push
+import * as look from "./switch_look.js";                            // the loose end of the marked entry's ground
 import * as viewRow from "./view_row.js";                            // the agent view's entry and its press
 
 const SWITCH = "page:switch";                                        // the switch's value in the key map
@@ -34,7 +42,7 @@ const s = { open: false, keys: [], mark: -1, back: null, down: null, swallow: fa
 
 /**
  * Build the box once, hidden, in `#app`; hold the keys and the presses while it is open.
- * @param {HTMLElement} app `#app`, whose child it is (`js/keys_here` lights it there)
+ * @param {HTMLElement} app `#app`, whose child it is (`js/keys_here` finds it there)
  * @param {function(string): void} pick a session row's press (`js/keys`' `openRow`)
  * @param {function(KeyboardEvent): (string|null)} chordOf the key map's name for a key (`js/keys`' `chordOf`)
  */
@@ -78,11 +86,11 @@ export function open(delta) {
   stripMore.close(); account.close(true);                            // the other boxes closed, their focus back
   s.back = s.down || document.activeElement;                         // where the focus was before
   const at = entries.findIndex((e) => e.key === hereOf(state));      // where the person is, or -1
-  s.mark = at < 0 ? (delta > 0 ? 0 : entries.length - 1) : clamp(at + delta, entries.length);  // one step from it
+  s.mark = at < 0 ? (delta > 0 ? 0 : entries.length - 1) : round(at + delta, entries.length);  // one step from it
   s.open = true;                                                     // from now on
   parts.box.hidden = false;                                          // shown before its list is laid out
   draw(state, entries);                                              // the entries, the mark in view
-  parts.box.focus({ preventScroll: true });                          // the keys here: its border is the one line
+  parts.box.focus({ preventScroll: true });                          // the keys here: no other line is lit
   return true;                                                       // opened
 }
 
@@ -131,7 +139,17 @@ function hereOf(state) {
  * @returns {number} between 0 and n - 1
  */
 function clamp(i, n) {
-  return Math.max(0, Math.min(n - 1, i));                            // at the ends it stays
+  return Math.max(0, Math.min(n - 1, i));                            // the nearest one
+}
+
+/**
+ * A place a step may lead to, the list taken as a ring.
+ * @param {number} i the wanted place, one step past an end at most
+ * @param {number} n how many entries (one at least)
+ * @returns {number} between 0 and n - 1: the first after the last, the last before the first
+ */
+function round(i, n) {
+  return (i + n) % n;                                                // past an end: the other one
 }
 
 /**
@@ -143,11 +161,14 @@ function draw(state, entries) {
   const here = hereOf(state);                                        // where the person is
   s.keys = entries.map((e) => e.key);                                // by place
   const shown = entries.map((e, i) => {                              // each as the list draws it
-    const v = e.row ? drawn(e.row, false, "", 0) : null;             // a session's plain values, never selected
+    const v = e.row ? drawn(e.row, false, "") : null;             // a session's plain values, never selected
     return classed(v ? sessionEl(v) : agentsEl(e.agents), v ? v.cls : "row", i === s.mark, e.key === here);
   });
   for (const key of [...els.keys()]) if (!s.keys.includes(key)) els.delete(key);  // entries gone
+  listed(shown, "marked");                                           // the marked one is the one ↵ chooses
+  point(parts.box, shown[s.mark]);                                   // and the one the keys are on
   parts.list.setRows(shown);                                         // placed without taking a kept one out
+  look.mark(shown[s.mark]);                                          // its ground, in the same frame
   parts.list.reveal(s.mark);                                         // the mark wholly in view
 }
 
@@ -162,14 +183,13 @@ function draw(state, entries) {
 function classed(el, cls, marked, here) {
   const want = `${cls} switch-entry${marked ? " marked" : ""}${here ? " here" : ""}`;  // switcher.css
   if (el.className !== want) el.className = want;                    // only when it changed
-  el.setAttribute("role", "option");                                 // one of the list's choices
-  el.setAttribute("aria-selected", String(marked));                  // the one ↵ chooses
   return el;                                                         // placed by the list
 }
 
 /**
- * A session's entry, kept by its key and patched where it changed: line 1 the number, the name, the dot; line 2 the
- * folder, the words and how long it has waited; the hint as the row's.
+ * A session's entry, kept by its key and patched where it changed: line 1 the name, the sign of one in its
+ * own window, the dot; line 2 the
+ * folder, the words and how long it has waited.
  * @param {object} v the row's plain values (`row_words.drawn`)
  * @returns {HTMLElement} the entry
  */
@@ -178,24 +198,21 @@ function sessionEl(v) {
   if (!el) {                                                         // a new entry
     el = document.createElement("div");                              // two lines
     el.dataset.key = v.key;                                          // read by the listener and the checks
-    const where = span("where");                                     // the folder, then the words
-    where.append(document.createTextNode(""), span("words"), span("waited"));  // its three parts
-    el.append(line(span("num"), span("name"), span("dot")), line(where));  // no counts, no edit control
+    el.append(line(span("name"), ...beforeDot(false), mute(span("dot"))), line(rowLine.made()));  // no counts, no edit
+                                                                     // control
     els.set(v.key, el);                                              // kept
   }
-  const [num, name, dot] = el.firstChild.children;                   // line 1
-  const where = el.lastChild.firstChild;                             // line 2
-  const [words, waited] = where.children;                            // the words; how long
-  set(el, "title", v.title); set(num, "textContent", v.num); set(name, "textContent", v.name);  // as the list
+  const name = el.firstChild.firstElementChild, dot = el.firstChild.querySelector(":scope > .dot");  // line 1
+  put(el, v.cli);                                                    // its CLI's sign, before both lines
+  set(name, "textContent", v.name);                                  // as the list
+  write(el, { "aria-label": v.said, "aria-description": v.more });   // heard as the list's row
   set(dot, "className", v.dotCls); set(dot, "textContent", v.dot);   // its tone, its glyph
-  set(where.firstChild, "data", v.where);                            // `folder · `
-  set(words, "className", v.wordsCls); set(words, "textContent", v.words);  // orange: needs you
-  set(waited, "textContent", v.waited); set(waited, "hidden", !v.waited);  // an element of its own
+  rowLine.write(el.lastChild.firstChild, v);                         // line 2, as the list's
   return el;                                                         // classed by the caller
 }
 
 /**
- * The agent view's entry, built by `js/view_row` and built again only when its folder (its hint's end) changed.
+ * The agent view's entry, built by `js/view_row` and built again only when its folder (its name's end) changed.
  * @param {{where: string}} agents `state.view.agents`
  * @returns {HTMLElement} the entry
  */
@@ -209,39 +226,42 @@ function agentsEl(agents) {
 }
 
 /**
- * Move the mark by `delta`, stopping at the ends; nothing is sent.
+ * Move the mark by `delta`, round the ends; nothing is sent.
  * @param {number} delta -1 up, +1 down
  */
 function moveMark(delta) {
-  const next = clamp(s.mark + delta, s.keys.length);                 // never past an end
-  if (next === s.mark) return;                                       // at the end: it stays
+  const next = round(s.mark + delta, s.keys.length);                 // past an end: the other one
+  if (next === s.mark) return;                                       // the only entry: it stays
   s.mark = next;                                                     // moved
   draw(getState(), entriesOf(getState()));                           // the classes, the mark in view
 }
 
 /**
- * Close the box. `back`: the focus goes back where it was before it opened; else it leaves the box for the page
- * (a choice: the row's press decides where the keys go next).
+ * Close the box, by a key, a press, or another box that takes its place (`js/closing`). `back`: the focus goes back
+ * where it was before it opened; else it leaves the box for the page (a choice: the row's press decides where the keys
+ * go next).
  * @param {boolean} back give the focus back
  */
-function close(back) {
+export function close(back) {
   if (!s.open) return;                                               // closed already
   s.open = false;                                                    // from now on
   const was = s.back;                                                // the focus before
   s.back = null;                                                     // used
   if (parts.box.contains(document.activeElement)) document.activeElement.blur();  // out of the box
   parts.box.hidden = true;                                           // gone
-  if (back && was && was.isConnected && typeof was.focus === "function") was.focus({ preventScroll: true });
+  if (back) backTo(was);                                             // or the pane, when a loader had it
 }
 
 /**
- * An entry chosen: the box closes without giving the focus back, then the row's press (the agent view's own).
+ * An entry chosen: the box closes without giving the focus back, then the row's press (the agent view's own); one in a
+ * window of its own has that window brought to the front.
  * @param {string} key the entry's key
  */
 function choose(key) {
   if (key === undefined) return;                                     // no entry
   close(false);                                                      // the keys on the page meanwhile
   if (key === viewRow.KEY) return viewRow.press();                   // the view in the pane, the keys to it
+  if (raised(key)) return;                                           // where it is shown
   parts.pick(key);                                                   // a press on its row: `select … now`
 }
 
@@ -258,9 +278,19 @@ function onKey(event) {
   event.preventDefault();                                            // nothing typed, nothing scrolled
   event.stopImmediatePropagation();                                  // no session, no panel, no key map
   if (value === SWITCH || chord === "down") return moveMark(1);      // down one entry
-  if (chord === "up") return moveMark(-1);                           // up one entry
+  if (chord === "up" || isBack(state, chord)) return moveMark(-1);   // up one entry
   if (chord === "enter") return choose(s.keys[s.mark]);              // the marked entry pressed
   if (chord === "esc") close(true);                                  // nothing sent, the focus back
+}
+
+/**
+ * Whether a chord is the switch's with Shift held: a step back.
+ * @param {object} state `model/state.State`
+ * @param {string|null} chord the key map's name for the key
+ * @returns {boolean} true: up one entry
+ */
+function isBack(state, chord) {
+  return Boolean(chord) && chord.includes("shift+") && state.keys[chord.replace("shift+", "")] === SWITCH;  // as pushed
 }
 
 /**

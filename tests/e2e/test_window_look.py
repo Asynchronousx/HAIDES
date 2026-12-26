@@ -5,7 +5,8 @@ which records each `look` value. No session is started.
 - On the card of nothing selected: one look with the palette's ground, accent and dim as pushed, the bar's height
   (36) and `mark`, the card's mark as drawn (whole CSS pixels) with the page's inner width and height (`w`, `h`: 1440
   and 900), read once the last look sent carries the page's final size.
-- A palette change: ONE look more, with that palette's three colours.
+- A palette change: ONE look more, with that palette's four colours.
+- `style` `minimal`, then `retro`: `data-style="minimal"` on the root, then no attribute; each word in the next look.
 - Two palette changes inside 500 ms: the last one's colours are sent when the 500 ms end (none lost, the last wins),
   and never more than two looks for the two.
 - At a zoom of 125 % the bar's height sent is 45; back at 100 %, 36.
@@ -24,7 +25,7 @@ from tests.e2e.test_window import until                                      # a
 from tests.e2e.topbar_page import host, with_host                            # the stand-in and its records
 
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
-COLOURS = """(v => ({ground: v['--ground'], accent: v['--accent'], dim: v['--dim']}))(window.__ade.state().settings.vars)"""
+COLOURS = """(v => ({ground: v['--ground'], accent: v['--accent'], dim: v['--dim'], text: v['--text']}))(window.__ade.state().settings.vars)"""
 CARD = """(e => { if (!e || e.closest('[hidden]')) return null; const r = e.getBoundingClientRect();
   return {x: Math.round(r.left), y: Math.round(r.top), size: Math.round(r.width), w: innerWidth, h: innerHeight}; })(
   document.querySelector('#pane .card-mark-box > :first-child'))"""        # the card's mark as drawn, its viewport
@@ -34,7 +35,7 @@ SETTLED = f"""(m => !!m && (l => !!l.length && JSON.stringify(l[l.length - 1].ma
 
 
 async def palette(page, name: str) -> dict:
-    """Push the palette `name`; its three colours once pushed."""
+    """Push the palette `name`; its four colours once pushed."""
     assert (await command(page, "palette", {"name": name}))["ok"]           # as the settings send it
     await until(page, f"window.__ade.state().settings.values.palette === {json.dumps(name)}")  # pushed
     return await page.eval(COLOURS)                                          # as pushed
@@ -63,6 +64,12 @@ async def checks(person) -> dict:
     await command(page, "zoom", {"percent": 100})                            # back
     await asyncio.sleep(1.2)                                                 # sent
     seen["back"] = (await host(page))["looks"][-1]                           # the last
+    seen["style"] = []                                                       # the root's attribute, what was sent
+    for word in ("minimal", "retro"):                                        # there and back
+        assert (await command(page, "style", {"value": word}))["ok"]         # as the settings send it
+        await until(page, f"window.__ade.state().settings.values.style === {json.dumps(word)}")  # pushed
+        await asyncio.sleep(1.2)                                             # past the limiter
+        seen["style"] += [await page.eval("document.documentElement.dataset.style ?? null"), (await host(page))["looks"][-1]["style"]]
     await attach_guide(page)                                                 # a session: the card gone
     await asyncio.sleep(1.2)                                                 # sent
     seen["gone"] = (await host(page))["looks"][-1]                           # the last
@@ -79,12 +86,16 @@ def test_the_page_tells_the_shell_its_colours_bar_and_mark(tmp_path):
     card = seen["card"]                                                      # the first looks
     # Catches: nothing sent, colours computed instead of pushed, the bar's height missing, or the card's mark off.
     assert card["looks"] and card["mark"] and (card["mark"]["w"], card["mark"]["h"]) == (1440, 900), card
-    assert card["looks"][-1] == {**card["colours"], "bar": 36, "mark": card["mark"]}, card
+    assert card["looks"][-1] == {**card["colours"], "style": "retro", "bar": 36, "mark": card["mark"]}, card
     # Catches: a palette change sent twice, never, or with the old colours.
-    assert seen["dark"]["looks"] == [{**seen["dark"]["colours"], "bar": 36, "mark": card["mark"]}], seen["dark"]
+    assert seen["dark"]["looks"] == [
+        {**seen["dark"]["colours"], "style": "retro", "bar": 36, "mark": card["mark"]}], seen["dark"]
     # Catches: a change inside the 500 ms dropped (the shell keeping older colours), or one send per change and more.
     twice = seen["twice"]                                                    # the two changes
-    assert 1 <= len(twice["looks"]) <= 2 and twice["looks"][-1] == {**twice["colours"], "bar": 36, "mark": card["mark"]}, twice
+    assert 1 <= len(twice["looks"]) <= 2 and twice["looks"][-1] == {
+        **twice["colours"], "style": "retro", "bar": 36, "mark": card["mark"]}, twice
+    # Catches: a choice of how the signs are drawn that the next start screen does not know, or an attribute that stays.
+    assert seen["style"] == ["minimal", "minimal", None, "retro"], seen["style"]
     # Catches: a bar's height that does not follow the zoom.
     assert (seen["zoom"]["bar"], seen["back"]["bar"]) == (45, 36), (seen["zoom"], seen["back"])
     # Catches: a mark kept after the card went.

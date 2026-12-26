@@ -9,6 +9,7 @@ import dataclasses                                                           # a
 import pytest                                                                # tables of cases
 
 from ade.model import session                                                # under test
+from ade.model.claude.entry import row_from_entry                            # a row, from an entry
 
 
 @pytest.mark.parametrize("seconds, words", [(0, ""), (59, ""), (60, "1m"), (179, "2m"), (3599, "59m"), (3600, "1h"),
@@ -30,7 +31,7 @@ def bg(key: str, since: "float | None", orange: bool = True) -> session.Row:
         {"state": "done", "status": "idle"}                                  # needs approval, or your turn
     entry = {"pid": 4242, "id": key, "cwd": "/home/user/project-1", "kind": "background", "startedAt": 1794508000000,
              "sessionId": f"00000000-0000-4000-8000-{int(key, 16):012x}", "name": f"made-up {key}", **fields}
-    return dataclasses.replace(session.row_from_entry(entry), waiting_since=since)  # as `usecases/seen` gives it
+    return dataclasses.replace(row_from_entry(entry), waiting_since=since)   # as `usecases/seen` gives it
 
 
 A, B, C, D, CALM = "0000000a", "0000000b", "0000000c", "0000000d", "0000000e"  # the rows' keys

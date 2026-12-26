@@ -149,8 +149,11 @@ def test_handles_fold_narrow_windows_and_help(tmp_path, request):
     assert seen["bar-hidden"] == "bar,menu" and seen["bar-here"] == "bar,menu"  # the view unchanged both times
     assert seen["wide"] == 420                                               # back at 1440: the kept width
     assert seen["help-title"] == "Help"                                      # over the panel
-    assert seen["help-keys"][:3] == ["↑ move up the list", "↓ move down the list", "↵ type in the session, or open it"]
-    assert "ctrl+q bring back what the last fold hid; nothing when something is shown" in seen["help-keys"]  # its help
+    keys = [line.split(" ")[0] for line in seen["help-keys"][:8]]            # the first group's, moving
+    assert keys == ["↑", "↓", "↵", "w", "ctrl+tab", "/", "←", "→"]           # ← → fold and unfold a group
+    assert seen["help-keys"][2] == "↵ type in the session, or open it"       # what a press does, in words
+    assert any(line.startswith("ctrl+q the quick commands") for line in seen["help-keys"])  # told here, in no upper line
+    assert "n or + a new session" in seen["help-keys"]                       # each action once, with all its chords
     assert seen["help-commands"][0].startswith("about the app's name, version, creator, repository and licence")  # the
                                                                              # table, by name (`about` first)
     assert seen["help-more"].startswith("… ") and seen["help-closed"] is True  # clipped, said; Esc closed it

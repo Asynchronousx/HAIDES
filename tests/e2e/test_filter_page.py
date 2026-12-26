@@ -19,7 +19,7 @@ from tests.fakes.scenes.hidden import GONE, HELD, LISTED, OTHER, sid         # t
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
 DRAWN = """({line: (l => l ? !l.hidden : null)(document.querySelector('#sessions .filter-line')),
   field: (f => f ? f.value : null)(document.querySelector('#sessions .filter-field')),
-  rows: [...document.querySelectorAll('#sessions .row')].map((r) => [r.dataset.key, r.querySelector('.num').textContent]),
+  rows: [...document.querySelectorAll('#sessions .row')].map((r) => [r.dataset.key, r.getAttribute('aria-posinset')]),
   count: document.querySelector('#sessions .section-head .dim').textContent,
   history: !!document.querySelector('#sessions .filter-history'),
   hidden: [...document.querySelectorAll('#sessions .filter-hidden')].map((r) => [r.dataset.sid, r.classList.contains('chosen')]),
@@ -93,11 +93,11 @@ def test_the_filter_narrows_the_list_and_the_history_and_esc_gives_the_list_back
     assert n["closed"]["line"] is False and n["closed"]["count"] == "2" and n["closed"]["history"] is False
     assert n["opened"][0]["line"] is True and n["opened"][1] == "filter-field"
     # Catches: rows left in that do not match, numbers of the whole list, a count of the whole list.
-    assert n["e2"]["rows"] == [[OTHER, "1."]] and n["e2"]["count"] == "1 of 2" and n["pushed"] == "e2x"
+    assert n["e2"]["rows"] == [[OTHER, "1"]] and n["e2"]["count"] == "1 of 2" and n["pushed"] == "e2x"
     assert n["hidden"]["rows"] == [] and n["hidden"]["history"] is True
     assert [h[0] for h in n["hidden"]["hidden"]] == [sid(k) for k in GONE]   # HELD's name is its listed one
     # Catches: ↓ that stops at the last row, ↵ that opens instead of restoring a hidden entry.
-    assert b["garden"]["rows"] == [[LISTED, "1."], [OTHER, "2."]] and b["rows"] == OTHER
+    assert b["garden"]["rows"] == [[LISTED, "1"], [OTHER, "2"]] and b["rows"] == OTHER
     assert b["into"] == [[sid(HELD), True], [sid(GONE[0]), False]]
     assert b["restore"] == [["restore", {"session_id": sid(HELD)}]]
     # Catches: a selection moved when its row stops matching; Esc that leaves the list narrowed.

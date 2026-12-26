@@ -15,7 +15,7 @@ from tests.e2e.test_window import until                                      # a
 
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
 SENTENCES = ("HAIDES is an independent open-source project.",
-             "Claude and Claude Code are trademarks of Anthropic, PBC.")     # the notice's first and last words
+             "the names of the other CLIs belong to their makers.")          # the notice's first and last words
 ROWS = """(() => { const rows = [...document.querySelectorAll('#panel .about-rows .help-row')]; if (rows.length < 5) return null;
   return rows.map((r) => { const w = r.querySelector('.help-what'), b = r.getBoundingClientRect();
     return {text: w.innerText, scroll: w.scrollWidth, client: w.clientWidth, height: b.height,

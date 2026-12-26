@@ -1,15 +1,17 @@
 // The shell drawer's head: one line under its top edge, drawn while a shell runs. One cell over each shell's place, in
-// the order the places are drawn (`state.shell.slots`, left to right), with that shell's «✕» (Lucide's `x`) at the
-// cell's right end; the «+» (Lucide's `plus`) at the head's right end while one shell runs (`state.shell.add_words`), which opens a second beside it
+// the order the places are drawn (`state.shell.slots`, left to right), with that shell's «✕» (`x`) at the
+// cell's right end; the «+» (`plus`) at the head's right end while one shell runs (`state.shell.add_words`), which opens a second beside it
 // (`open-shell`). A «✕» is pressed twice: its first press arms it (its words, `state.shell.end_armed`, drawn in its
 // cell, in the warning's role) and nothing ends; its second within the app's two-press time (`js/twice`'s five
 // seconds) sends `end-shell` for that place, which ends that shell as the app's own end does. The time, a key (Esc
 // then does nothing else), a press anywhere but on that «✕», another session selected or that shell's end cancel the
 // armed press. A press on a control never takes the focus from the shell typed in. Every word comes from the state.
 import { sendCommand } from "./api.js";                              // the one way out
+import { write } from "./aria.js";                                   // what a reader is told
 import { refused, say } from "./keymenu.js";                         // a refusal, said on the message line
 import { control, icon, span } from "./look.js";                     // the small control, an icon, a span
 import { getState, subscribe } from "./store.js";                    // the last push: the selection
+import { tell } from "./told.js";                                    // the line a screen reader hears
 import { WAIT_MS } from "./twice.js";                                // a second press's five seconds
 
 const SLOTS = [0, 1];                                                // the drawer's two places
@@ -46,7 +48,7 @@ function cell(slot) {
   el.className = "shell-cell";                                       // shell.css
   el.dataset.slot = String(slot);                                    // for the checks
   const words = span("shell-armed");                                 // the armed press's words
-  const end = control(icon("x"), "", () => pressEnd(slot));          // a `.ctl` holding the «✕», Lucide's `x`
+  const end = control(icon("x"), "", () => pressEnd(slot));          // a `.ctl` holding the «✕», `x`
   end.classList.add("shell-end");                                    // named for the sheet and the checks
   end.addEventListener("mousedown", (ev) => ev.preventDefault());    // the focus stays in the shell
   el.append(words, end);                                             // the words left of the «✕»
@@ -90,7 +92,8 @@ function draw() {
  * @param {string} words what it says
  */
 function named(el, words) {
-  if (el.title !== words) { el.title = words; el.setAttribute("aria-label", words); }  // when it changed
+  if (el.title !== words) el.title = words;                          // when it changed
+  write(el, { "aria-label": words });                                // the same, once
 }
 
 /**
@@ -120,6 +123,7 @@ function pressEnd(slot) {
   const state = getState();                                          // the selection now
   armed = { slot, selected: state ? state.view.selected : null, timer: setTimeout(disarm, WAIT_MS) };  // five seconds
   draw();                                                            // its words drawn
+  if (h.part) tell(h.part.end_armed || "");                          // and heard
 }
 
 /**

@@ -1,0 +1,98 @@
+/* The sheet of a Markdown file shown formatted in the file pane (js/markdown). Linked after diff.css (index.html),
+  whose body holds it. One family, one size, two weights, as everywhere in the window: a heading is told by its weight,
+  its rule and the room over it, never by a larger letter. Every colour is a role of the palette; a link that the file
+  has is blue. What is wider than the pane (code, a table) scrolls sideways inside its own box, so that the words never
+  do. */
+
+/* The file, a quote and an item: what they hold, one under the other. The words can be selected, as a file's lines. */
+.md, .md-quote, .md-item { display: flex; flex-direction: column; gap: var(--s12); min-width: 0; }
+.md { user-select: text; overflow-wrap: anywhere; }
+.md-text, .md-heading { white-space: pre-line; }                       /* a break asked for is a line's end */
+
+/* The headings: strong, more room over them; the first level ruled underneath, the third and below dim. */
+.md-heading { font-weight: var(--weight-strong); }
+.md > .md-heading:not(:first-child) { margin-top: var(--s12); }
+.md-heading[data-level="1"] { padding-bottom: var(--s6); border-bottom: 1px solid var(--line); }
+.md-heading:is([data-level="3"], [data-level="4"], [data-level="5"], [data-level="6"]) { color: var(--dim); }
+
+/* A text's looks. Code inside a line stands on the raised ground, its spaces as written. */
+.md-strong { font-weight: var(--weight-strong); }
+.md-emphasis { font-style: italic; }
+.md-struck { text-decoration: line-through; }
+.md-code {
+  padding: 0 var(--s4);
+  border-radius: var(--radius);
+  background: var(--raised);
+  white-space: pre-wrap;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* A link: its words on their own, whatever direction they are written in; a line under them while the pointer is on. */
+.md-link { color: var(--blue); cursor: pointer; unicode-bidi: isolate; }
+.md-link:hover { text-decoration: underline; }
+
+/* A picture of the folder, in the place of its words: never wider than the page, never enlarged; the words beside it
+   stand at its foot. */
+[data-picture] > img { max-width: 100%; vertical-align: text-bottom; }
+
+/* A block of code: a file's lines on the raised ground. HTML and the other lines the page does not read: dim, as
+   written. */
+.md-block {
+  padding: var(--s8) var(--s12);
+  border-radius: var(--radius);
+  background: var(--raised);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.md-line { min-height: var(--dline); white-space: pre; }
+.md-raw { color: var(--dim); white-space: pre-wrap; }
+
+/* A quote, a line at its left; a rule. */
+.md-quote { padding-left: var(--s12); border-left: 2px solid var(--line); color: var(--dim); }
+.md-rule { border-top: 1px solid var(--line); }
+
+/* A list: the browser's marks, dim, in the room at its left (more of it for a number of three digits); its items one
+   under the other, or apart when they are written so. */
+.md ul, .md ol { display: flex; flex-direction: column; gap: var(--s4); margin: 0; padding-left: var(--s24); }
+.md ol { padding-left: var(--s28); }
+.md ol.md-wide { padding-left: var(--s40); }
+.md .md-loose { gap: var(--s12); }
+.md li::marker { color: var(--dim); }
+.md li > .md-item { gap: var(--s4); }
+.md .md-loose > li > .md-item { gap: var(--s12); }
+
+/* A task: a small box in the mark's place, a check in it once done. */
+.md li.md-task { display: flex; gap: var(--s8); margin-left: calc(-1 * var(--s24)); }
+.md-task > .md-item { flex: 1 1 auto; }
+.md-box {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon);
+  height: var(--icon);
+  margin-top: 2px;
+  box-sizing: border-box;
+  border: 1px solid var(--dim);
+  border-radius: var(--radius);
+  color: var(--text);
+}
+.md-box > .icon { --sign: var(--s12); }
+
+/* A table: a line under each row, its words broken between words alone. */
+.md-table { overflow-x: auto; scrollbar-width: none; }
+.md-table table { border-collapse: collapse; overflow-wrap: normal; }
+.md-table :is(th, td) {
+  padding: var(--s4) var(--s16) var(--s4) 0;
+  border-bottom: 1px solid var(--line);
+  font-weight: inherit;
+  text-align: left;
+  vertical-align: top;
+}
+.md-table th { font-weight: var(--weight-strong); }
+.md-table .md-centre { text-align: center; }
+.md-table .md-right { text-align: right; }
+
+/* What was left out, under the file. */
+.file-page > :is(.diff-page, .diff-more) { margin-top: var(--s12); }

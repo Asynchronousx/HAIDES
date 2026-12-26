@@ -16,11 +16,14 @@ from typing import Callable, Iterable                                        # t
 
 from ade.adapters.fs_reader import FsReader                                  # link resolution, a folder's names
 from ade.adapters.git_place import GitPlaces                                 # a folder's repository, from the disk
-from ade.adapters.git_reader import EXECUTABLE, GitReader, GitResult         # raw git output; git's own name
+from ade.adapters.git_reader import EXECUTABLE, GitMissing, GitReader, GitResult  # raw git output; git's own name; none
+from ade.model.hostile_path import barred                                    # what never reaches the disk
+from ade.model.path_form import (LINUX, folded, inner, is_absolute, is_placeless, join, rooted, split,  # a path's
+                                 tidy, unslashed)                            # written forms
 from ade.model.paths import SESSION_FOLDER, OutsideRoot, is_inside, relative_to_root  # confinement; the folder's name
 from ade.model.session import Row                                            # a session
 from ade.model.state import Problem                                          # what the page is told
-from ade.usecases._asked import Asked, Closed, NoCheckout                    # git, asked where it may be
+from ade.usecases._asked import Asked, Closed, NoCheckout                    # git, where it may be asked
 
 GIT_KIND = EXECUTABLE                                                        # a git `Problem`'s kind: the tool's own name
 _LOCATE = ("rev-parse", "--show-toplevel", "--absolute-git-dir", "--show-prefix")  # top, git dir, prefix
@@ -74,31 +77,36 @@ class Checkout:
     outside: bool = False                                                    # not a repository
     picked: bool = False                                                     # a worktree picked in Files, not its own
     closed: str | None = None                                                # git is not run there, for this (`reason`)
+    missing: bool = False                                                    # there is no git on this machine
     home: str | None = None                                                  # under a pick, the session's own folder
 
 
-def written(cwd: str, prefix: str, root: str) -> str:
+def written(cwd: str, prefix: str, root: str, host: str = LINUX) -> str:
     """The root spelled as the row's folder spells it: `/home/u/p` for the folder `/home/u/p/sub` whose place under
     the root is `sub` (git's `--show-prefix`), whatever links the spelling goes through. The root itself when the
-    folder's spelling does not end in that place."""
+    folder's spelling does not end in that place, as names compare on `host`."""
     rel = prefix.strip("/")                                                  # `sub/` → `sub`; the root: ``
     if not rel:                                                              # the folder is the root
         return cwd                                                           # spelled as the row has it
-    return cwd[:-len(rel) - 1] or "/" if cwd.endswith("/" + rel) else root  # the same tail cut off, or the root
+    under = folded(cwd, host).endswith("/" + folded(rel, host))              # it ends in that place
+    return rooted(cwd[:-len(rel) - 1], cwd, host) if under else root         # the same tail cut off, or the root
 
 
-def respelled(paths: Iterable[str], spelled: str, root: str) -> frozenset[str]:
+def respelled(paths: Iterable[str], spelled: str, root: str, host: str = LINUX) -> frozenset[str]:
     """Paths under `spelled` moved onto `root`; any other path as written."""
     if spelled == root:                                                      # one spelling only
         return frozenset(paths)                                              # as written
-    return frozenset(posixpath.join(root, relative_to_root(spelled, p)) if is_inside(spelled, p) else p for p in paths)
+    return frozenset(posixpath.join(root, relative_to_root(spelled, p, host)) if is_inside(spelled, p, host) else p
+                     for p in paths)                                         # each under the one spelling
 
 
-def _located_lines(ran: GitResult) -> list[str] | None:
-    """The root, the git directory and the prefix `_LOCATE` printed, when it answered as a repository; else None."""
+def _located_lines(ran: GitResult, host: str = LINUX) -> list[str] | None:
+    """The root, the git directory and the prefix `_LOCATE` printed, when it answered as a repository; else None. The
+    two folders in the inner form of `host`'s paths."""
     lines = ran.stdout.decode("utf-8", "surrogateescape").split("\n")        # root, git directory, prefix, ""
-    ok = ran.code == 0 and len(lines) == 4 and lines[0].startswith("/") and lines[1].startswith("/")  # all there
-    return lines[:3] if ok else None                                         # or not a repository's answer
+    found = [*(inner(line, host) for line in lines[:2]), *lines[2:3]]        # the first two are folders
+    ok = ran.code == 0 and len(lines) == 4 and is_absolute(found[0], host) and is_absolute(found[1], host)  # all there
+    return found if ok else None                                             # or not a repository's answer
 
 
 class Locator:
@@ -107,16 +115,27 @@ class Locator:
     form)."""
 
     def __init__(self, git: GitReader, fs: FsReader):
-        """The two readers it asks; no pick is read until `use_picks`."""
+        """The two readers it asks; no pick is read until `use_picks`, no other system's paths until `use_host`."""
         self._fs, self._places = fs, GitPlaces(fs)                           # the disk; which repository is where on it
         self._asked = Asked(git, self._places)                               # git, kept there alone
         self._resolved: dict[str, str] = {}                                  # folder as written → resolved, once each
         self._picks: Callable[[str], str | None] = lambda key: None          # a session's picked worktree
+        self._host: Callable[[], str] = lambda: LINUX                        # whose paths these are
 
     def use_picks(self, picks: Callable[[str], str | None]) -> None:
         """Read each session's pick through `picks` (its key → the worktree Files shows, as git lists its folder, or
         None for its own; W: `Changes` hands it a reader of the shared view, once)."""
         self._picks = picks                                                  # asked at every `locate`
+
+    def use_host(self, host: Callable[[], str]) -> None:
+        """Read the system whose paths these are through `host` (`ViewHub.host`, which the launcher names once)."""
+        self._host = host                                                    # asked at every read
+        self._asked.use_host(host)                                           # and before every run of git
+
+    @property
+    def host(self) -> str:
+        """The system whose paths these are, as `usecases.worked_folders` asks it too."""
+        return self._host()                                                  # as named now
 
     async def locate(self, row: Row) -> Checkout:
         """The checkout the row's reads go to: under a pick, the picked worktree's (git run in its folder, which is
@@ -124,12 +143,16 @@ class Locator:
         folder = self._picks(row.key)                                        # the worktree Files shows, if another
         if folder is None:                                                   # the session's own
             return await self.locate_own(row)                                # as before the switch
-        home = posixpath.normpath(row.cwd)                                   # whose worktrees may be asked in
+        home = tidy(row.cwd, self.host)                                      # whose worktrees may be asked in
         return replace(await self._located(folder, WORKTREE_SHOWN, home), picked=True, home=home)  # its answer there
 
     async def locate_own(self, row: Row) -> Checkout:
         """The row's own checkout, whatever is picked (`_located` in its folder)."""
-        return await self._located(posixpath.normpath(row.cwd), SESSION_FOLDER)  # one spelling of the folder
+        return await self.locate_folder(row.cwd)                             # as any folder a session runs in
+
+    async def locate_folder(self, folder: str) -> Checkout:
+        """The checkout of a folder that a session runs in, or is about to."""
+        return await self._located(tidy(folder, self.host), SESSION_FOLDER)  # one spelling of the folder
 
     def shown_folder(self, row: Row) -> str:
         """The folder Files shows for the row: the picked worktree's top, or the session's own folder."""
@@ -138,7 +161,7 @@ class Locator:
     async def checkout_of(self, folder: str) -> str | None:
         """The top of the checkout that holds `folder`, links resolved, as the disk shows it: no git is run, whatever
         the folder; None outside any repository, and for one that has no files."""
-        place = await self._places.holding(folder)                           # a few looks at the disk
+        place = await self._places.holding(folder, self.host)                # a few looks at the disk
         return None if place is None or place.bare else place.top            # its top, or none
 
     async def ask(self, where: Checkout, subcommand: str, *args: str) -> GitResult:
@@ -155,8 +178,8 @@ class Locator:
     async def _located(self, cwd: str, named: str, home: str | None = None) -> Checkout:
         """A folder's checkout: `git rev-parse --show-toplevel --absolute-git-dir --show-prefix` in it (git prints
         the root with its links resolved, and where the folder lies under it); outside a repository, where git may not
-        be asked (`home`: the session's own folder, for another one than that), or when git cannot answer, the folder
-        itself resolved on disk, with the reason (`named`: how a note names the folder)."""
+        be asked (`home`: the session's own folder, for another one than that), where there is no git, or when git cannot
+        answer, the folder itself resolved on disk, with the reason (`named`: how a note names the folder)."""
         try:
             ran = await (self._asked.own(cwd, *_LOCATE) if home is None      # the session's own; bounded, read-only
                          else self._asked.run(cwd, home, *_LOCATE))          # another, where it may be asked
@@ -165,12 +188,15 @@ class Locator:
                                                                         str(error)), True)  # the folder itself
         except Closed as error:                                              # a repository that git would obey
             return Checkout(await self._folder(cwd), cwd, None, closed=reason(error))  # its files alone
-        except OSError as error:                                             # no git, or the folder is gone
-            return Checkout(await self._folder(cwd), cwd, None, problem(f"git cannot run in {named}",
-                                                                        str(error)))  # the system's words on hover
-        lines = _located_lines(ran)                                          # root, git directory, prefix
+        except GitMissing:                                                   # there is no git on this machine
+            return Checkout(await self._folder(cwd), cwd, None, missing=True)  # its files alone
+        except OSError as error:                                             # the folder is gone, or git cannot start
+            gone = isinstance(error, FileNotFoundError) and str(error.filename) == cwd  # the words of Files for it
+            return Checkout(await self._folder(cwd), cwd, None, problem(f"{named} is gone" if gone else
+                                                                        f"git cannot run in {named}", str(error)))
+        lines = _located_lines(ran, self.host)                               # root, git directory, prefix
         if lines:                                                            # a repository
-            return Checkout(lines[0], written(cwd, lines[2], lines[0]), lines[1])  # its facts
+            return Checkout(lines[0], written(cwd, lines[2], lines[0], self.host), lines[1])  # its facts
         if ran.code is not None and NOT_A_REPOSITORY in ran.stderr:          # outside any repository
             return Checkout(await self._folder(cwd), cwd, None, problem(f"{named}: {NOT_A_REPOSITORY}",
                                                                         ran.stderr), True)  # the folder itself
@@ -188,11 +214,15 @@ class Locator:
 
     async def confine(self, root: str, path: str) -> str:
         """`path` (absolute, or relative to `root`) relative to `root` after every link was followed; `OutsideRoot`
-        when it leaves it: a link out, a climb out, an absolute path elsewhere, an empty path or one with a NUL."""
+        when it leaves it: a link out, a climb out, an absolute path elsewhere, an empty path or one with a NUL, and,
+        before the disk is asked, a text that must not be looked up (`hostile_path.barred`)."""
         if not isinstance(path, str) or not path or "\0" in path:            # nothing, or not one path
             raise OutsideRoot(f"not a path of the checkout: {path!r}")       # refused, named
-        full = path if path.startswith("/") else posixpath.join(root, path)  # absolute, as asked or under the root
-        return relative_to_root(root, await self._real(full.rstrip("/") or "/", root))  # refused when outside
+        full = join(root, inner(path, self.host), host=self.host)            # absolute, as asked or under the root
+        if is_placeless(full, self.host) or barred(full, self.host, near=root):  # never even looked up
+            raise OutsideRoot(f"not a path of the checkout: {path!r}")       # refused, named; the disk is not asked
+        real = await self._real(unslashed(full, self.host), root)            # every link followed
+        return relative_to_root(root, real, self.host)                       # refused when outside
 
     async def _real(self, path: str, root: str) -> str:
         """`path` with every link followed. A path that does not exist (a deleted file) is its longest existing
@@ -202,7 +232,7 @@ class Locator:
             try:
                 real = await self._fs.resolve(path)                          # every link followed
             except FileNotFoundError:                                        # not there (or a link to nowhere)
-                path, name = posixpath.split(path)                           # its folder, its name
+                path, name = split(path, self.host)                          # its folder, its name
                 if name in ("", ".", ".."):                                  # a climb past what does not exist
                     raise OutsideRoot("climbs out of a folder that does not exist")  # no path the app resolved
                 tail.append(name)                                            # placed after its folder

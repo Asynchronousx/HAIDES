@@ -42,9 +42,25 @@ def test_forget_all_forgets_every_hidden_entry_and_says_the_one_claude_code_refu
         removed = [line.argv[2] for line in rig.cli.lines if line.argv[1] == "rm"]  # the deletes run
         return answer, removed, sorted(rig.adapters.record.record.entries)
     answer, removed, left = asyncio.run(body())
-    assert answer == {"ok": True, "result": {"forgotten": [sid(LOW), sid(TOP)],
+    assert answer == {"ok": True, "result": {"forgotten": [sid(LOW), sid(TOP)], "left": 1,
                                              "failed": [{"session_id": sid(MID), "error": REFUSED}]}}
     assert removed == [MID] and left == [sid(MID)]                           # only the listed one asked; kept
+
+
+def test_forget_all_forgets_what_the_panel_showed_and_nothing_hidden_meanwhile(tmp_path):
+    # Catches: a session hidden while the panel stood open, or one of more than the panel lists, forgotten unseen; one
+    # restored meanwhile said as a failure.
+    async def body():
+        rig = await three_hidden(tmp_path)                                   # hidden: LOW, MID, TOP
+        rig.cli.entries = []; await rig.sessions.poll_once()                 # none is listed: no delete to run
+        shown = [sid(MID), sid(TOP)]                                         # LOW came after the panel was read
+        await rig.table.call("restore", {"session_id": sid(TOP)}, PAGE_CALLER)  # brought back by another window
+        answer = await rig.table.call("forget-all", {"session_ids": shown}, PAGE_CALLER)
+        none = await rig.table.call("forget-all", {"session_ids": []}, PAGE_CALLER)  # a panel that listed nothing
+        return answer, none, sorted(rig.adapters.record.record.entries)
+    answer, none, kept = asyncio.run(body())
+    assert answer == {"ok": True, "result": {"forgotten": [sid(MID)], "failed": [], "left": 1}}
+    assert none["result"]["forgotten"] == [] and kept == sorted([sid(LOW), sid(TOP)])
 
 
 def test_forget_all_is_a_persons_command_and_with_nothing_hidden_forgets_nothing(tmp_path):
@@ -57,6 +73,6 @@ def test_forget_all_is_a_persons_command_and_with_nothing_hidden_forgets_nothing
         await empty.sessions.load_record(); await empty.sessions.poll_once()
         return outside, kept, await empty.table.call("forget-all", {}, PAGE_CALLER)
     outside, kept, none = asyncio.run(body())
-    assert outside == {"ok": False, "error": "forget-all: a person's command, refused at the control endpoint"}
+    assert outside == {"ok": False, "error": "forget-all: only the person does this, in HAIDES's window"}
     assert kept == [sid(LOW), sid(MID), sid(TOP)]                            # all three still there
-    assert none == {"ok": True, "result": {"forgotten": [], "failed": []}}
+    assert none == {"ok": True, "result": {"forgotten": [], "failed": [], "left": 0}}

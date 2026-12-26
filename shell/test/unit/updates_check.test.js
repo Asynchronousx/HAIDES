@@ -6,6 +6,7 @@ const test = require('node:test');                                           // 
 const assert = require('node:assert/strict');                               // exact comparisons
 const updates = require('../../updates');                                    // under test
 const words = require('../../words');                                        // the words said
+const { slashed } = require('./fakes');                                      // a path as a made-up disk writes it
 const { APPDIR, APPIMAGE, FEED, INFO, fakeLibrary, rig, settle } = require('./update_fakes');  // the stand-ins
 
 test('no feed file in the resources: off at once, the library never loaded', async () => {
@@ -100,13 +101,31 @@ test('the package rule: APPIMAGE and APPDIR inherited from an outer AppImage, ex
   const env = { APPIMAGE: '/home/made/Apps/Other.AppImage', APPDIR: '/tmp/.mount_OtherX' };  // the outer one's
   const { o, lib } = rig({ env, execPath: '/opt/HAIDES/ade' });              // the deb's own executable
   o.resourcesPath = '/opt/HAIDES/resources';                                 // the deb's resources
-  o.fsys.existsSync = (file) => file === '/opt/HAIDES/resources/app-update.yml';  // its feed
-  assert.deepEqual(await updates.create(o).check(), { state: 'available', version: '0.1.1' });
-  assert.deepEqual(lib.made.map((m) => m.kind), ['deb']);                    // the check's class, not the AppImage's
+  o.fsys.existsSync = (file) => slashed(file) === '/opt/HAIDES/resources/app-update.yml';  // its feed
+  assert.deepEqual(await updates.create(o).check(), { state: 'available', version: '0.1.1', page: true });  // no install
+  assert.deepEqual(lib.made.map((m) => m.kind), ['common']);                 // a check's class, not the AppImage's
   for (const near of [`${APPDIR}-other/ade`, '/tmp/.mount_adeX']) {          // a sibling named alike, the folder's prefix
     const again = rig({ execPath: near });                                   // not inside APPDIR
     await updates.create(again.o).check();                                   // asked
-    assert.deepEqual(again.lib.made.map((m) => m.kind), ['deb'], near);      // a system package
+    assert.deepEqual(again.lib.made.map((m) => m.kind), ['common'], near);   // a system package
+  }
+});
+
+test('a package of the second and of the third host: checked by the class that belongs to no system, its page opened', async () => {
+  // Catches: the second host's own updater taken hold of (it refuses an app that nobody signed), an installer fetched and
+  // started by the app itself, a line that promises an install, or a press on it that does nothing.
+  for (const [execPath, resourcesPath] of [['/Applications/HAIDES.app/Contents/MacOS/HAIDES', '/Applications/HAIDES.app/Contents/Resources'],
+    ['C:\\Users\\made\\AppData\\Local\\Programs\\haides\\HAIDES.exe', 'C:\\Users\\made\\AppData\\Local\\Programs\\haides\\resources']]) {
+    const { o, lib, opened, calls } = rig({ env: {}, execPath, repository: 'https://github.com/made/up' });  // no AppImage's names
+    Object.assign(o, { resourcesPath });                                     // where that package has them
+    o.fsys.existsSync = (file) => slashed(file) === `${slashed(resourcesPath)}/app-update.yml`;  // a release's
+    const u = updates.create(o);                                             // one window
+    assert.deepEqual(await u.check(), { state: 'available', version: '0.1.1', page: true });  // the line: «download»
+    const page = 'https://github.com/made/up/releases/latest';               // the release's own
+    assert.deepEqual(await u.install(), { state: 'page', url: page });       // pressed
+    await settle();                                                          // the opener's turn
+    assert.deepEqual([lib.made.map((m) => m.kind), opened, lib.calls], [['common'], [page], [['check', 'common']]]);
+    assert.deepEqual(calls, [['load']]);                                     // nothing fetched, replaced or started
   }
 });
 

@@ -1,6 +1,6 @@
 """Restart is pressed twice («Restart asks, stop does not»), in headless Chrome on
 the fake app with the scene `waits`, the calm row `NEW` selected and the focus in the list: `r` once sends nothing and
-the row's second line reads `r again to restart · esc` in place of its words; `r` again within five seconds sends one
+the row's second line reads `r again to restart · esc cancel` in place of its words; `r` again within five seconds sends one
 `restart`; any other key only cancels (`s` stops nothing; Esc sends nothing, not even `unfold`); five seconds cancel
 it; another page on the same backend shows the row's own words throughout. No session is started.
 
@@ -63,7 +63,7 @@ def test_restart_asks_for_a_second_press(tmp_path, request):
     """Every case, read once, then judged."""
     seen = run_pair(tmp_path, request, ("waits",), checks)                   # one run
     print(f"seen: {json.dumps(seen, ensure_ascii=False)}")                   # every value, before any is judged
-    pending, words = "waits · r again to restart · esc", "waits"  # the two lines (at rest: the folder alone)
+    pending, words = "waits r again to restart · esc cancel", "waits"        # beside the folder; at rest: that alone
     # Catches: a restart sent at one press, or the pending line drawn on another page.
     assert seen["once"] == [[], pending, words]
     # Catches: the second press lost, or sent twice.

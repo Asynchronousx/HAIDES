@@ -1,0 +1,36 @@
+name = "opener"
+label = "Opener"
+program = "opener"
+versions = []
+
+[lines]
+start = ["--session", "{id}"]
+prompt = ["--session", "{id}", "--prompt={prompt}"]
+resume = ["--session", "{id}"]
+
+[id]
+from = "ours"
+shape = "{hex:8}"
+
+[models]
+list = ["models"]
+read = "table"
+id = "{provider}/{model}"
+name = "model"
+group = "provider"
+before = ["make", '{"id":"{id}","model":"{bare}","provider":"{provider}","folder":"{folder}"}']
+before_effort = ["make", """{"id":"{id}","model":"{bare}","provider":"{provider}","effort":"{effort}",\
+                 "folder":"{folder}"}"""]
+ready = ["has", "{folder}"]
+setup = "opener login"
+
+[models.set]
+file = "settings.json"
+here = ".opener/settings.json"
+provider = "provider"
+model = "model"
+effort = "effort"
+
+[account]
+variable = "OPENER_HOME"
+folder = ".opener"

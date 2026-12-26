@@ -5,15 +5,14 @@ app leaves no folder behind. Nothing here runs `claude`: `ade commands` only rea
 """
 import asyncio                                                               # the processes
 import json                                                                  # the printed table
-import os                                                                    # the child's environment
 import signal                                                                # the end
 import sys                                                                   # this interpreter
 import time                                                                  # a bounded wait
 from pathlib import Path                                                     # the repository, the file
 
-from tests.desktop_rig import reads_runtime                                  # the child finds the file as the host reads
-from tests.fakes.scenes.control import LINE
-from tests.fakes.scenes.unwritable_runtime import REASON                     # how the system says a folder cannot be made                                  # the scene's line on standard error
+from tests.desktop_rig import child_env, own_folders                         # the test's own folders
+from tests.desktop_rig import fake_app as in_folders                         # the fake app over them
+from tests.fakes.scenes.control import LINE                                  # the scene's line on standard error
 
 REPO = Path(__file__).resolve().parents[2]                                   # the repository's root
 
@@ -49,18 +48,20 @@ async def ended(app) -> int:
             await app.wait()                                                 # reaped
 
 
-def test_ade_commands_in_a_child_process_prints_the_table(tmp_path):
+def test_ade_commands_in_a_child_process_prints_the_table(tmp_path, monkeypatch):
     # Catches: a backend whose control route answers 404 (the client would say «not a command's answer»), a client
     # that cannot find the backend by its file, and a fake app that leaves its folder behind.
+    env, made = child_env(own_folders(monkeypatch, tmp_path)), tmp_path / "made"  # the test's own folders, for both
+    made.mkdir()                                                             # where the fake app makes its own folder
+    env["TMPDIR"] = str(made)                                                # told so; no calling session: a script
+
     async def body():
-        app = await fake_app("control")                                      # says where the file goes
+        app = await in_folders(env, "xdg_runtime", "control")                # says where the file goes
         try:
             path = Path((await line(app.stderr)).split(" ", 1)[1])           # `CONTROL <path>`
             await line(app.stdout)                                           # `ADDRESS …`: served
             assert await appears(path), "no control file while the backend serves"
-            env = {**os.environ, "HOME": str(path.parents[2]),               # the host's reader finds the file
-                   **reads_runtime(path.parent, tmp_path)}
-            env.pop("CLAUDE_CODE_SESSION_ID", None)                          # a script, not a session
+            assert [p.name.startswith("ade-fake-app-") for p in made.iterdir()] == [True]  # its folder is there
             child = await asyncio.create_subprocess_exec(sys.executable, "-m", "ade", "commands", cwd=str(REPO),
                                                          env=env, stdout=asyncio.subprocess.PIPE,
                                                          stderr=asyncio.subprocess.PIPE)  # `ade commands`
@@ -73,9 +74,9 @@ def test_ade_commands_in_a_child_process_prints_the_table(tmp_path):
     code, out, err, app_code, path = asyncio.run(body())
     answer = json.loads(out)                                                 # what a calling session reads
     assert code == 0 and err == "" and answer["ok"] is True, (code, err)     # the table answered
-    assert len(answer["result"]) == 81 and answer["result"][0]["name"] == "about"  # every command, `about` first
+    assert len(answer["result"]) == 115 and answer["result"][0]["name"] == "about"  # every command, `about` first
     assert app_code == 0 and not path.exists()                               # a clean end, the file removed
-    assert not path.parents[2].exists()                                      # the fake app's folder gone too
+    assert list(made.iterdir()) == []                                        # the fake app's folder gone too
 
 
 def test_an_unwritable_runtime_folder_leaves_the_backend_serving_and_says_so():
@@ -95,7 +96,7 @@ def test_an_unwritable_runtime_folder_leaves_the_backend_serving_and_says_so():
     assert address.startswith("ADDRESS http://127.0.0.1:")                   # served all the same
     port = address.split(":")[2].split("/")[0]                               # its port
     assert said == (f"haides runs on 127.0.0.1, port {port}; its window was opened; outside control is off: the "
-                    f"control file could not be written ({REASON}). Ctrl+C here "
+                    "control file could not be written (Not a directory: /dev/null/ade-made-up/ade). Ctrl+C here "
                     "ends haides; the sessions keep running.")
     assert code == 0                                                         # a clean end
 

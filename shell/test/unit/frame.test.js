@@ -17,16 +17,22 @@ test('own: no system title bar, the overlay in the ground with its symbols in di
   assert.deepEqual(frame.options(frame.SYSTEM, LOOK), {});                   // today's window
 });
 
-test('the value: the second host is always system; else the word when exactly own or system; else the default', () => {
-  // Catches: the second host given a frame it has no overlay for, a word half-read (`OWN`, ` own`), or no way back.
+test('on the second host the overlay is told the bar\'s height alone: its buttons have the system\'s colours', () => {
+  // Catches: the system's buttons left at the height of a title bar that is not there, or a window that is given none
+  // (the page would draw under them), and the third host treated as the second.
+  assert.deepEqual(frame.options(frame.OWN, LOOK, 'macos'), { titleBarStyle: 'hidden', titleBarOverlay: { height: 36 } });
+  assert.deepEqual(frame.options(frame.SYSTEM, LOOK, 'macos'), {});          // the system's own title bar
+  assert.deepEqual(frame.options(frame.OWN, LOOK, 'windows'), frame.options(frame.OWN, LOOK));  // as the first
+});
+
+test('the value: the word when exactly own or system; else the default', () => {
+  // Catches: a word half-read (`OWN`, ` own`), or no way back to the system's own frame.
   const v = frame.VARIABLE;                                                  // the variable's name
   assert.equal(v, 'ADE_SHELL_FRAME');                                        // as the person types it
-  assert.equal(frame.chosen({ [v]: 'own' }, 'macos'), frame.SYSTEM);         // the second host
-  assert.equal(frame.chosen({ [v]: 'own' }, 'linux'), frame.OWN);            // the word
-  assert.equal(frame.chosen({ [v]: 'system' }, 'linux'), frame.SYSTEM);      // the other word
-  assert.equal(frame.chosen({ [v]: 'own' }), frame.OWN);                     // no host: the first
+  assert.equal(frame.chosen({ [v]: 'own' }), frame.OWN);                     // the word
+  assert.equal(frame.chosen({ [v]: 'system' }), frame.SYSTEM);               // the other word
   for (const word of ['OWN', ' own', 'own ', 'native', '', undefined]) {     // anything else
-    assert.equal(frame.chosen({ [v]: word }, 'linux'), frame.DEFAULT, String(word));  // ignored
+    assert.equal(frame.chosen({ [v]: word }), frame.DEFAULT, String(word));  // ignored
   }
   assert.equal(frame.DEFAULT, frame.OWN);                                    // the default: no system title bar
 });
@@ -41,6 +47,10 @@ test('the repaint: own sets the overlay and the background; system only the back
   const system = new BrowserWindow({});                                      // the system's frame
   frame.repaint(system, frame.SYSTEM, LOOK);                                 // repainted
   assert.deepEqual([system.overlays, system.backgrounds], [[], ['#20282a']]);  // no overlay to paint
+  const second = new BrowserWindow({});                                      // the second host's
+  second.setTitleBarOverlay = undefined;                                     // Electron has no such call there
+  frame.repaint(second, frame.OWN, LOOK, 'macos');                           // its buttons are the system's
+  assert.deepEqual([second.overlays, second.backgrounds], [[], ['#20282a']]);  // the ground alone
   const gone = new BrowserWindow({});                                        // closed
   gone.destroy();                                                            // gone
   frame.repaint(gone, frame.OWN, LOOK);                                      // nothing to paint
@@ -52,8 +62,8 @@ test('with no display (Chromium headless) the frame is the system\'s whatever th
   const { FakeApp } = require('./electron_fakes');                           // a command line as Chromium parsed it
   const line = (switches) => new FakeApp({ switches }).commandLine;          // its switches
   const v = frame.VARIABLE;                                                  // the variable's name
-  assert.equal(frame.chosen({ [v]: 'own' }, 'linux', line(['ozone-platform=headless'])), frame.SYSTEM);  // no display
-  assert.equal(frame.chosen({}, 'linux', line(['ozone-platform=headless', 'disable-gpu'])), frame.SYSTEM);  // default
-  assert.equal(frame.chosen({}, 'linux', line(['ozone-platform=wayland'])), frame.OWN);  // a display: the default
-  assert.equal(frame.chosen({ [v]: 'system' }, 'linux', line([])), frame.SYSTEM);  // no switch: the word
+  assert.equal(frame.chosen({ [v]: 'own' }, line(['ozone-platform=headless'])), frame.SYSTEM);  // no display
+  assert.equal(frame.chosen({}, line(['ozone-platform=headless', 'disable-gpu'])), frame.SYSTEM);  // default
+  assert.equal(frame.chosen({}, line(['ozone-platform=wayland'])), frame.OWN);  // a display: the default
+  assert.equal(frame.chosen({ [v]: 'system' }, line([])), frame.SYSTEM);     // no switch: the word
 });

@@ -2,6 +2,7 @@
 that is gone; the parent's lines read through the event loop on a pipe of the test's own (never this process's
 standard input); which standard inputs the loop can read. Every stream here is made by the test."""
 import asyncio                                                               # the loop that reads
+import json                                                                  # a window as it is told
 import os                                                                    # the test's own pipes
 import socket                                                                # a socket as standard input
 import threading                                                             # two writers at once
@@ -12,7 +13,7 @@ import pytest                                                                # a
 from ade.adapters.parent_link import ParentLink, readable                    # under test
 from tests.fakes.log import FakeLog                                          # what is said
 
-URL = "http://127.0.0.1:1/made-up-code"                                     # a made-up one-time address
+URL = "http://127.0.0.1:1/made-up-code"                                      # a made-up one-time address
 
 
 class Recorder:
@@ -45,6 +46,30 @@ def test_one_address_is_one_write_of_the_whole_line_then_a_flush():
     out = Recorder()                                                         # the parent's end
     ParentLink(FakeLog(), out=out).say_address(URL)                          # one line
     assert out.writes == [f"ADDRESS {URL}\n"] and out.flushes == 1           # whole, then out
+
+
+def test_what_an_end_would_cost_is_a_line_of_its_own_kind():
+    # Catches: a number that reaches the parent in a line it takes for an address, or stays in a buffer.
+    out = Recorder()                                                         # the parent's end
+    link = ParentLink(FakeLog(), out=out)                                    # under test
+    link.say_losing(2), link.say_losing(0)                                   # work, then none
+    assert out.writes == ["LOSING 2\n", "LOSING 0\n"] and out.flushes == 2   # whole, each out at once
+
+
+def test_who_waits_for_the_person_is_a_line_of_its_own_kind():
+    # Catches: the number of those who wait taken for the number of those who would lose something.
+    out = Recorder()                                                         # the parent's end
+    link = ParentLink(FakeLog(), out=out)                                    # under test
+    link.say_need_you(2), link.say_need_you(0)                               # two, then none
+    assert out.writes == ["NEED_YOU 2\n", "NEED_YOU 0\n"] and out.flushes == 2  # whole, each out at once
+
+
+def test_a_parent_gone_hears_no_number_either():
+    # Catches: a broken pipe raised into the read of the rows, which would end the list.
+    log = FakeLog()                                                          # what is said
+    link = ParentLink(log, out=Recorder(fails=True))                         # the parent closed its end
+    link.say_losing(1), link.say_address(URL), link.say_losing(0)            # dropped, no error
+    assert log.events == [("parent.gone", {"error": "BrokenPipeError"})]     # once
 
 
 def test_two_threads_writing_at_once_never_share_a_line():
@@ -163,3 +188,48 @@ class _Closed:
     def fileno(self) -> int:
         """As a closed stream answers."""
         raise ValueError("I/O operation on closed file")                     # no descriptor
+
+
+def test_the_windows_there_are_to_be_and_the_one_to_raise_are_a_line_each():
+    # Catches: a title with a line break or another script's letters that breaks the line in two for the parent.
+    out = Recorder()                                                         # the parent's end
+    link = ParentLink(FakeLog(), out=out)                                    # under test
+    said = [{"id": "madeup/00000001", "title": "a «name»\nof two lines"}]    # as a person may write one
+    link.say_apart(said), link.say_raise("madeup/00000001"), link.say_raise(""), link.say_apart([])
+    first, *rest = out.writes                                                # whole lines
+    assert first.startswith("APART ") and first.count("\n") == 1 and first.isascii()  # one line, whatever it holds
+    assert json.loads(first[6:]) == said                                     # read back as it was
+    assert rest == ['RAISE "madeup/00000001"\n', 'RAISE ""\n', "APART []\n"] and out.flushes == 4
+
+
+def test_the_parents_word_that_a_window_closed_is_told_by_its_id():
+    # Catches: a window's end that nobody hears of; a stray line that ends a session's window, or the reader.
+    async def body():
+        reader, writer = os.pipe()                                           # the parent's end is ours
+        told, ended = [], asyncio.Event()                                    # what was told; the end
+        link = ParentLink(FakeLog(), out=Recorder(), source=os.fdopen(reader, "rb"))  # under test
+        link.use_closed(told.append)                                         # as the launcher does
+        await link.listen(ended.set, lambda: None)                           # reads from now on
+        os.write(writer, b'closed "one"\nclosed\nclosed {"id": 1}\nclosed "\nclosed "two"\nclosing "three"\n')
+        os.close(writer)                                                     # and its end
+        await asyncio.wait_for(ended.wait(), 5)                              # everything was read
+        assert told == ["one", "two"]                                        # the two that name one
+        link.close()                                                         # given back
+    asyncio.run(body())
+
+
+def test_the_parents_word_that_a_person_closed_a_window_is_told_apart_from_one_that_is_gone():
+    # Catches: a session hidden because its window died, or given back to the list when its person closed it.
+    async def body():
+        reader, writer = os.pipe()                                           # the parent's end is ours
+        gone, hidden, ended = [], [], asyncio.Event()                        # what was told; the end
+        link = ParentLink(FakeLog(), out=Recorder(), source=os.fdopen(reader, "rb"))  # under test
+        link.use_closed(gone.append)                                         # as the launcher does
+        link.use_hide(hidden.append)
+        await link.listen(ended.set, lambda: None)                           # reads from now on
+        os.write(writer, b'hide "one"\nhide\nhide 7\nhides "x"\nclosed "two"\nhide "three"\n')
+        os.close(writer)                                                     # and its end
+        await asyncio.wait_for(ended.wait(), 5)                              # everything was read
+        assert (hidden, gone) == (["one", "three"], ["two"])                 # each to its own
+        link.close()                                                         # given back
+    asyncio.run(body())

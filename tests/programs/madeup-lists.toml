@@ -1,0 +1,39 @@
+name = "madeup-lists"
+label = "Made up, with a list"
+program = "madeup"
+versions = []
+marks = ["MADEUP_SESSION"]
+
+[sessions]
+list = ["sessions"]
+attach = ["attach", "{id}"]
+start = ["start"]
+prompt = ["start", "--", "{prompt}"]
+stop = ["stop", "{id}"]
+delete = ["delete", "{id}"]
+output = ["output", "{id}"]
+at = "sessions"
+id = "id"
+state = "doing.now"
+reason = "doing.for"
+name = "title"
+folder = "folder"
+started = "began"
+updated = "changed"
+process = "pid"
+states = { busy = "working", waiting = "blocked" }
+reasons = { approval = "permission", choice = "question", login = "auth" }
+
+[lines]
+overview = ["overview"]
+
+[models]
+list = ["models"]
+read = "lines"
+model = ["--model", "{model}"]
+
+[account]
+variable = "MADEUP_HOME"
+folder = ".madeup"
+login = ["login"]
+status = ["login", "status"]

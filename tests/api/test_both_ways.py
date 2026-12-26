@@ -1,18 +1,15 @@
 """One table and two ways in: every command answers the same through the page's route and through the
 control endpoint, except these differences, each asserted here by its name: a person's start runs in
 the pane and is never capped, a caller's runs without a pty under the cap; the person's commands are refused at the
-control endpoint; a caller's command is noticed and logged; a caller's view change and `keys` wait for the quiet
-period; a delete is the same command either way (the confirmation is the page's).
+control endpoint; a caller's command is noticed and logged; a caller's view change waits for the quiet period.
 """
 import asyncio                                                               # the in-process servers
 from dataclasses import replace                                              # a cap set for one test
 from pathlib import Path                                                     # the fixtures' home
 
-from ade.model.command import Kind                                           # the kinds
-from ade.model.driving import Refusal                                        # the quiet period's words
 from ade.model.settings import Settings                                      # the defaults
 from ade.usecases.commands import FAMILIES                                   # every family's specs
-from ade.usecases.commands.table import PAGE_CALLER, Caller, Via             # the two ways in
+from ade.usecases.commands.table import PAGE_CALLER, QUIET, Caller, Via             # the two ways in
 from tests.api.control_served import served_with_control                     # the page and the endpoint, one port
 from tests.fakes.app import fake_adapters                                    # the fakes
 from tests.usecases.rig import Rig, entry                                    # the real wiring, the table called directly
@@ -31,31 +28,52 @@ ARGS = {                                                                     # v
     "reveal-file": {"path": "a.py"}, "open-default": {"path": "a.py"},       # a Files row's two acts
     "wing": {"wing": "bar", "shown": True}, "collapse": {"section": "files", "collapsed": True},
     "palette": {"name": "dark"}, "font": {"family": "x"}, "size": {"px": 14}, "corners": {"value": "round"},
+    "style": {"value": "minimal"},                                           # the signs as thin lines
     "edge-peek": {"value": "off"},                                           # the edge peek off
-    "colours": {"value": "coloured"},                                        # the coloured labels
     "import-palette": {"source": "file", "value": "/x.json"}, "start": {"folder": "relative/x"},
     "stop": {"session": "00000001"}, "restart": {"session": "00000001"}, "delete": {"session": "00000001"},
-    "keys": {"session": "00000001", "text": "x"}, "tab": {"tab": "diff"}, "widths": {"file": 600},
+    "tab": {"tab": "diff"}, "widths": {"file": 600},
     "diff-unfold": {"path": "a.py", "unfolded": True},                       # one file of the Diff tab
     "worktree": {"path": "/home/user/x"}, "worktrees": {"session": "00000001"},  # a worktree; the session's
     "hide": {"session": "00000003"}, "restore": {"session_id": "00000000-0000-4000-8000-0000000000ff"},  # by its id
     "forget": {"session_id": "00000000-0000-4000-8000-0000000000ff"},
     "rename": {"session": "00000002", "label": "made-up label"},             # the app's own label
     "pin": {"session": "00000002", "pinned": True},                          # on top of the list
-    "filter-folder": {},                                                     # every folder again
+    "move": {"session": "00000003", "before": "00000001"},                   # put by hand above another
+    "filter-folder": {}, "filter-source": {}, "filter-working": {"on": False}, "filter-leading": {"on": False}, "filter-clis": {"on": False},  # every folder, account, session again
+    "group": {"session": "00000003", "with": "00000001"}, "ungroup": {"group": "group:1"},  # the two in one; its end
+    "group-move": {"group": "group:1", "before": "00000002"}, "group-set": {"group": "group:1", "folded": True},
     "adopt": {"session": "00000001"},                                        # taken as the app's own
     "end-shell": {"slot": 0},                                                # the drawer's ✕: no shell runs there
     "resumable": {"folder": "/home/user/project-1"},                         # the panel's past conversations
+    "start-choice": {"folder": "/home/user/project-1"},                      # what a start begins with there
     "resume": {"session_id": "00000000-0000-4000-8000-0000000000ff", "folder": "relative/x"},  # refused at once
     "account": {}, "account-login": {},                                      # the account row's two, no argument
+    "account-add": {"name": "made-up", "folder": "/home/user/.claude-made-up"},  # one more account
+    "account-rename": {"source": "made-up", "name": "other"},                # called something else
+    "account-default": {"source": "made-up"},                                # what a start of the person's runs on
+    "account-cancel": {},                                                    # no sign-in runs: refused in words
+    "account-forget": {"source": "made-up"},                                 # and it goes again
+    "reference": {"path": "a.py", "first": 1},                               # a line of a file, for the input
+    "dropped": {"paths": ["/home/user/a.png"]},                              # a file dropped on the session
+    "file-formatted": {"session": "00000001", "path": "a.md"},               # a Markdown file (which one: the setting)
+    "file-view": {"kind": "markdown", "value": "text"},                      # that kind's other view
+    "file-picture": {"session": "00000001", "path": "a.png"},                # a picture
     "trust": {"session_id": "00000000-0000-4000-8000-0000000000ff", "folder": "relative/x"},  # refused at once
+    "lead-on": {"session": "00000001"}, "lead-yes": {"session": "00000001", "kind": "account"}, "lead-no": {"session": "00000001", "kind": "account"},
+    "lead-words": {"session": "00000001"},  # who leads; a yes to it
+    "out": {"session": "00000001"}, "back": {"session": "00000001"},         # a session's own window
 }
-STATED = {"keys-switch", "setting", "folders", "pick-folder", "bring", "forget", "forget-all", "shell", "open-shell",
-          "end-shell", "resumable", "resume", "trust", "account", "account-login",  # a person's: refused at the
-          "agent-view-close", "open-default", "hide-all"}                    # endpoint (`forget` among them, the
+STATED = {"delete", "setting", "folders", "pick-folder", "bring", "carry", "forget", "forget-all", "shell", "open-shell",
+          "lead-on", "lead-off", "lead-yes", "lead-no", "lead-words",                                 # who leads the others
+          "out", "back",                                                     # a session's own window
+          "end-shell", "resumable", "resume", "trust", "account", "account-login", "account-logout",  # a person's: refused at the
+          "account-add", "account-rename", "account-forget", "account-default", "account-cancel",  # an account beside that one
+          "agent-view-close", "open-default", "hide-all", "first-offer", "reference", "dropped"}  # endpoint (`forget` among them, the
                                                                              # agent view's row's trash, a Files
                                                                              # row's opener, the edit mode's
-                                                                             # head control)
+                                                                             # head control, the two texts for
+                                                                             # the session's own input)
 
 
 def test_same_answer_page_and_control(tmp_path):
@@ -67,7 +85,7 @@ def test_same_answer_page_and_control(tmp_path):
             await page_b.sessions.poll_once()                                # the fixture's three sessions …
             await control_b.sessions.poll_once()                             # … on both backends alike
             names = [spec["name"] for spec in page_b.table.listing()]        # the table, as it lists itself
-            assert len(names) == 81 and STATED <= set(names)                 # the whole table
+            assert len(names) == 115 and STATED <= set(names)                 # the whole table
             order = ["state"] + [n for n in names if n != "state" and n not in STATED]  # the state before any notice
             bearer = {"Authorization": f"Bearer {control_b.access.token}"}   # the caller's token
             for name in order:                                               # each command, in the same order on both
@@ -97,7 +115,7 @@ def view_changers() -> list[str]:
 def test_stated_differences_hold(tmp_path):
     # Catches: a caller's start run in the pane or past the cap, a person's start capped, a person's command that
     # a caller can run, an outside command that leaves no notice or log line (or a page's that does), and a caller
-    # moving the view or typing while the person is pressing keys.
+    # moving the view while the person is pressing keys.
     async def body():
         rig = Rig(tmp_path, [entry("0000000a"), entry("0000000b")])           # two live sessions
         await rig.sessions.poll_once()                                       # listed
@@ -115,11 +133,10 @@ def test_stated_differences_hold(tmp_path):
         rig.settings.get = lambda: Settings()                                # no cap
         await reads_done(rig, asyncio.create_task(rig.table.call("start", {"folder": FOLDER, **CHOICE}, CALLER)))  # uncapped
         assert ("run_launch", FOLDER) in rig.cli.calls and len(rig.ptys) == 1  # run without a pty
-        # `keys-switch`, `setting`: the person's, refused to a caller before any handler
-        for name, args in (("keys-switch", {"on": True}), ("setting", {"name": "cap", "value": "2"})):
+        # `delete`, `setting`: the person's, refused to a caller before any handler
+        for name, args in (("delete", {"session": "0000000b"}), ("setting", {"name": "cap", "value": "2"})):
             assert await rig.table.call(name, args, CALLER) == {
-                "ok": False, "error": f"{name}: a person's command, refused at the control endpoint"}
-        assert (await rig.table.call("keys-switch", {"on": True}, PAGE_CALLER))["ok"] is True  # the person's own
+                "ok": False, "error": f"{name}: only the person does this, in HAIDES's window"}
         # the notice and the log: a caller's command, never a page's
         rig.log.events.clear()                                               # from here on
         before = rig.hub.state()["driving"]["outside"]                       # the caller's start, noticed
@@ -129,33 +146,28 @@ def test_stated_differences_hold(tmp_path):
         await rig.table.call("tab", {"tab": "session"}, CALLER)              # a caller's
         assert rig.hub.state()["driving"]["outside"]["command"] == "tab"     # noticed
         assert [e[1]["command"] for e in rig.log.events if e[0] == "command"] == ["tab"]  # one line
-        # `delete`: one command either way; the confirmation is the page's (here the fake lists it still: refused)
-        both = [await rig.table.call("delete", {"session": "0000000b"}, c) for c in (PAGE_CALLER, CALLER)]
-        assert both[0] == both[1] and both[0]["ok"] is False                 # the same answer
-        # the quiet period: a caller's view change and `keys` wait; the page's, reads, stop and a start do not
+        # the quiet period: a caller's view change waits; the page's, reads and a start do not
         rig.terminal.report(page, "input", False)                            # the person pressed a key
-        quiet = {"ok": False, "error": Refusal.QUIET.value}                  # the refusal's words
-        assert view_changers() == ["account-login", "adopt", "centre", "close-file", "collapse", "diff-unfold", "end-shell", "filter",
-                                   "filter-folder",                          # the filter's one folder
-                                   "fold", "hide", "hide-all",
+        quiet = {"ok": False, "error": QUIET}                  # the refusal's words
+        assert view_changers() == ["account-cancel", "account-forget", "account-login", "account-logout", "adopt", "back", "centre", "close-file", "collapse", "diff-unfold", "dropped", "end-shell", "filter",
+                                   "filter-clis", "filter-folder",           # the row of the CLIs' signs; its one folder
+                                   "filter-leading", "filter-source",        # its «Leading»; the accounts left out
+                                   "filter-working",                         # the filter's «Working»
+                                   "fold", "group", "group-move", "group-set", "hide", "hide-all", "lead-words", "move",
                                    "next-waiting",
-                                   "open-file", "open-link", "open-shell", "pin", "rename", "restore", "resume",
+                                   "open-file", "open-link", "open-shell", "open-window", "out", "pin", "reference", "rename", "restore", "resume",
                                    "reveal-file", "reveal-link",
-                                   "select", "shell", "show-subagent", "tab", "toggle-branch", "trust", "unfold", "widths",
+                                   "select", "shell", "show-subagent", "tab", "toggle-branch", "trust", "unfold", "ungroup", "widths",
                                    "wing", "worktree"]                       # as specified: every command that
                                                                              # changes what the page shows, in
                                                                              # the order of their names
         for name in view_changers():                                         # each by its name
             args = ARGS.get(name, {})                                        # valid arguments
-            person = {"ok": False, "error": f"{name}: a person's command, refused at the control endpoint"}  # its words
+            person = {"ok": False, "error": f"{name}: only the person does this, in HAIDES's window"}  # its words
             assert await rig.table.call(name, args, CALLER) == (person if name in STATED else quiet), name  # a caller
                                                                              # waits; a person's command never runs
             assert await rig.table.call(name, args, PAGE_CALLER) != quiet, name  # the person does not
         assert await rig.table.call("start", {"folder": "relative/x", "select": True, **CHOICE}, CALLER) == quiet  # selects
-        keys = {"session": "0000000a", "text": "x"}                          # the switch is on, A not attached
-        assert await rig.table.call("keys", keys, CALLER) == quiet           # refused by the table's check …
-        assert await rig.table.call("keys", keys, PAGE_CALLER) == quiet      # … and by the rule itself: no difference
         for name in ("state", "diff", "logs", "stop", "restart", "start"):   # never asked
             assert await rig.table.call(name, ARGS.get(name, {}), CALLER) != quiet, name
-        assert [s.name for f in FAMILIES for s in f.SPECS if s.kind is Kind.KEYS] == ["keys"]  # the one keys command
     asyncio.run(body())

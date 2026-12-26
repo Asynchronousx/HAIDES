@@ -8,8 +8,9 @@ from dataclasses import replace                                              # a
 import pytest                                                                # a refusal
 
 from ade.model import record                                                 # under test
+from ade.model.claude.entry import row_from_entry                            # a row, from an entry
 from ade.model.record import HIDDEN, LOST, OPEN, Entry, Record               # the states, an entry, the record
-from ade.model.session import Row, row_from_entry                            # what a read gives
+from ade.model.session import Row                                            # what a read gives
 
 T, NOW = 1794508000000, 1_800_000_000.0                                      # a made-up start (ms); the wall clock
 DAY = 24 * 3600                                                              # seconds

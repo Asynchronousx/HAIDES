@@ -64,6 +64,6 @@ def test_the_lock_takes_the_new_names_as_additions_only():
     locked = json.loads(LOCK.read_text(encoding="utf-8"))                    # the frozen mapping
     removed, changed, added = contracts.compare(locked, contracts.current(REPO))  # against the tree
     assert (removed, changed) == ([], [])                                    # nothing frozen moved
-    assert {"ade.model.state:RowState.behind", "ade.model.session:Row.behind",
+    assert {"ade.model.state:RowState.behind", "ade.model.row:Row.behind",
             "ade.adapters.fs_reader:FsReader.program_of",
-            "ade.adapters.claude_cli:ClaudeCli.installed_program"} <= set(added) | set(locked)  # new, or frozen
+            "ade.adapters.claude.cli:ClaudeCli.installed_program"} <= set(added) | set(locked)  # new, or frozen

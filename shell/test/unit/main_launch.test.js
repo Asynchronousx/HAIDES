@@ -29,6 +29,17 @@ test('once ready and before any address: one window, shown at once on the launch
   assert.deepEqual(child.stdin.writes, []);                                  // nothing asked of the backend
 });
 
+test('the picture plays round the mark and the name; who chose the minimal signs has those two alone', async () => {
+  // Catches: pixels on the first frame of a person who chose thin lines, or a start that lost its picture for others.
+  for (const [style, plays] of [[undefined, true], ['retro', true], ['minimal', false]]) {
+    const { app, windows } = rig({ kept: { ...LOOK, style } });              // a kept file, an older one first
+    app.readyNow(); await settle();                                          // ready, and made
+    const page = text(windows[0].webContents.loaded[0]);                     // the launch page
+    assert.equal(page.includes('startScene.begin('), plays, String(style));  // the picture, or none
+    assert.ok(page.includes('<svg class="mark"') && page.includes('<svg class="name"'), String(style)); // both, always
+  }
+});
+
 test('kept maximised: maximize() then show(), in the same turn; kept fullscreen: made so, never maximised', async () => {
   // Catches: a frame at the wrong size before the window is maximised, or a fullscreen window maximised under it.
   const one = rig({ kept: { ...LOOK, maximized: true } });                   // left maximised
@@ -224,7 +235,9 @@ test('the window\'s three handlers come with the address, once; a window made ag
   await settle();                                                            // loaded
   assert.deepEqual(channels.filter((c) => handlers[c]), channels);           // all three
   const page = { senderFrame: { url: `${GOOD}` } };                          // a call of the page
-  assert.deepEqual(await handlers['ade-host:window-state'](page), { frame: 'system', fullscreen: false });  // the 2nd host
+  assert.deepEqual(await handlers['ade-host:window-state'](page), { frame: 'own', fullscreen: false });  // as on the first
+  await handlers['ade-host:look'](page, { ground: '#eef4f4' });              // the page's colours, told
+  assert.deepEqual([windows[0].overlays, windows[0].backgrounds], [[], ['#eef4f4']]);  // the ground alone: no such call there
   windows[0].close();                                                        // closed by the person
   app.emit('activate');                                                      // the dock's icon: made again, no throw
   child.out(`ADDRESS ${FRESH}\n`);                                           // the fresh address
@@ -232,6 +245,22 @@ test('the window\'s three handlers come with the address, once; a window made ag
   windows[1].webContents.loaded.push(`${GOOD.replace(/\/[^/]*$/, '')}/fresh-code`);  // on the page's origin
   windows[1].setFullScreen(true);                                            // F11 or the page's control
   windows[1].emit('enter-full-screen');                                      // in
-  assert.deepEqual(windows[1].webContents.sent, [['ade-host:window-event', { frame: 'system', fullscreen: true }]]);
-  assert.deepEqual(await handlers['ade-host:window-state'](page), { frame: 'system', fullscreen: true });  // the new one
+  assert.deepEqual(windows[1].webContents.sent, [['ade-host:window-event', { frame: 'own', fullscreen: true }]]);
+  assert.deepEqual(await handlers['ade-host:window-state'](page), { frame: 'own', fullscreen: true });  // the new one
+});
+
+test('the start screen\'s picture: the launch page and the page are given one moment; without its files neither has it', async () => {
+  // Catches: a picture that starts again, or jumps, when the page takes the launch page's place.
+  const { app, windows } = rig({ kept: LOOK });                              // from the tree: the scripts are there
+  app.readyNow();                                                            // ready
+  await settle();                                                            // made
+  const [, began] = /startScene\.begin\(\{"began":(\d+),/.exec(text(windows[0].webContents.loaded[0]));  // the launch page's
+  const [arg] = windows[0].options.webPreferences.additionalArguments;       // the page's
+  assert.deepEqual(JSON.parse(decodeURIComponent(arg.split('=')[1])).scene, { began: Number(began) });
+  const first = rig({ kept: LOOK, packaged: true });                         // a package whose resources hold no scripts
+  first.app.readyNow();                                                      // ready
+  await settle();                                                            // made
+  assert.ok(!text(first.windows[0].webContents.loaded[0]).includes('startScene.begin('));  // the mark alone
+  const [plain] = first.windows[0].options.webPreferences.additionalArguments;  // the look alone
+  assert.equal('scene' in JSON.parse(decodeURIComponent(plain.split('=')[1])), false);  // and nothing handed on
 });

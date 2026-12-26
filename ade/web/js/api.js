@@ -2,11 +2,17 @@
 // Every address is relative to the page's own, so it stays under the secret's path.
 // Each of the five sockets opens again by itself after a close, behind the same object (`js/reconnect`'s waits), until
 // the caller closes it; its caller hears each close and each open, and the frames of every socket in turn.
+import { scoped, speaking } from "./own_window.js";                 // a session's own window: whose
 import { keepOpen } from "./reconnect.js";                           // the waits between tries, what the page says
+
+const LATER = "HAIDES was started again since this page was opened: load the page again";  // another start answers
+const GONE = "HAIDES does not answer: start it again";               // nobody does
+const trees = { drawn: 0, at: new WeakMap() };                       // the number of the state drawn last; the one each
+                                                                     // answer was given at
 
 /**
  * The address of one of the page's sockets.
- * @param {string} route `state` or `term`, relative to the page
+ * @param {string} route `state` or `term`, relative to the page, with its query
  * @returns {string} the same path with the ws scheme
  */
 function socketUrl(route) {
@@ -22,12 +28,27 @@ function socketUrl(route) {
  */
 export async function sendCommand(name, args = {}) {
   try {
-    const response = await fetch("command", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, args }) });                       // relative: under the secret
-    return await response.json();                                    // {ok, result} or {ok: false, error}
-  } catch (error) {
-    return { ok: false, error: String(error) };                      // the backend is gone, or answered no JSON
+    const response = await fetch(scoped("command"), { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, args: speaking(name, args) }) });                       // relative: under the secret
+    const answer = await response.json();                            // {ok, result} or {ok: false, error}
+    trees.at.set(answer, Number(response.headers.get("X-Answered-At")) || 0);  // for `isDrawn`
+    if (answer.ok && ["hide", "hide-all"].includes(name)) {          // by whichever way: `js/hidden_said` says it
+      document.dispatchEvent(new CustomEvent("ade:hidden", { detail: [answer.result.hidden].flat() }));  // rows' keys
+    }
+    return answer;                                                   // unchanged
+  } catch (error) {                                                  // no JSON: a later start of the backend
+    return { ok: false, error: error instanceof SyntaxError ? LATER : GONE };  // no answer at all: it is gone
   }
+}
+
+/**
+ * Whether the page has drawn what a command did. Its answer and the push of the new state come by two ways, either of
+ * them first: until then the page still shows, and its keys act on, what was there before.
+ * @param {object} answer `sendCommand`'s, that very object
+ * @returns {boolean} the state of that moment is drawn, or a later one; true for an answer that names none
+ */
+export function isDrawn(answer) {
+  return (trees.at.get(answer) || 0) <= trees.drawn;
 }
 
 const page = { said: new Map(), shown: "", onLink: () => {} };       // each socket's state; the page's; its listener
@@ -89,9 +110,11 @@ export function onPageLink(listener) {
  * @returns {function(): void} closes the socket
  */
 export function openState(onState, onClose = () => {}) {
-  const socket = lasting("state", (event) => {                       // a text frame: {type, state}
+  const socket = lasting("state", (event) => {                       // a text frame: {type, state, n}
     const frame = JSON.parse(event.data);                            // always JSON on this socket
-    if (frame.type === "state") onState(frame.state);                // the only frame there is
+    if (frame.type !== "state") return;                              // the only frame there is
+    trees.drawn = frame.n || 0;                                      // as this one is, in this same turn
+    onState(frame.state);
   }, { onClose });                                                   // one per page
   return () => socket.close();                                       // for a page that leaves
 }
@@ -107,7 +130,7 @@ export function openState(onState, onClose = () => {}) {
  */
 export function openTerminal({ onOutput, onFrame, onClose = () => {} }) {
   const { onOpen } = arguments[0];                                   // each open too (the parameters stay as frozen)
-  const socket = lasting("term", (event) => {                        // from the backend
+  const socket = lasting(scoped("term"), (event) => {                        // from the backend
     if (typeof event.data === "string") onFrame(JSON.parse(event.data));  // reset, owner, size
     else onOutput(new Uint8Array(event.data));                       // the pty's output
   }, { onClose, onOpen });                                           // one per page

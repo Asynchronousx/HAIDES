@@ -18,7 +18,7 @@ NOT_THERE = "shell: no shell runs in that place of this session: nothing ended" 
 NOT_A_SLOT = f"shell: a shell's place is one of {list(SLOTS)}"               # a place that does not exist
 ADD_WORDS = "Open a second shell beside this one"                            # the «+»'s hint
 END_WORDS = "End this shell (pressed twice): what runs in it ends with it"   # the «✕»'s hint
-END_ARMED = "again to end this shell · esc"                                  # the «✕» pressed once, until the second
+END_ARMED = "again to end this shell · esc cancel"                           # the «✕» pressed once, until the second
 
 
 @dataclass(frozen=True)

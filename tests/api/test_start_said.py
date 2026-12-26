@@ -11,8 +11,10 @@ import pytest                                                                # t
 
 from ade import launcher                                                     # under test
 from ade.adapters.env import Env                                             # over a made-up environment
+from ade.model.path_form import WINDOWS                                      # the third system
 from tests.desktop_rig import own_folders                                    # the test's own folders
 from tests.fakes.app import fake_adapters                                    # a fake for every adapter
+from tests.usecases.third_rig import HOME, ThirdEnv, back                    # that system's environment
 
 
 @pytest.fixture(autouse=True)
@@ -21,10 +23,13 @@ def own(tmp_path, monkeypatch):
     return own_folders(monkeypatch, tmp_path)                                # never the person's
 
 
-def started(tmp_path, monkeypatch, environ: "dict[str, str]") -> list:
-    """`launcher.run` over the fakes and a real `Env` over `environ`, with no window; the log's events."""
+def started(tmp_path, monkeypatch, environ: "dict[str, str]", **over) -> list:
+    """`launcher.run` over the fakes and a real `Env` over `environ`, with no window; the log's events. `over` replaces
+    adapters by name."""
     adapters = fake_adapters(tmp_path / "app")                               # one fake per adapter
     adapters.env, adapters.window = Env(environ), False                      # the environment under test; no window
+    for name, value in over.items():                                         # what the test gives itself
+        setattr(adapters, name, value)                                       # in its place
     real_line, lines = launcher.no_window_line, []                           # the line; what was said
 
     def said(port, control_off=None):
@@ -53,6 +58,12 @@ def test_with_no_config_variable_and_no_claude_the_start_says_both(tmp_path, mon
     environ = {"HOME": str(tmp_path / "home"), "PATH": str(tmp_path / "empty"),
                "XDG_RUNTIME_DIR": str(tmp_path / "run")}                     # what a desktop session gives
     assert started(tmp_path, monkeypatch, environ) == [{"path": "~/.claude", "state": "claude not found"}]
+
+
+def test_the_third_systems_folder_is_named_under_its_home_too(tmp_path, monkeypatch):
+    # Catches: the folder named whole there, the account's name with it, since that home is written with the other slash.
+    env = ThirdEnv(tmp_path / "app", home=Path(back(HOME)))                  # its variables, as that system writes them
+    assert [said["path"] for said in started(tmp_path, monkeypatch, {}, env=env, host=WINDOWS)] == ["~/.claude"]
 
 
 def test_a_config_folder_outside_the_home_is_named_whole(tmp_path, monkeypatch):

@@ -2,10 +2,11 @@
 the dark monokai palette "calm" the white contrast because the background color it's more calm»), measured with the
 app's own chain (`from_file` → `derive` → `apply_limits`).
 
-Every `TEXT_ROLES` role reads at 4.5:1 or more on the ground AND on the derived `raised` (the selected row's ground,
-which `apply_limits` never checks); `accent` at 3:1 or more on both; `failed` is empty; `red` stays more than CIE76 25
-from `orange`; the ground's lightness L* is between 14 and 16 (Monokai's `#272822` is 15.8). The CIE76 and L* figures
-are worked out apart (`tests.unit.model.test_palette.cie76`, the L* curve below), never by the module under test.
+Every `TEXT_ROLES` role reads at 4.5:1 or more on the ground AND on the derived `raised` (the selected row's ground)
+as stated, with nothing moved by `apply_limits`; `accent` at 3:1 or more on both; `failed` is empty; `red` stays more
+than CIE76 25 from `orange`; the ground's lightness L* is between 14 and 16 (Monokai's `#272822` is 15.8). The CIE76 and
+L* figures are worked out apart (`tests.unit.model.test_palette.cie76`, the L* curve below), never by the module under
+test.
 """
 from ade.model import palette                                                # under test
 from ade.model.palette import BUILTIN, TEXT_ROLES                            # the bundled palettes, the text roles
@@ -39,8 +40,8 @@ def test_every_text_role_reads_on_the_ground_and_on_raised():
     ground, raised = p.ground, p.roles["raised"]                             # the two grounds a word sits on
     low = {role: (round(palette.contrast(p.roles[role], ground), 2), round(palette.contrast(p.roles[role], raised), 2))
            for role in TEXT_ROLES}                                           # every figure, for the message
-    # Catches: a role under 4.5:1 on the selected row (the rule `apply_limits` does not check: dim and red at 4.20 and
-    # 4.10 on BASE's values over the calmer ground), or one replaced by the text colour (`failed`).
+    # Catches: a role under 4.5:1 on the selected row (dim and red were at 4.20 and 4.10 with BASE's values over the
+    # calmer ground), or one replaced by the text colour (`failed`).
     assert all(min(pair) >= 4.5 for pair in low.values()) and p.failed == (), (low, p.failed)
     accent = p.roles["accent"]                                               # the flame
     # Catches: the flame too dim to read as the lit square on either ground.

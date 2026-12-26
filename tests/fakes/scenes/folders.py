@@ -1,10 +1,10 @@
 """The scene `folders` (`--scene folders`): made-up folders under the
-fake app's home `/home/user`, for the new-session panel.
+fake app's home `/home/user`, for New session.
 
 - On the fake disk: `ab`, `alpha`, `alpine`, `beta` (with `inner` under it), `Gamma`, a hidden `.hidden-one`, and a
   file `a-file.txt` that the list must never name.
-- Fifteen folders that sessions run in, under `~/work/` (twenty rows, none running: the table overflows its six
-  rows): two names that differ by case only (`notes`, `Notes`), two that share only a middle part (`team-ledger-api`,
+- Fifteen folders that sessions run in, under `~/work/` (twenty rows, none running: more than the
+  list of them shows): two names that differ by case only (`notes`, `Notes`), two that share only a middle part (`team-ledger-api`,
   `old-ledger-tools`), and one long folder, over ninety characters as shown. Each is on the fake disk too.
 - A folder dialog (made up: no window): its first opening, held 1.5 s, chooses `~/work/zephyr`; the
   second is cancelled, the third and every later one fails; each held 0.6 s.

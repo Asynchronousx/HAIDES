@@ -1,0 +1,45 @@
+/*
+  The sheet of the formatted views that are no Markdown (js/view_*) and of what the pane offers for a file it cannot show
+  (js/file_offers). Linked after markdown.css (index.html); the file pane's body (diff.css) holds them. Every colour is a
+  role of the palette.
+*/
+
+/* What is offered: one line, its presses words that are pressed (accent.css). */
+.file-offers { display: flex; flex-wrap: wrap; gap: var(--s4) var(--s16); padding-block: var(--s4); }
+.offer-why { color: var(--dim); }
+.offer, .page-out { user-select: none; }
+
+/* An SVG on a ground of its own, between light and dark: most are drawn in one colour, black or white. */
+.file-picture > img.drawing { background: color-mix(in srgb, var(--text) 40%, var(--ground)); }
+
+/* A table of a file's cells: its head stays at the pane's top, on the pane's ground; a line under each row; a cell on one
+   line, cut with … (whole on hover); numbers at the right, their digits under each other. */
+.sheet { table-layout: fixed; border-collapse: separate; border-spacing: 0; user-select: text; }
+.sheet :is(th, td) {
+  height: var(--control);
+  box-sizing: border-box;
+  padding: 0 var(--s24) 0 0;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+  font-weight: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sheet .number { text-align: right; font-variant-numeric: tabular-nums; }
+.sheet thead th { position: sticky; top: calc(-1 * var(--s12)); z-index: 1; background: var(--ground); font-weight: var(--weight-strong); }
+.rows-end { height: 1px; }
+
+/* A JSON file laid out: a file's lines, the chevron of a branch before it. */
+.branch-line { display: block; }
+.branch-line .fold-mark { display: inline-block; width: 2ch; color: var(--dim); }
+.branch-line .fold-mark > .icon { vertical-align: text-bottom; margin-left: calc(-1 * var(--s4)); }
+.branch-line[data-branch] { cursor: pointer; }
+.branch-line[data-branch]:hover .fold-mark { color: var(--text); }
+.branch-size { color: var(--dim); }
+
+/* An HTML file as a page: the whole pane, the way to the browser over it; its own sizes times the zoom (`js/view_webpage`). */
+.file-webpage { display: flex; flex-direction: column; gap: var(--s8); height: 100%; }
+.page-out { flex: none; align-self: flex-start; }
+.page-box { flex: 1 1 auto; min-height: 0; border: 1px solid var(--line); }
+.page-frame { display: block; width: 100%; height: 100%; border: 0; }

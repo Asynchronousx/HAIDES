@@ -12,6 +12,7 @@ const path = require('node:path');                                           // 
 const product = require('../../product');                                    // the form's reader, under test
 const updates = require('../../updates');                                    // the page and the feed, under test
 const words = require('../../words');                                        // the words said
+const { slashed } = require('./fakes');                                      // a path as a made-up disk writes it
 const { rig } = require('./update_fakes');                                   // the stand-ins
 
 const FIXTURES = path.join(__dirname, '..', '..', '..', 'tests', 'fixtures'); // shared with the Python checks
@@ -24,7 +25,7 @@ const OLD_PAGE = 'https://releases.example.org/ade';                         // 
 function debRig(over = {}) {
   const r = rig({ env: {}, execPath: '/opt/HAIDES/haides', ...over });       // no AppImage variable at all
   r.o.resourcesPath = '/opt/HAIDES/resources';                               // the deb's
-  r.o.fsys.existsSync = (file) => file === '/opt/HAIDES/resources/app-update.yml';  // its feed
+  r.o.fsys.existsSync = (file) => slashed(file) === '/opt/HAIDES/resources/app-update.yml';  // its feed
   return r;                                                                  // for the check
 }
 
@@ -73,7 +74,7 @@ test('a system package of a product naming the repository opens its latest relea
   await u.check();                                                           // available
   assert.deepEqual(await u.install(), { state: 'page', url: PAGE });         // said to the page
   assert.deepEqual(opened, [PAGE]);                                          // opened once
-  assert.deepEqual(lib.calls, [['check', 'deb']]);                           // nothing downloaded
+  assert.deepEqual(lib.calls, [['check', 'common']]);                        // nothing downloaded
 });
 
 test('a system package of a product naming a repository of another form opens nothing', async () => {

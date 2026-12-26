@@ -34,8 +34,8 @@ TAB = """((shift) => { for (const type of ['keydown', 'keyup']) (document.active
     cancelable: true, composed: true})); return 1; })"""  # Ctrl+Tab: each on the element focused then, as a key's
 SLOW = """(() => { const f = window.fetch; window.fetch = (url, opts) => { let b = null;
   try { b = JSON.parse((opts && opts.body) || 'null'); } catch (e) {} const p = f(url, opts);
-  return b && b.name === 'select' ? p.then((r) => new Promise((ok) => setTimeout(() => ok(r), 3000))) : p; };
-  return 1; })()"""                                                          # `select` answered 3 s late
+  return b && b.name === 'select' ? p.then((r) => new Promise((ok) => setTimeout(() => {
+    window.__answered = true; ok(r); }, 3000))) : p; }; return 1; })()"""    # `select` answered 3 s late, and said
 
 
 async def chord(page, shift: bool = False) -> None:

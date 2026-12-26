@@ -38,6 +38,8 @@ def test_the_path_is_the_login_shells_then_the_processs_own_new_entries_none_twi
     # twice, or an empty entry (the current folder) let in.
     assert joined_path("/home/u/.local/bin:/usr/bin:/usr/bin", "/usr/bin:/opt/x::/bin") == \
         "/home/u/.local/bin:/usr/bin:/opt/x:/bin"
+    # Catches: a PATH of the third host cut at the colon of its drives.
+    assert joined_path("D:\\app;C:\\a", "C:\\a;;C:\\b", ";") == "D:\\app;C:\\a;C:\\b"
 
 
 def test_every_other_name_keeps_the_processs_value_and_takes_the_shells_when_it_has_none():

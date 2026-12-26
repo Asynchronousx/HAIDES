@@ -1,8 +1,9 @@
 // The Diff tab in `#diff-tab`, folded by file: the summary line, the
 // index of the first group's files, every file a head with its lines folded at first (`js/diff_files`: the heads,
 // their fold, their lines fetched with `file-diff` once unfolded and in view, shown 200 at a time), then the second
-// group collapsed, whose files are heads too once it is opened. A click on an index entry unfolds its file and brings
-// its head into view; the touched paths git shows no change for are folded into one line at the end of the first
+// group collapsed, whose files are heads too once it is opened. Where the session's CLI does not say which files are its
+// own (`untold`), that group holds them all, open. A click on an index entry unfolds its file and brings its head into
+// view; the touched paths git shows no change for are folded into one line at the end of the first
 // index (`js/diff_listed`). From
 // `shown.filter_from` files of the first group on, the filter's line stands above the index (`js/diff_filter`).
 // What is drawn is pushed (`state.panels.diff`, `state.view.unfolded`) or fetched (`FileDiffState`): every word of the
@@ -14,23 +15,26 @@
 // panel's `version` moves whenever a listed file may have changed, so its lines are fetched again even when the
 // counts stay (CC4). While the selected session's tab is being read (`diff` in `panels.pending`, no panel yet), the
 // body is the sign (`js/loading`); a read that failed leaves the body empty.
+import { countsSaid } from "./aloud.js";                             // `+n,-n`, heard
+import { write } from "./aria.js";                                   // what a reader is told
 import * as filter from "./diff_filter.js";                         // the filter's line
 import { listedLine } from "./diff_listed.js";                       // the touched paths with no change, folded
 import * as files from "./diff_files.js";                           // the heads, their fold, their lines
-import { counts, icon, kindIcon, span } from "./look.js";            // the look's small builders
+import { coloured, counts, icon, kindIcon, span } from "./look.js";  // the look's small builders
 import * as loading from "./loading.js";                             // the sign while the tab is read
 import { hold } from "./pointed.js";                                 // the highlighted file (`o`)
 import { subscribe } from "./store.js";                              // every pushed state
 
 const TAGGED = new Set(["deleted", "binary", "conflict", "submodule"]);  // statuses said beside the path
 const MARK = { "+": "add", "-": "del" };                             // a line's kind → its ground (diff.css)
-const SYNTAX = new Set(["keyword", "string", "comment", "number", "name"]);  // the highlighter's five classes
 let scroller = null;                                                 // the tab's column, scrolled by the wheel
 let session = null;                                                  // the selected row's key the tab is for
 let current = null;                                                  // the panel as last pushed
 let drawn = "";                                                      // that panel's text, as drawn
 let folds = "";                                                      // the pushed unfolded files, as drawn
-let open = false;                                                    // the second group, opened on this page
+let open = null;                                                     // the second group as pressed here; null: as it comes
+const OTHERS = "Other changes in this folder";                       // that group's name, to a reader
+const ALL = "Changes in this folder";                                // the same, where nobody says which are the session's
 let sign = null;                                                     // the sign, put back while the tab is read
 
 /**
@@ -54,7 +58,7 @@ export function render(state) {
   if (!scroller) return;                                             // not mounted
   if (state.view.selected !== session) {                             // another session: nothing of the old one
     session = state.view.selected;                                   // the tab is for this one now
-    open = false;                                                    // its second group starts closed
+    open = null;                                                     // its second group as it comes
     drawn = folds = "";                                              // drawn again
     filter.clear();                                                  // its filter empty
     files.reset(session);                                            // no line, count or place of the other checkout
@@ -85,12 +89,15 @@ function draw(panel, signed) {
   if (!panel) { scroller.replaceChildren(); return; }                // nothing selected, or failed: nothing drawn
   const parts = [hinted(div("diff-summary", panel.label), panel.raw)];  // the summary line, as pushed
   for (const note of panel.notes) parts.push(problem(note));         // what could not be read, said
-  const many = panel.first.length >= panel.shown.filter_from;        // from 12 files on, as pushed
+  const opened = open ?? Boolean(panel.untold);                      // all that there is stands in view at once
+  const listed = panel.untold ? panel.second : panel.first;          // the group that stands in view
+  const many = listed.length >= panel.shown.filter_from;             // from 12 files on, as pushed
   if (many) parts.push(filter.filterLine(() => files.settle(files.anchor())));  // the filter; then the lines in view
-  parts.push(index(panel.first, panel.listed));                      // this session's files
+  parts.push(index(panel.first, panel.listed, "Changed files"));     // this session's files
   if (panel.first.length) parts.push(files.heads(panel.first));      // their heads
-  if (panel.second.length) parts.push(other(panel.second.length));   // the others, collapsed
-  if (panel.second.length && open) parts.push(index(panel.second, []), files.heads(panel.second));  // opened
+  const name = panel.untold ? ALL : OTHERS;                          // never «other» where nobody told them apart
+  if (panel.second.length) parts.push(other(panel.second.length, name, opened));  // the others, collapsed
+  if (panel.second.length && opened) parts.push(index(panel.second, [], name), files.heads(panel.second));  // opened
   scroller.replaceChildren(...parts);                                // replaced whole
   filter.apply(scroller, had);                                       // what the typed text does not hold, hidden
   files.settle(keep);                                                // in place; the lines of what is in view
@@ -122,14 +129,16 @@ function hinted(el, raw) {
  * head into view.
  * @param {object[]} entries `FileState` of one group
  * @param {string[]} listed touched paths git does not report
+ * @param {string} name what a reader is told the group is
  * @returns {HTMLElement} the index
  */
-function index(entries, listed) {
-  const el = div("diff-index");                                      // 10 px under the summary
+function index(entries, listed, name) {
+  const el = write(div("diff-index"), { role: "group", "aria-label": name });  // 10 px under the summary
   for (const file of entries) {                                      // in git's order
     const path = span(file.status === "deleted" ? "path gone" : "path", file.path);  // struck through when deleted
     const line = pointed(div("diff-entry"), file.path, fileIcon(file.file_kind), path, tag(file), counts(file.counts));
     line.dataset.path = file.path;                                   // what the filter reads
+    write(line, { role: "button", "aria-label": fileSaid(file), "aria-description": "" });  // said once
     line.addEventListener("click", () => files.reveal(file.path));   // its head, unfolded, in view
     el.append(line);                                                 // in order
   }
@@ -141,13 +150,16 @@ function index(entries, listed) {
  * The second group's line: its chevron (folded or open), then `other changes in this folder (n files)`; a click
  * opens or closes it on this page.
  * @param {number} n how many files
+ * @param {string} name what the group is, `OTHERS` or `ALL`
+ * @param {boolean} opened whether its files stand below
  * @returns {HTMLElement} the line
  */
-function other(n) {
-  const el = div("diff-other");                                      // a dim line
-  el.append(icon(open ? "chevron-down" : "chevron-right"), `other changes in this folder (${n} file${n === 1 ? "" : "s"})`);
+function other(n, name, opened) {
+  const el = write(div("diff-other"), { role: "button", "aria-expanded": opened });  // a dim line, pressed to open it
+  const words = name[0].toLowerCase() + name.slice(1);               // as the lines beside it are written
+  el.append(icon(opened ? "chevron-down" : "chevron-right"), `${words} (${n} file${n === 1 ? "" : "s"})`);
   el.addEventListener("click", () => {                               // this page's own choice
-    open = !open;                                                    // opened, or closed
+    open = !opened;                                                  // opened, or closed
     draw(current);                                                   // the same panel, drawn again
   });
   return el;                                                         // placed by the caller
@@ -158,11 +170,13 @@ function other(n) {
  * @param {HTMLElement} el where the lines go
  * @param {{ok: boolean, result?: object, error?: string}} answer the table's answer
  * @param {string} lead what comes before each line's number (a space in the tab, nothing in the file pane)
+ * @param {function(number, string): HTMLElement} [numbered] the gutter of a line that is in the file on disk, given
+ *   its number and what follows it (`js/line_ref.gutter` in the file pane); left out, every gutter is plain text
  */
-export function fillLines(el, answer, lead) {
+export function fillLines(el, answer, lead, numbered, sides = false) {
   if (!answer.ok) { el.replaceChildren(div("problem", answer.error)); return; }  // a failure, said
   const result = answer.result;                                      // `FileDiffState`
-  const parts = result.lines.map((line) => diffLine(line, lead));    // each line, with its ground
+  const parts = result.lines.map((line) => diffLine(line, lead, numbered, sides));  // each line, its ground
   if (result.note) parts.push(hinted(div("diff-note", result.note), result.raw));  // «binary», «no change …», …
   if (result.cut) parts.push(div("diff-more", result.more ? `… ${result.more} more lines` : "… more lines"));  // cut
   el.replaceChildren(...parts);                                      // replaced whole
@@ -173,14 +187,17 @@ export function fillLines(el, answer, lead) {
  * and its text, on the added or removed ground.
  * @param {{kind: string, old: number|null, new: number|null, text: string}} line a `LineState`
  * @param {string} lead what comes before the number
+ * @param {function(number, string): HTMLElement} [numbered] the gutter of a line that is in the file on disk
+ * @param {boolean} [sides] and of a removed one, by its old number: `numbered`'s third argument then
  * @returns {HTMLElement} the line
  */
-function diffLine(line, lead) {
+function diffLine(line, lead, numbered, sides) {
   const el = div(MARK[line.kind] ? `dline ${MARK[line.kind]}` : "dline");  // its ground
   const number = line.kind === "-" ? line.old : line.new;            // a removed line has only its old number
-  el.append(span("gutter", `${lead}${String(number ?? "").padStart(3)} ${line.kind} `));  // the dim gutter
-  for (const [cls, text] of line.pieces) el.append(SYNTAX.has(cls) ? span(`syn-${cls}`, text) : text);  // never HTML
-  return el;                                                         // placed by the caller
+  const old = line.kind === "-";                                     // no line of the file as it is now
+  el.append(numbered && (sides || !old) && number !== null ? numbered(number, ` ${line.kind} `, old)  // to be pressed
+    : span("gutter", `${lead}${String(number ?? "").padStart(3)} ${line.kind} `));  // the dim gutter
+  return coloured(el, line.pieces);                                  // its text, placed by the caller
 }
 
 /**
@@ -201,6 +218,16 @@ export function fileIcon(kind = "") {
  */
 export function tag(file) {
   return span("tag", TAGGED.has(file.status) ? file.status : "");    // dim (diff.css)
+}
+
+/**
+ * A file as a reader is told it: its path, the tag drawn beside it, its counts in words. Shared with the heads.
+ * @param {object} file a `FileState`
+ * @returns {string} e.g. `guide/old_menu.py, deleted, 41 lines removed`
+ */
+export function fileSaid(file) {
+  const said = [file.path, TAGGED.has(file.status) ? file.status : "", countsSaid(file.counts)];  // as drawn, in words
+  return said.filter(Boolean).join(", ");                            // what it has of them
 }
 
 /**

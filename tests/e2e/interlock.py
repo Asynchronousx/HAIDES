@@ -16,6 +16,9 @@ CAP = 3                                                                      # s
                                                                              # in all; three left for this run)
 BAR_KEYS = frozenset({"n"})                                                  # the one key sent with the focus in the
                                                                              # list: it opens the panel, acts on no row
+VALUES = """Object.fromEntries([...document.querySelectorAll('#panel .choice-fold')].filter((e) => e.offsetParent)
+  .map((e) => [e.dataset.row, e.querySelector('.choice-value').dataset.whole]))"""  # New session's values, in words
+HERE = "this folder"                                                         # `edits`: no worktree
 
 
 class Refused(Exception):
@@ -144,13 +147,12 @@ class GuardedPerson:
         """Enter in the panel, only when the folder it would start in is the run's throwaway folder and the model it
         would run is Haiku, with an effort (a real run's sessions are on Haiku)."""
         await self._focus_in("panel")                                        # never the terminal or the list
-        line = await self.person.page.eval("document.querySelector('#panel .panel-new > .launch-line').dataset.line")
-        head, tail = f"claude --bg · {self.guard.folder} · ", " · edits in place"  # the line's two fixed ends
-        if not (line.startswith(head) and line.endswith(tail)):              # the start would run elsewhere
-            raise Refused(f"the panel would start in another folder: {line!r}")
-        model, _, effort = line[len(head):len(line) - len(tail)].partition(" · ")  # what it would run with
+        values = await self.person.page.eval(VALUES)                         # what the box says, value by value
+        if Path(values["in"]).expanduser() != Path(self.guard.folder) or values.get("edits", HERE) != HERE:
+            raise Refused(f"the panel would start in another folder: {values!r}")
+        model, _, effort = values["model"].partition(" · ")                  # what it would run with
         if model != "haiku" or effort not in EFFORTS:                        # another model, or none chosen
-            raise Refused(f"the panel would not start haiku with an effort: {line!r}")
+            raise Refused(f"the panel would not start haiku with an effort: {values!r}")
         self.guard.check_launch()                                            # the cap, counted before the launch
         self.guard.launching = True                                          # the launch about to show is ours
         await self.person.page.key("Enter")                                  # start

@@ -1,5 +1,5 @@
 'use strict';
-// `shell/window_bridge.js`: the window's three handlers and its event, over a faked `ipcMain`, a faked window and the
+// `shell/window_bridge.js`: the window's four handlers and what is sent to its page, over a faked `ipcMain`, a faked window and the
 // real keeper (`window_keep.js`) on a file system in memory. Each test's first comment line says what it would catch.
 const test = require('node:test');                                           // Node's own runner
 const assert = require('node:assert/strict');                               // exact comparisons
@@ -17,26 +17,28 @@ const GOOD = { ground: '#eef4f4', accent: '#0b8a8a', dim: '#5d6a6b', bar: 44, ma
 
 /** The handlers installed over fakes for a window of `frame`. */
 function rig(frame = 'own') {
-  const handlers = {};                                                       // `ipcMain.handle`'s
+  const handlers = {}, words = [];                                           // `ipcMain.handle`'s; the page's answers
   const win = new (fakeWindowClass([]))({ width: 1280, height: 800 });       // the page's window
   win.webContents.loaded.push(`${ORIGIN}/secret/`);                          // on the page
   const files = new FakeFiles();                                             // in memory
   const clock = new FakeClock();                                             // still
   const keeper = keep({ win, folder: '/shell', kept: ws.defaults(), timers: clock, files });  // keeping
   bridge.install({ ipcMain: { handle: (c, fn) => { handlers[c] = fn; } }, origin: ORIGIN, window: () => win,
-    keeper: () => keeper, frame });                                          // installed
+    keeper: () => keeper, frame, heard: (word) => words.push(word) });       // installed
   bridge.tell(win, { frame, origin: () => ORIGIN });                         // the events
-  return { handlers, win, files, clock, keeper };                            // for the check
+  return { handlers, win, files, clock, keeper, words };                     // for the check
 }
 
-test('the three handlers, by name; each refuses a frame of another origin, a frame gone, and the launch page', async () => {
+test('the four handlers, by name; each refuses a frame of another origin, a frame gone, and the launch page', async () => {
   // Catches: a page of another origin (or the data: launch page) reading or changing the window.
-  const { handlers, win, keeper } = rig();                                   // installed
-  assert.deepEqual(Object.keys(handlers).sort(), [bridge.LOOK_CHANNEL, bridge.TOGGLE_CHANNEL, bridge.STATE_CHANNEL].sort());
+  const { handlers, win, keeper, words } = rig();                            // installed
+  assert.deepEqual(Object.keys(handlers).sort(), [bridge.LOOK_CHANNEL, bridge.TOGGLE_CHANNEL, bridge.STATE_CHANNEL,
+    bridge.ANSWER_CHANNEL].sort());
   for (const event of OTHERS) {                                              // each sender that is not the page
     assert.equal(await handlers[bridge.STATE_CHANNEL](event), null);         // nothing said
     assert.equal(await handlers[bridge.TOGGLE_CHANNEL](event), false);       // nothing asked
     assert.equal(await handlers[bridge.LOOK_CHANNEL](event, GOOD), false);   // nothing kept
+    assert.equal(await handlers[bridge.ANSWER_CHANNEL](event, 'go'), false);  // no window closed
   }
   assert.deepEqual([win.asked, win.overlays, win.backgrounds], [[], [], []]);  // the window untouched
   assert.equal(keeper.state().ground, ws.DEFAULTS.ground);                   // nothing kept
@@ -86,6 +88,28 @@ test('look with one bad colour, a bar out of range, or a mark outside: false, th
   const wide = { x: 1250, y: 10, size: 64, w: 1440, h: 868 };                // outside the kept size, inside its own
   assert.equal(await handlers[bridge.LOOK_CHANNEL](PAGE, { ...GOOD, mark: wide }), true);  // kept
   assert.deepEqual(keeper.state().mark, wide);                               // with its viewport
+});
+
+test('a window that is about to close asks its page, with nothing in it; the page\'s word goes to who asked', async () => {
+  // Catches: the launch page, or a page of another origin, asked whether the window may close.
+  const { handlers, win, words } = rig();                                    // on the page
+  bridge.ask(win, null);                                                     // before the backend's first address
+  win.webContents.loaded.push('data:text/html,the launch page'); bridge.ask(win, ORIGIN);
+  assert.equal(win.webContents.sent, undefined);                             // nobody asked
+  win.webContents.loaded.push(`${ORIGIN}/secret/`); bridge.ask(win, ORIGIN);
+  assert.deepEqual(win.webContents.sent, [[bridge.CLOSING_CHANNEL, undefined]]);
+  assert.equal(await handlers[bridge.ANSWER_CHANNEL](PAGE, 'stay'), true);
+  assert.deepEqual(words, ['stay']);
+});
+
+test('an entry of the application\'s menu is told to the window\'s page as one word; never to another page', () => {
+  // Catches: «Settings…» of the menu told to the launch page, or to a page of another origin that is being shown.
+  const { win } = rig();                                                     // on the page
+  bridge.press(win, null, 'settings');                                       // before the backend's first address
+  win.webContents.loaded.push('data:text/html,the launch page'); bridge.press(win, ORIGIN, 'settings');
+  assert.equal(win.webContents.sent, undefined);                             // nobody told
+  win.webContents.loaded.push(`${ORIGIN}/secret/`); bridge.press(win, ORIGIN, 'settings');
+  assert.deepEqual(win.webContents.sent, [[bridge.MENU_CHANNEL, 'settings']]);  // the word alone
 });
 
 test('the window\'s two events are sent to the page as a plain {frame, fullscreen}; never to another page', () => {

@@ -10,7 +10,7 @@ assertion compares one value, never the whole environment (no value of the envir
 import os                                                                    # the process's own environment
 
 from ade import __main__ as entry                                            # main, which calls the repair first
-from ade.adapters import env, self_exec                                      # the repair; whether packaged
+from ade.adapters import env, host, self_exec                                # the repair; its host; whether packaged
 
 BUNDLE = "/opt/Orchard/resources/backend/_internal"                          # made up: where a bundle would be
 
@@ -57,6 +57,7 @@ def test_from_source_nothing_changes(monkeypatch):
 
 def test_main_repairs_first(monkeypatch):
     # Catches a repair written but never called: main must clean before any command, flag or helper runs.
+    monkeypatch.setattr(host, "host", lambda: host.LINUX)                    # whose repair this is
     packaged(monkeypatch, True)                                              # inside the packaged app
     monkeypatch.setenv("LD_LIBRARY_PATH", BUNDLE)                            # the bootloader's alone
     monkeypatch.delenv("LD_LIBRARY_PATH_ORIG", raising=False)                # there was none

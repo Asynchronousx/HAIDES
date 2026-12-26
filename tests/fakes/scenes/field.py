@@ -1,4 +1,4 @@
-"""The scene `field` (`--scene field`): the «another folder» field of the new-session panel as a
+"""The scene `field` (`--scene field`): the field in New session's list of folders as a
 shell's line, on made-up folders under the fake app's home `/home/user`, as the task's table of the field writes them.
 
 - Seven sessions, none running, in four folders: `~/code/billing` (three, one of them the latest start of all),
@@ -9,7 +9,7 @@ shell's line, on made-up folders under the fake app's home `/home/user`, as the 
   (`Notebooks`, `notes`), `Downloads/`, `old-docs/` (`notes`), `tmp-a/`, `tmp-b/`, `work/` (`billing-docs`), `eight/`
   (eight folders) and `nine/` (nine folders), and a file beside them that the field must never name.
 
-No folder dialog: the head reads «type a path». Every name and path is made up. Nothing else changes.
+No folder dialog: no browse control. Every name and path is made up. Nothing else changes.
 """
 from __future__ import annotations
 

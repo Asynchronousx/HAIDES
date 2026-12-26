@@ -175,13 +175,14 @@ def say_product(release: bool, file: Path | None = None) -> dict[str, str]:
             "licence": product.read_licence(pyproject)}                      # the licence's id, for the metadata
 
 
-def builder_config(app: Path, values: dict[str, str]) -> dict:
+def builder_config(app: Path, values: dict[str, str], system: str = "linux-x64") -> dict:
     """The builder's configuration: packaging/electron-builder.json, with the product's values, the version, the
-    shell's Electron version and that zip's pinned checksum injected."""
+    shell's Electron version and that zip's pinned checksum injected; `system` is the zip's own word for the system
+    and its processor (`native.py` builds for others)."""
     product = product_module()                                               # the readers
     config = json.loads((HERE / "electron-builder.json").read_text(encoding="utf-8"))  # the fixed part
     electron = product.electron_version(app / "package.json")                # the shell's exact pin
-    zip_name = f"electron-v{electron}-linux-x64.zip"                         # the one archive used
+    zip_name = f"electron-v{electron}-{system}.zip"                          # the one archive used
     sums = json.loads((HERE / "electron-checksums.json").read_text(encoding="utf-8"))  # pinned checksums
     if zip_name not in sums:                                                 # a version with no pinned checksum
         # Refused: an Electron version this build pins no checksum for

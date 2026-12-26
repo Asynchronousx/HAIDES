@@ -1,7 +1,7 @@
 """The Files tree's browser checks against the fake app with the scene `files` (no session is started): headless Chrome,
 real mouse events. The Files tree one level at a time with its marks, a folder opened and folded away, a file sent
-to the pane, the section collapsed and back; the Artifacts list (its seven lines whole) and a page opened in the
-browser. The real `Changes` reads the scene's git.
+to the pane, the section collapsed and back; the pages over the session (seven lines in their menu) and one opened in
+the browser. The real `Changes` reads the scene's git.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_files.py [--shots DIR]
 """
@@ -14,7 +14,8 @@ from pathlib import Path                                                     # t
 import pytest                                                                # the `browser` marker
 
 from tests.e2e.cdp import CTRL, SHIFT                                        # modifier bits
-from tests.e2e.native_page import ARTIFACTS, IN_ROOM, NOT_ABOVE             # the bar's lists, scrolled natively
+from tests.e2e.native_page import NOT_ABOVE                                  # the bar's lists, scrolled natively
+from tests.e2e.pages_menu import MENU, SAID, TITLES, open_pages, press_page  # the pages over the session
 from tests.e2e.person import AutoPerson                                      # headless Chrome on the page
 from tests.e2e.test_window import click_row, until                           # a row's click; a page condition
 
@@ -22,8 +23,6 @@ pytestmark = pytest.mark.browser                                             # c
 REPO = Path(__file__).resolve().parents[2]                                   # the repository's root
 TREE = (f"[...document.querySelectorAll('#files .tree-line')].filter((e) => e.offsetParent && {NOT_ABOVE}(e))"
         ".map((e) => e.innerText.replace(/\\s+/g, ' ').trim())")             # the tree as drawn
-IN_VIEW = (f"[...document.querySelectorAll('#artifacts .page')].filter((e) => {IN_ROOM}({json.dumps(ARTIFACTS)}, "
-           "e.dataset.url) === 'in').map((e) => e.innerText.replace(/\\s+/g, ' ').trim())")  # wholly in the rows' room
 TEXT = "((sel) => { const e = document.querySelector(sel); return e && e.offsetParent ? e.innerText.replace(/\\s+/g, ' ').trim() : null; })"
 
 
@@ -90,20 +89,21 @@ async def tree_checks(person) -> dict:
     return seen                                                              # for the assertions
 
 
-async def artifact_checks(person, app) -> dict:
-    """The Artifacts head, its seven lines whole; a click hands the first page to the browser."""
+async def page_checks(person, app) -> dict:
+    """The pages' word and its menu, seven lines; a click hands the first page to the browser."""
     seen, page = {}, person.page                                             # what was found; the page
-    seen["head"] = await page.eval(f"{TEXT}('#artifacts .section-head')")    # label, count
-    seen["pages"] = await page.eval(IN_VIEW)                                 # the lines not cut by the list
-    seen["more"] = await page.eval(f"{TEXT}('#artifacts .list-more')")       # the rest counted
+    seen["word"] = await page.eval(SAID)                                     # its word, their number
+    await open_pages(person)                                                 # the menu
+    seen["pages"] = await page.eval(TITLES)                                  # its lines
+    seen["scrolls"] = await page.eval(f"(e => e.scrollHeight > e.clientHeight)(document.querySelector('{MENU}'))")
     await person.shot("files-02-artifacts")
-    await click(person, "#artifacts .page")                                  # the first page
+    await press_page(person)                                                 # the first page
     seen["opened"] = await opened_address(app)                               # what the browser was handed
     return seen                                                              # for the assertions
 
 
-def test_files_and_artifacts_against_the_scene(tmp_path, request):
-    """The tree, its marks, a folder opened and folded, a file to the pane, the collapse; the artifacts."""
+def test_files_and_the_pages_against_the_scene(tmp_path, request):
+    """The tree, its marks, a folder opened and folded, a file to the pane, the collapse; the pages."""
     shots = request.config.getoption("--shots")                              # a person's folder, or the test's
     evidence = Path(shots).resolve() if shots else tmp_path / "evidence"     # where the screenshots land
 
@@ -113,7 +113,7 @@ def test_files_and_artifacts_against_the_scene(tmp_path, request):
         try:
             await person.start()                                             # Chrome, then the page on the code
             assert await person.wait_ready()                                 # the first state drawn
-            return await tree_checks(person), await artifact_checks(person, app)
+            return await tree_checks(person), await page_checks(person, app)
         finally:
             await person.stop()                                              # Chrome ends
             app.send_signal(signal.SIGTERM)                                  # the fake app ends
@@ -129,9 +129,9 @@ def test_files_and_artifacts_against_the_scene(tmp_path, request):
     assert tree["file"] == "billing/config/loader.py"                        # sent to the pane
     assert tree["folded"][0] == "billing M"                                  # folded away, still marked
     assert tree["collapsed"] is True and tree["back"] is True                # the section's label
-    assert pages["head"] == "ARTIFACTS 7 · this session"                     # the count
-    assert pages["pages"] == [f"made-up page {i}" for i in range(1, 8)]      # all seven in view (the balanced bar)
-    assert pages["more"] is None                                             # nothing left to count
+    assert pages["word"].split()[-1] == "7"                                  # the count; its word where there is room
+    assert pages["pages"] == [f"made-up page {i}" for i in range(1, 8)]      # all seven, in order
+    assert pages["scrolls"] is False                                         # and in view
     assert pages["opened"] == "https://claude.ai/made-up-page-1"             # the browser, and nothing else
 
 
@@ -188,10 +188,9 @@ async def link_checks(person, app) -> dict:
     await person.shot("files-04-links")
     await click_row(person, "00000001")                                      # a row with no subagent
     seen["empty_strip"] = await until(page, "window.__ade.state().view.selected === '00000001' && (s => { "
-                                            "const r = s.getBoundingClientRect(); return s.hidden && r.height > 0 && "
-                                            "getComputedStyle(s).visibility === 'hidden' && !s.querySelector('.entry') && "
-                                            "!s.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); "
-                                            "})(document.getElementById('strip'))")  # its room kept: empty, not drawn, not pressed
+                                            "const r = s.getBoundingClientRect(); return s.hidden && r.height === 0 && "
+                                            "!s.querySelector('.entry'); "
+                                            "})(document.getElementById('strip'))")  # another session: no room
     return seen                                                              # for the assertions
 
 
@@ -212,17 +211,17 @@ def test_strip_and_links_against_the_scene(tmp_path, request):
             app.send_signal(signal.SIGTERM)                                  # the fake app ends
             assert await asyncio.wait_for(app.wait(), 10) == 0               # cleanly
     strip, links = asyncio.run(body())
-    assert strip["strip"] == [["main", "entry on"], ["general-purpose: made-up task 2 ◐", "entry"],
-                              ["Explore: made-up task 1 ✓", "entry"]]        # main first, each with its mark; the
+    assert strip["strip"] == [["main", "entry on"], ["general-purpose: made-up task 2 ●", "entry"],
+                              ["Explore: made-up task 1", "entry"]]        # main first, each with its mark (a tick is drawn); the
                                                                              # running one first
     assert strip["items"] == ["> made-up question 1", "● made-up answer 1", '● Grep({"pattern": "made-up-1"})',
                               "⎿ made-up result 1"]                          # prompt, text, tool call, result
     assert strip["shown"] == "a0000000000000001" and strip["term_hidden"] is True
-    assert strip["note"] == "read-only · a subagent of this session · its permission prompts appear in main"
+    assert strip["note"] == "Read-only: a subagent of this session. Its permission prompts appear in main."
     assert strip["attached"] == strip["still"] == strip["after"] == "00000002"  # hidden, never closed
     assert strip["back"] is True                                             # main: the terminal again
     assert links["plain"] is None                                            # no Shift: nothing opened
     assert links["path"] == "billing/config/loader.py"                       # the position cut, confined
     assert links["pane"] == {"path": "billing/config/loader.py", "mode": "diff", "note": None, "file_kind": "code"}  # the Diff tab lists it
     assert links["address"] == "https://example.org/x"                      # the browser alone
-    assert links["empty_strip"] is True                                      # no subagent: its room empty
+    assert links["empty_strip"] is True                                      # no subagent: no room

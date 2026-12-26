@@ -8,9 +8,10 @@ from dataclasses import replace                                              # a
 import pytest                                                                # cases
 
 from ade.model import record                                                 # under test
+from ade.model.claude.entry import row_from_entry                            # a row, from an entry
 from ade.model.notify import FINISHED, event                                 # a notification's words
 from ade.model.record import Record                                          # the record
-from ade.model.session import Row, row_from_entry                            # what a read gives
+from ade.model.session import Row                                            # what a read gives
 from ade.model.state import row_state                                        # a row, pushed
 
 T, NOW = 1794508000000, 1_800_000_000.0                                      # a made-up start (ms); the wall clock
@@ -34,7 +35,7 @@ I = row_from_entry({"kind": "interactive", "cwd": "/home/user/p", "startedAt": T
                                         ("café ✓ 漢字", "café ✓ 漢字")])
 def test_a_label_is_kept_trimmed_and_an_empty_one_or_its_own_name_gives_the_name_back(text, kept):
     # Catches: a label of spaces kept (a row with no name drawn), the name not given back, a label of 80 refused.
-    assert record.checked_label(text, A, [A, B, I]) == kept
+    assert record.checked_label(text, A, [A, B, I], "Claude Code") == kept
 
 
 @pytest.mark.parametrize("text, words", [
@@ -52,8 +53,14 @@ def test_each_bound_of_a_label_is_refused_in_words(text, words):
     # Catches: a label that breaks the pushed row or the record (a line break, a NUL), one `claude`
     # reads as an option on `--name`, or one that makes another row's id, key or name ambiguous for an outside caller.
     with pytest.raises(ValueError) as refused:
-        record.checked_label(text, A, [A, B, I])
+        record.checked_label(text, A, [A, B, I], "Claude Code")
     assert str(refused.value) == words
+
+
+def test_a_refused_option_names_the_cli_that_would_read_it():
+    # Catches: a person told of Claude Code while the session runs on another CLI.
+    with pytest.raises(ValueError, match="Made-up CLI would read it as an option"):  # the row's own
+        record.checked_label("-x", A, [A, B, I], "Made-up CLI")
 
 
 def test_a_label_is_set_and_cleared_in_its_entry():

@@ -3,17 +3,18 @@ the lens when pressing edit mode? So it's clear it's a nuke option»), in headle
 with the scene `hide_all` (six made-up rooms; the first stop of the cellar refused; a `restart` makes a newcomer
 arrive), over `agents_row` for the look (the agent view's row above them).
 
-- The look: no control and no room outside the mode; in the mode a red trash right after the lens (the palette's
+- The look: no control and no room outside the mode; in the mode a red trash right after the robot (the palette's
   `red` under each of the four shipped palettes), inside the head at the narrowest bar.
 - A first press sends nothing: the control lit, every session row's trash red (the selected one's too, never the agent
-  view's), what follows the control kept in its room but not drawn, the armed words after it whole on one line (or
-  none), the control where it was. Under «Coloured labels» the selected row's trash keeps `ground`.
+  view's), the rest of the head drawn as it was, the armed words whole on a line of their own under it, the control
+  where it was.
 - It is cancelled by Esc (which does nothing else; a second Esc leaves the mode), the five seconds, a row's own trash
   (which then arms that row), a key typed in the filter's line, the lens closing the line, a row that arrives: each
   time the next press arms again and sends nothing.
 - The second press sends `hide-all` once: the refused cellar said, the rest gone, the history listing them; again,
-  and the list is empty, as an empty list is drawn today (its line, the start card, nothing selected); the control
-  stays in the mode and a press then arms nothing.
+  and the list is empty, as an empty list is drawn today (its line, the start card, nothing selected); the mode stays
+  and the control is not drawn while no session row is: with the list empty, or with a filter's text that keeps none
+  (the letters typed, then taken back). A row restored from the history brings it back, and a press then arms it.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_edit_hide_all.py [--shots DIR]
 """
@@ -32,16 +33,16 @@ from tests.fakes.scenes.hide_all import ATTIC, KITCHEN, NAMES, NEWCOMER, REFUSAL
 
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
 HEAD = """(() => { const h = document.querySelector('#sessions .section-head'), c = h.querySelector('.hide-all');
-  const w = h.querySelector('.hide-all-words'), group = h.querySelector('.head-tools'), r2 = (v) => Math.round(v * 100) / 100;
+  const w = document.querySelector('#sessions .hide-all-line'), group = h.querySelector('.head-tools'), r2 = (v) => Math.round(v * 100) / 100;
   const box = (e) => (r => [r.left, r.top, r.width, r.height].map(r2))(e.getBoundingClientRect());
   const edge = h.getBoundingClientRect().right - parseFloat(getComputedStyle(h).paddingRight);
   const drawn = c.getClientRects().length > 0, kids = [...h.children], at = kids.indexOf(group);
-  return {drawn, box: drawn ? box(c) : null, lens: box(h.querySelector('.filter-ctl')), group: box(group),
-    next: c.previousElementSibling === h.querySelector('.filter-ctl'), title: c.title, on: c.classList.contains('on'),
+  return {drawn, box: drawn ? box(c) : null, lens: box(h.querySelector('.filter-ctl')), robot: box(h.querySelector('.robot-ctl')), group: box(group),
+    next: [...c.parentElement.children].filter((e) => e === c || e.getClientRects().length).at(-2) === h.querySelector('.robot-ctl'), title: c.title, on: c.classList.contains('on'),
     colour: getComputedStyle(c).color, icon: getComputedStyle(c.querySelector('svg.icon')).color,
     inside: drawn ? c.getBoundingClientRect().right <= edge + 0.5 : null,
-    words: w.textContent, words_box: w.textContent ? box(w) : null, words_colour: getComputedStyle(w).color,
-    words_fit: w.textContent ? w.getBoundingClientRect().right <= edge + 0.5 && w.getClientRects().length === 1 : null,
+    words: w.hidden ? '' : [...w.children].map((e) => e.textContent).join(' / '), under: w.hidden ? null : Math.round(w.getBoundingClientRect().top - h.getBoundingClientRect().bottom), words_colour: getComputedStyle(w).color,
+    words_fit: w.hidden ? null : [...w.children].every((e) => e.getBoundingClientRect().right <= edge + 0.5 && e.scrollWidth <= e.clientWidth + 1),
     after: kids.slice(at + 1).filter((e) => e.getClientRects().length).map((e) => getComputedStyle(e).visibility),
     armed: document.getElementById('sessions').classList.contains('all-armed')}; })()"""  # the control as drawn
 TRASHES = """[...document.querySelectorAll('#sessions .row')].map((r) => (c => [r.dataset.key, r.classList.contains('selected'),
@@ -52,6 +53,7 @@ ROW_CTL = """(k => { const c = document.querySelector(`#sessions .row[data-key="
   c.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })(%s)"""  # a row's trash
 KEYS = "window.__ade.state().rows.map((r) => r.key)"                         # the rows, as pushed
 MODE_ON = "document.getElementById('sessions').classList.contains('editing')"  # the edit mode
+DRAWN_ROWS = "document.querySelectorAll('#sessions .row[data-key]').length"  # the session rows drawn
 SAID = "(e => e ? e.textContent : '')(document.querySelector('#keymenu .said'))"  # the message line
 EMPTY = """({line: (e => e && !e.hidden ? e.textContent : null)(document.querySelector('#sessions .empty-own')),
   selected: window.__ade.state().view.selected,
@@ -131,7 +133,7 @@ async def cancels(person) -> dict:
 
 
 async def look(person, _app) -> dict:
-    """Outside the mode, in it, the colours, the first press, the narrowest bar, the coloured labels, the cancels."""
+    """Outside the mode, in it, the colours, the first press, the narrowest bar, the cancels."""
     page, seen = person.page, {}                                             # the page; what was found
     await unfolded(person)                                                   # the manager, 1440×900
     await page.eval(SENT)                                                    # every command and its arguments
@@ -142,11 +144,12 @@ async def look(person, _app) -> dict:
     await page.eval(PENCIL); await settle(0.5)                               # the mode
     seen["mode"] = await page.eval(HEAD)
     seen["colours"] = await colours(page)
-    seen["roles"] = {r: await page.eval(f"{ROLE}({r!r})") for r in ("red", "ground", "dim", "text")}
+    seen["roles"] = {r: await page.eval(f"{ROLE}({r!r})") for r in ("red", "yellow", "ground", "dim", "text")}
     await press(person); await settle(0.3)                                   # a first press
     seen["armed"] = [await page.eval(HEAD), await page.eval(TRASHES), sent(await page.eval(TAKE))]
     await person.key("Escape"); await settle(0.3)
-    for width in (240, 460):                                                 # the narrowest bar, a wide one
+    await page.viewport(1920, 1000)                                          # a window whose third is over 500 px
+    for width in (240, 500):                                                 # the narrowest bar, a wide one
         assert (await command(page, "widths", {"bar": width}))["ok"]
         await until(page, f"Math.round(document.getElementById('bar').getBoundingClientRect().width) === {width}", 5.0)
         await settle(0.6); before = await page.eval(HEAD)
@@ -154,11 +157,7 @@ async def look(person, _app) -> dict:
         seen[f"w{width}"] = [before, await page.eval(HEAD)]
         await person.key("Escape"); await settle(0.3)
     assert (await command(page, "widths", {"bar": 360}))["ok"]; await settle(0.6)  # the sheet's width
-    assert (await command(page, "colours", {"value": "coloured"}))["ok"]; await settle(0.6)
-    await press(person); await settle(0.3)
-    seen["coloured"] = [await page.eval(HEAD), await page.eval(TRASHES)]
-    await person.key("Escape"); await settle(0.3)
-    assert (await command(page, "colours", {"value": "quiet"}))["ok"]; await settle(0.6)
+    await page.viewport(1440, 900); await settle(0.4)                        # the drawn window's size again
     await page.eval(TAKE)                                                    # what was sent so far: apart
     seen.update(await cancels(person))
     return seen
@@ -172,47 +171,49 @@ def test_the_trash_for_every_row_is_red_in_the_mode_and_a_first_press_only_arms_
     hint = ("Hide every session listed: each goes to the history, where it can be restored; running ones are stopped "
             "(pressed twice)")
     # Catches: a control drawn outside the mode, or one that takes room there (`hidden` beaten by `.ctl`).
-    assert out["drawn"] is False and out["group"][2] == round(out["lens"][0] + out["lens"][2] - out["group"][0], 2)
-    # Catches: no control in the mode, one before the lens or apart from it, a hint that promises a stop for every row.
-    assert mode["drawn"] and mode["next"] and abs(mode["box"][0] - (mode["lens"][0] + mode["lens"][2])) < 0.5
+    assert out["drawn"] is False and out["group"][2] == round(out["robot"][0] + out["robot"][2] - out["group"][0], 2)
+    # Catches: no control in the mode, one before the robot or apart from it, a hint that promises a stop for every row.
+    assert mode["drawn"] and mode["next"] and abs(mode["box"][0] - (mode["robot"][0] + mode["robot"][2])) < 0.5
     assert mode["title"] == hint and mode["inside"] is True and mode["words"] == "" and mode["armed"] is False
     # Catches: a control in another colour than the palette's red (a new colour, the dim of the other controls).
     assert all(c[0] == c[1] == c[2] for c in seen["colours"].values()) and len(seen["colours"]) == 4, seen["colours"]
     # Catches: a first press that sends; rows not red (the selected one, edit.css's more specific rule); the agent
-    # view's trash red; the head after the control still drawn; words cut, wrapped or in another colour; a moved control.
+    # view's trash red; a head that loses something; words cut, wrapped or in another colour; a moved control.
     head, trashes, once = seen["armed"]
     sessions = [t for t in trashes if t[0] != "agents"]                      # the session rows
     assert once == [] and head["armed"] and head["on"] and head["box"] == mode["box"]
     assert len(sessions) == 6 and all(t[2] == roles["red"] for t in sessions) and any(t[1] for t in sessions)
     assert [t[2] for t in trashes if t[0] == "agents"] == [roles["dim"]]     # the view's trash as at rest
-    assert head["after"] and all(v == "hidden" for v in head["after"]) and head["words_colour"] == roles["red"]
-    assert head["words"] in ("again to hide all · esc", "again · esc") and head["words_fit"] is True
+    assert head["after"] == mode["after"] and "visible" in head["after"] and head["words_colour"] == roles["yellow"]  # taste 2
+    assert head["words"] == "press again: hide all 6" and head["words_fit"] is True and head["under"] == 0
     # Catches: at the narrowest bar a control out of the head, or one moved by the press; words that do not fit.
-    for width in ("w240", "w460"):
+    for width in ("w240", "w500"):
         before, after = seen[width]
         assert before["inside"] is True and after["box"] == before["box"] and after["armed"], (width, seen[width])
-        assert after["words"] == "" or after["words_fit"] is True, (width, after)
-    assert seen["w460"][1]["words"] == "again to hide all · esc"             # the long words where they fit
-    # Catches: under «Coloured labels» red on the selected row's inverse ground (the palette states none there).
-    c_head, c_trashes = seen["coloured"]
-    assert [t[2] for t in c_trashes if t[1]] == [roles["ground"]] and c_head["words_colour"] == roles["red"]
-    assert all(t[2] == roles["red"] for t in c_trashes if t[0] != "agents" and not t[1])
+        assert after["words"] in ("press again: hide all 6", "again: hide all 6") and after["words_fit"] is True, (width, after)
+    assert seen["w500"][1]["words"] == "press again: hide all 6"             # the long words where they fit
     # Catches: Esc that leaves the mode with a press pending; a press that outlives five seconds, a row's own press,
-    # a key typed in the filter, the lens closing the line, or a row that arrived (more would go than was red).
+    # which must reach that row though the line leaves over it, a key typed in the filter, the lens closing the line, or a row that arrived (more would go than was red).
     assert seen["esc"] == [True, False, True] and seen["esc2"] is False and seen["time"] is False
-    assert seen["row"] == [False, "rooms · again to hide · esc"]
+    assert seen["row"] == [False, "rooms again to hide · esc cancel"]
     assert seen["typed"] == [True, False, "roof"] and seen["typed_again"] is True
     assert seen["lens"] == [True, False, None] and seen["lens_again"] is True
     assert seen["arrived"] == [True, False] and seen["arrived_again"] is True and seen["sent"] == []
 
 
 async def sends(person, _app) -> dict:
-    """Two presses (the cellar refused), two more (the list empty), the empty list, a press with no row."""
+    """A filter that keeps no row; two presses (the cellar refused), two more (the list empty), the empty list; a row
+    restored."""
     page, seen = person.page, {}                                             # the page; what was found
     await unfolded(person)                                                   # the manager, 1440×900
     await page.eval(SENT)
     await command(page, "select", {"session": ATTIC}); await settle(0.6)
     await page.eval(PENCIL); await settle(0.5)                               # the mode
+    seen["filtered"] = []                                                    # drawn with a text that keeps none, and none
+    for text in ("made-up nowhere", ""):                                     # typed, then taken back
+        await command(page, "filter", {"text": text}); await settle(0.5)
+        seen["filtered"].append([await page.eval(DRAWN_ROWS), (await page.eval(HEAD))["drawn"]])
+    await command(page, "filter", {}); await settle(0.3)                     # the line closed
     await page.eval(TAKE)
     await press(person); await press(person)                                 # twice
     await until(page, f"JSON.stringify({KEYS}) === {json.dumps(json.dumps([STUCK]))}", 15.0)  # the cellar left
@@ -223,8 +224,12 @@ async def sends(person, _app) -> dict:
     seen["second"] = [sent(await page.eval(TAKE)), await page.eval(EMPTY), await page.eval(HEAD)]
     history = await command(page, "history")                                 # the panel's list
     seen["history"] = sorted(h["name"] for h in history["result"])
-    await press(person); await settle(0.3)                                   # no row: nothing armed
-    seen["none"] = [await armed(page), sent(await page.eval(TAKE))]
+    await page.eval(TAKE)                                                    # the check's own commands apart
+    back = next(h for h in history["result"] if h["name"] == f"made-up {NAMES[ATTIC]}")  # one of them
+    assert (await command(page, "restore", {"session_id": back["session_id"]}))["ok"]  # in the list again
+    await until(page, f"{KEYS}.length === 1", 15.0); await settle(0.5)
+    await press(person); await settle(0.3)                                   # drawn: pressed once
+    seen["back"] = [(await page.eval(HEAD))["drawn"], await armed(page), await page.eval(MODE_ON)]
     return seen
 
 
@@ -234,11 +239,13 @@ def test_the_second_press_hides_every_drawn_row_once_and_says_the_one_refused(tm
     print(f"seen: {json.dumps(seen, ensure_ascii=False)}")                   # every value, before any is judged
     # Catches: a second press that sends nothing or twice, a refusal not said, or the refused row hidden anyway.
     assert seen["first"] == [["hide-all"], [STUCK], f"hide-all: {REFUSAL}"]
-    # Catches: rows left, a first screen other than an empty list's, the control gone with the rows.
+    # Catches: the control drawn while a filter keeps no row, or gone for good once one did.
+    assert seen["filtered"] == [[0, False], [6, True]]
+    # Catches: rows left, a first screen other than an empty list's, the control drawn with nothing to hide.
     keys_sent, empty, head = seen["second"]
     assert keys_sent == ["hide-all"] and empty["rows"] == 0 and empty["selected"] is None and empty["card"] == "none"
-    assert empty["line"] and empty["line"].startswith("no session here yet") and head["drawn"] is True
+    assert empty["line"] and empty["line"].startswith("no session here yet") and head["drawn"] is False
     # Catches: a hidden row the history does not list.
     assert seen["history"] == sorted(f"made-up {NAMES[k]}" for k in NAMES if k != "0000e007")
-    # Catches: a press with no row that arms or sends.
-    assert seen["none"] == [False, []]
+    # Catches: a control that does not come back with a row, or that no longer arms.
+    assert seen["back"] == [True, True, True]

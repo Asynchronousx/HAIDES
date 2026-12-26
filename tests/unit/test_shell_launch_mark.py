@@ -1,10 +1,11 @@
-"""The shell's launch page draws the page's own 36-unit mark: `shell/launch.js` carries the numbers of
-`ade/web/js/mark.js` (the three rest parts, the lit square, the drawing's box) and the aura the page gives the card's
-mark (its blur, its three-quarter fade, its filter's room), so that the mark does not change when the page takes over
-the window. The page's launch layer (`#launch` in `ade/web/index.html`, its sheet `launch.css`, its script
-`js/first_paint.js`) is the third drawing: the same numbers and aura, the mark placed by the launch page's own rule
-(always the window's middle, at the kept mark's size, else at the launch page's), breathing with the launch page's
-values and in its phase (the wall clock modulo the period). Every file is read as text, never run.
+"""The shell's launch page draws the page's own 36-unit mark and the product's name under it: `shell/launch.js`
+carries the numbers of `ade/web/js/mark.js` (the three rest parts, the lit square, the drawing's box, the name's
+outlines) and the aura the page gives the card's mark (its blur, its three-quarter fade, its filter's room), so that
+neither changes when the page takes over the window. The page's launch layer (`#launch` in `ade/web/index.html`, its
+sheet `launch.css`, its script `js/first_paint.js`) is the third drawing: the same numbers and aura, the mark placed
+by the launch page's own rule (always the window's middle, at the kept mark's size, else at the launch page's), the
+name under it as the start card has it, breathing with the launch page's values and in its phase (the wall clock
+modulo the period). Every file is read as text, never run.
 """
 import re                                                                    # the literals, found by their names
 import xml.etree.ElementTree as ElementTree                                  # the layer's drawing, parsed
@@ -18,6 +19,7 @@ PAGE = (WEB / "index.html").read_text(encoding="utf-8")                      # t
 SHEET = (WEB / "launch.css").read_text(encoding="utf-8")                     # the layer's sheet
 FIRST = (WEB / "js" / "first_paint.js").read_text(encoding="utf-8")          # the layer's script
 STYLE = (WEB / "style.css").read_text(encoding="utf-8")                      # the measures before any state
+CARD = (WEB / "centre.css").read_text(encoding="utf-8")                      # the start card's sheet
 
 
 def _plain(text: str) -> str:
@@ -72,7 +74,7 @@ def _parts(literal: str) -> "list[tuple[str, dict]]":
 
 def _layer() -> ElementTree.Element:
     """The layer's `<svg>`, parsed from `index.html`."""
-    match = re.search(r'<div id="launch" aria-hidden="true">(<svg.*?</svg>)</div>', PAGE, re.S)  # the body's first
+    match = re.search(r'<div id="launch" aria-hidden="true">(<svg.*?</svg>)', PAGE, re.S)  # the body's first, the mark
     assert match, "the launch layer's drawing not found in index.html"       # it must be there
     return ElementTree.fromstring(match.group(1))                            # plain XML: no namespace needed
 
@@ -104,6 +106,32 @@ def test_the_layer_draws_the_page_s_numbers_and_aura():
     assert float(aura.find("feComponentTransfer/feFuncA").get("slope")) == slope  # the same fade
 
 
+def _outlines(source: str) -> str:
+    """The name's outlines as a script holds them: `const WORDMARK = [ … ]`, its strings one after the other."""
+    match = re.search(r"const WORDMARK = \[(.*?)\]", source, re.S)           # no bracket in a path
+    assert match, "WORDMARK not found"                                       # it must be there
+    return " ".join("".join(pair) for pair in re.findall(r"'([^']+)'|\"([^\"]+)\"", match.group(1)))  # one path
+
+
+def test_the_name_is_the_page_s_in_all_three():
+    # Catches: a name that changes its shape, its size or its place when the page takes over the window, or when the
+    # card is drawn: the launch page's, the launch layer's and the card's are one drawing at one place.
+    layer = re.search(r'<svg class="launch-word" viewBox="([^"]+)"><path d="([^"]+)"/></svg></div>', PAGE)
+    assert layer, "the launch layer's name not found in index.html"          # it must be there
+    assert " ".join(layer.group(2).split()) == _outlines(LAUNCH) == _outlines(MARK)  # the same outlines
+    box = re.search(r'viewBox: "([^"]+)", class: "wordmark"', MARK).group(1)  # the page's own box
+    assert layer.group(1) == re.search(r"const WORDBOX = '([^']+)'", LAUNCH).group(1) == box  # the same in all three
+    high, gap = (_number(LAUNCH, rf"const NAME = {{.*?{key}: (\d+)") for key in ("high", "gap"))  # at zoom 100
+    bar = _number(LAUNCH, r"const BAR = (\d+);")                             # by which the zoom is told
+    names = ("first-wordmark", "s8", "topbar")                              # in the page's own sheet
+    assert (high, gap, bar) == tuple(_number(STYLE, rf"--{name}: (\d+)px;") for name in names)
+    assert f'"--launch-word", zoomed({high:.0f})' in FIRST and f'"--launch-gap", zoomed({gap:.0f})' in FIRST
+    assert f"(kept.bar || {bar:.0f}) / {bar:.0f}" in FIRST                   # the layer's rule for a zoom
+    assert "/ 2 + var(--launch-gap, var(--s8)));" in SHEET                   # under the mark's box
+    assert "height: var(--launch-word, var(--first-wordmark));" in SHEET     # as high as the card's
+    assert re.search(r"\.card-mark-box {[^}]*align-items: center; gap: var\(--s8\);", CARD)  # the card's own distance
+
+
 def test_the_layer_places_the_mark_by_the_launch_page_s_rule():
     # Catches: a first paint that draws the mark anywhere but the window's middle (a kept place, a viewport's rule), or
     # at another size than the launch page's, so that the mark jumps at the swap.
@@ -122,7 +150,9 @@ def test_the_layer_places_the_mark_by_the_launch_page_s_rule():
 def test_the_layer_breathes_as_the_launch_page_in_its_phase():
     # Catches: a square that jumps in brightness at the swap (another range, another period, another phase).
     assert re.search(r"const BREATH = 'breath 2\.4s ease-in-out infinite';", LAUNCH)  # the launch page's breath
-    assert "animation: launch-breath 2.4s ease-in-out infinite;" in SHEET    # the layer's: the same period, the same ease
+    assert "animation: launch-breath var(--breathes);" in SHEET              # the layer's: the page's one breath,
+    look = (Path(__file__).resolve().parents[2] / "ade/web/style.css").read_text(encoding="utf-8")  # whose name is here
+    assert "--breath: 2.4s;" in look and "--breathes: var(--breath) ease-in-out infinite;" in look  # same period, ease
     low = _number(LAUNCH, r"const LOW = ([\d.]+);")                          # its lowest opacity
     assert re.search(rf"0%, 100% {{ opacity: {low}; }}\s*50% {{ opacity: 1; }}", SHEET)  # the same range
     assert _number(LAUNCH, r"const PERIOD_MS = (\d+);") == 2400               # the phase's modulo there

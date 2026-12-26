@@ -34,13 +34,14 @@ from tests.fakes.scenes.view_row import FAIL, OPENED                         # t
 
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
 ROW = "agents"                                                               # the view's row's `data-key`
-NAME = "Claude Code's agent view"                                            # the tab line's word; its hint's start
-HINT = f"{NAME} · garden"                                                    # its hint and accessible name: the folder
+NAME = "Claude Code's agent view"                                            # the tab line's word; its spoken name's start
+HINT = f"{NAME}, garden"                                                    # its accessible name: the folder
 SUBTITLE = "Background sessions"                                             # its second line, fixed
-ARMED = "again to remove · esc"                                              # its second line, the trash pressed once
+ARMED = "again to remove · esc cancel"                                       # its second line, the trash pressed once
+SHORT = "again to remove"                                                    # the same in the narrowest bar, never cut
 KEYS = "[...document.querySelectorAll('#sessions .row[data-key]')].map((r) => r.dataset.key)"  # the rows, in order
 PLACE = "window.__ade.state().view.agents"                                   # the place as pushed
-LOOK = """(r => r && [r.className, r.title, r.getAttribute('aria-label'), r.querySelector('.num').textContent,
+LOOK = """(r => r && [r.className, r.hasAttribute('title'), r.getAttribute('aria-label'), r.querySelectorAll('.cli-sign').length,
   r.querySelector('.name').textContent, r.querySelector('.where').textContent, !!r.querySelector('.dot'),
   r.querySelectorAll('.line').length])(document.querySelector('#sessions .row[data-key="agents"]'))"""  # as drawn
 FOCUS = """(a => !a ? null : a.closest('#term') ? 'pane' : a.closest('#sessions') ? 'list' : a.tagName)(
@@ -157,11 +158,11 @@ def test_the_view_s_row_is_drawn_lit_pressed_filtered_removed_and_gone_at_its_en
     print(f"seen: {json.dumps(seen, ensure_ascii=False)}")                   # every value
     assert seen["before"][1] is None and ROW not in seen["before"][0]        # no place, no row before
     # Catches: the place not pushed, the row not first or not lit, a session row lit under the view, the tab line
-    # changed, or the row not looking like a session row (a dot, a number, another name, no hint).
+    # changed, or the row not looking like a session row (a dot, a sign, another name, no hint).
     place = {"folder": GARDEN, "where": "garden", "model": "opus", "effort": "high"}  # as pushed
     assert seen["opened"]["rows"][0] == ROW and seen["opened"]["lit"] == [ROW]
     assert seen["opened"]["place"] == place and seen["opened"]["tab"] == NAME
-    assert seen["opened"]["look"] == ["row selected", HINT, HINT, "", "Agent view", SUBTITLE, False, 2]
+    assert seen["opened"]["look"] == ["row selected", False, HINT, 0, "Agent view", SUBTITLE, False, 2]
     # Catches: a press on the lit row sending `agent-view` again (a second program), or the keys left in the list.
     assert seen["alive"] == [[], "pane", True]
     # Catches: the row dropped, or still lit, when a session is pressed.
@@ -173,11 +174,11 @@ def test_the_view_s_row_is_drawn_lit_pressed_filtered_removed_and_gone_at_its_en
     # Catches: the row drawn among the filter's matches, or not back once the line is closed.
     assert ROW not in seen["filter"][0] and seen["filter"][1][0] == ROW
     # Catches: a press in the edit mode opening or closing anything; the trash's words or command not the row's own.
-    assert seen["edit"] == [[], True] and seen["armed"] == ARMED
+    assert seen["edit"] == [[], True] and seen["armed"] == SHORT
     # Catches: the second line cut with … (the cue to cancel lost) at the widest or the narrowest bar.
     assert {k: [v[0], v[3], v[4]] for k, v in seen["cut"].items()} == {
         "rest 360": [True, SUBTITLE, 360], "rest 240": [True, SUBTITLE, 240],
-        "armed 240": [True, ARMED, 240], "armed 360": [True, ARMED, 360]}
+        "armed 240": [True, SHORT, 240], "armed 360": [True, ARMED, 360]}
     assert seen["removed"][0] == [["agent-view-close", {}]] and seen["removed"][2] == [WORKS]
     assert ROW not in seen["removed"][1]
     # Catches: a view that failed by itself leaving its row in the list.

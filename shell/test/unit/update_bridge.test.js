@@ -45,11 +45,16 @@ function installed() {
   return { handlers, asked, updates, sender, call };                         // for the check
 }
 
-test('the preload exposes exactly seven calls and hears the event channel once, at the first check', async () => {
-  // Catches: an eighth call (the page's reach into the shell grows), or a listener added at each check (they pile up).
+test('the preload exposes exactly thirteen calls and hears the event channel once, at the first check', async () => {
+  // Catches: a fourteenth call (the page's reach into the shell grows), or a listener added at each check (they pile up).
   const { exposed, invoked, heard } = preloaded();                           // run
   assert.deepEqual(Object.keys(exposed.adeHost), ['chooseFolder', 'checkForUpdates', 'installUpdate', 'windowState',
-    'toggleFullscreen', 'look', 'onWindow']);                                // the folder's, the update's two, the window's four
+    'toggleFullscreen', 'look', 'onWindow', 'filePath', 'onClosing', 'closing', 'onMenu', 'showItem',
+    'openItem']);                                                            // the
+                                                                             // folder's, the
+                                                                             // update's two, the window's four, the
+                                                                             // dropped file's, the two of a window that
+                                                                             // asks first, the menu's, the shown and the opened file's
   assert.equal(heard[bridge.EVENT_CHANNEL], undefined);                      // nothing heard before a check
   await exposed.adeHost.checkForUpdates(() => {}, 'http://attacker.example/'); // an argument for the feed: dropped
   await exposed.adeHost.checkForUpdates(() => {});                           // again

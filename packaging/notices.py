@@ -1,12 +1,14 @@
 """The third-party notices, `THIRD_PARTY_NOTICES.md` at the repository's root: generated from what the software HAIDES
 carries says of itself (`notices_sources.py` reads it), and checked against it.
 
-    python3 packaging/notices.py --write | --check [--site DIR] [--requirements FILE]
+    python3 packaging/notices.py --write | --check [--site DIR] [--requirements FILE] [--output FILE] [--electron WORDS]
 
 `--write` writes the file; `--check` says whether the file, the installed versions and the pins agree, whether every
 runtime package's SBOM gave its crates and every stated licence is on `STATED_LICENCES`, each problem on a line of its
 own, naming the package, and exits 1 on any (0 when none). `--site` reads the packages of that folder
-instead of the interpreter's own (the build image's, later); `--requirements` another copy of the pins.
+instead of the interpreter's own (the build image's, later); `--requirements` another list of the pins. A package made
+on another system (`packaging/native.py`) carries a text of its own, since its wheels carry other parts: `--output` is
+where that text goes, `--electron` says in words where Electron's two files lie in that package.
 
 The output is the same bytes on every run and every machine: groups in a fixed order, entries sorted by their
 normalized name, each licence text printed once (by its sha256) with the list of what it covers, LF endings, no date,
@@ -34,15 +36,17 @@ GROUPS = (                                                                   # (
      "the wheel and are not printed here."),
     ("frozen", "The frozen backend's own parts", "The frozen backend is made with these and carries their parts. "
      "Their licence texts are read from the build image when a package is built; they are not copied here."),
+    ("console", "The terminals' library", "The backend opens a terminal through two files of the project below. Their "
+     "text is that project's own licence file."),                            # in one system's text alone
     ("shell", "The desktop window's packages", "The desktop window carries these packages, at the versions "
      "shell/package-lock.json pins; the licence is as that lock states it."),
     ("electron", "Electron and Chromium", "The desktop window runs on Electron, which embeds Chromium."),
     ("page", "The page's terminal and icons", "The page carries the terminal widget (ade/web/vendor) and the icons "
-     "of Lucide (ade/web/js/lucide.js). Their texts are copied from the files the repository keeps of them."),
+     "of Lucide (ade/web/js/line_signs.js). Their texts are copied from the files the repository keeps of them."),
     ("palette", "The dark palette's colours", "The built-in palette named dark takes its colours from the source "
      "below; its text is that source's own licence file."),
     ("wordmark", "The wordmark's letters", "The wordmark's letters are outlines drawn from the typeface below; no "
-     "font file is distributed. Its text is the font's own licence file."),
+     "package holds the font's file, the website serves it. Its text is the font's own licence file."),
 )
 # The top of the section that prints, under its name, each package shipping no licence file
 NO_FILE_HEAD = ("\n## Packages that ship no licence file\n\nThese packages ship no licence file of their own. Each "
@@ -55,6 +59,7 @@ STATED_LICENCES = (                                                          # e
     "SIL Open Font License 1.1", "Unlicense OR MIT", "licence text: see the package's own file",
     "see its own files",
 )                                                                            # an SPDX expression is one value
+STATED_ELSEWHERE = ("MIT License",)                                          # what another system's packages alone state
 # The file's top: what it is, how it is made and checked, where the texts are
 HEAD = ("# Third-party notices\n\nHAIDES carries, or is built from, the software below. This file is generated from "
         "that software's own files by packaging/notices.py; run it with --write after a dependency changes, and "
@@ -93,8 +98,9 @@ def _where(entry, numbers: "dict[str, int]") -> str:
     return "; ".join(refs + ([entry.note] if entry.note else []))            # texts first, then where else
 
 
-def render(entries: "list") -> str:
-    """The file's text, from `entries` in any order: the same bytes for the same entries."""
+def render(entries: "list", pins: str = sources.REQUIREMENTS.name) -> str:
+    """The file's text, from `entries` in any order: the same bytes for the same entries. `pins` is the name of the
+    list whose versions they are; a group with no entry is left out."""
     ordered = sorted(entries, key=lambda e: ([g for g, *_ in GROUPS].index(e.group), sources.normalized(e.name),
                                              e.version))                     # groups, then names
     texts = _numbered(ordered)                                               # each text once
@@ -102,6 +108,9 @@ def render(entries: "list") -> str:
     out = [HEAD]                                                             # the top
     for group, heading, intro in GROUPS:                                     # each group, in order
         rows = [e for e in ordered if e.group == group]                      # its entries
+        if not rows:                                                         # another system's group
+            continue                                                         # not in this text
+        intro = intro.replace(sources.REQUIREMENTS.name, pins)               # the list these versions are of
         out.append(f"\n## {heading}\n\n{intro}\n\n| Name | Version | Licence | Text |\n|---|---|---|---|\n")
         out += [f"| {_cell(e.name)} | {_cell(e.version)} | {_cell(e.licence)} | {_cell(_where(e, numbers))} |\n"
                 for e in rows]                                               # one row each
@@ -127,12 +136,13 @@ def _sbom_problems(site: "Path | None", entries: "list") -> "list[str]":
     return problems                                                          # empty when every SBOM gave some
 
 
-def check(site: "Path | None" = None, requirements: Path = sources.REQUIREMENTS, output: Path = OUTPUT) -> "list[str]":
+def check(site: "Path | None" = None, requirements: Path = sources.REQUIREMENTS, output: Path = OUTPUT,
+          place: str = sources.BESIDE) -> "list[str]":
     """Every problem, one line each, naming the package: not installed, installed at another version than its pin,
     no licence file, an SBOM that gives no crate, a stated licence not on `STATED_LICENCES`; then the file itself when
     it is not what the sources generate. [] when all agree."""
     pinned = sources.pins(requirements.read_text(encoding="utf-8"))          # the pins
-    entries = sources.gather(site, requirements)                             # what the sources say
+    entries = sources.gather(site, requirements, place)                      # what the sources say
     problems = []                                                            # found
     for entry in (e for e in entries if e.group == "python"):                # the runtime closure
         pin = pinned[entry.name]                                             # its pin
@@ -144,9 +154,9 @@ def check(site: "Path | None" = None, requirements: Path = sources.REQUIREMENTS,
             problems.append(f"{entry.name}: no licence file")                # named
     problems += _sbom_problems(site, entries)                                # each SBOM that gave no crate
     problems += [f"{e.name}: its stated licence {e.licence!r} is not on STATED_LICENCES (packaging/notices.py)"
-                 for e in entries if e.licence and e.licence not in STATED_LICENCES]  # a licence nobody has read
+                 for e in entries if e.licence and e.licence not in STATED_LICENCES + STATED_ELSEWHERE]  # nobody has read it
     current = output.read_text(encoding="utf-8") if output.is_file() else None  # the file as it is
-    if current != render(entries):                                           # edited, stale or missing
+    if current != render(entries, requirements.name):                        # edited, stale or missing
         problems.append(f"{output.name}: not what the sources generate (packaging/notices.py --write)")
     return problems                                                          # empty when all agree
 
@@ -159,13 +169,15 @@ def main(argv: "list[str] | None" = None) -> int:
     mode.add_argument("--check", action="store_true", help="check the file, the versions and the licences")
     parser.add_argument("--site", type=Path, default=None, help="a folder of installed packages")
     parser.add_argument("--requirements", type=Path, default=sources.REQUIREMENTS, help="the pins")
+    parser.add_argument("--output", type=Path, default=OUTPUT, help="another system's text: where it goes")
+    parser.add_argument("--electron", default=sources.BESIDE, help="where Electron's two files lie, in words")
     args = parser.parse_args(argv)                                           # parsed
     if args.write:                                                           # generate
-        text = render(sources.gather(args.site, args.requirements))          # the file's text
-        OUTPUT.write_bytes(text.encode("utf-8"))                             # LF as written
-        print(f"wrote {OUTPUT.name}: {len(text.encode('utf-8'))} bytes")     # said
+        text = render(sources.gather(args.site, args.requirements, args.electron), args.requirements.name)  # its text
+        args.output.write_bytes(text.encode("utf-8"))                        # LF as written
+        print(f"wrote {args.output.name}: {len(text.encode('utf-8'))} bytes")  # said
         return 0                                                             # done
-    problems = check(args.site, args.requirements)                           # the check
+    problems = check(args.site, args.requirements, args.output, args.electron)  # the check
     for line in problems:                                                    # each one
         print(line)                                                          # named
     print(f"NOTICES {'FAIL' if problems else 'PASS'}: {len(problems)} problems")  # the last line

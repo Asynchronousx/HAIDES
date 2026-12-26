@@ -7,7 +7,8 @@ with the pointer resting over it: still shown · B3 hovered: shown; left: gone �
 region's room, a row's width, a shell's columns and screen width equal to BASE's · B5 three notches move as on BASE,
 ↑↓ walk the list as on BASE · B6 the thumb's colour is `--dim` and its width `--bar-size` (xterm's slider too) · B7
 content that fits: none · B8 the session's terminal: none · B9 a drag scrolls · B10 a press under a hidden thumb reaches
-the row. BASE's figures were read with BASE's page (its own report names the run). No session is started.
+the row · B11 a region closed by a key under a resting pointer takes its thumb with it, and has one again when it is open
+again. BASE's figures were read with BASE's page (its own report names the run). No session is started.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_scroll_bars.py [--shots DIR]
 """
@@ -18,10 +19,10 @@ import pytest                                                                # t
 
 from tests.e2e import bars_scenes                                            # each region brought to scroll
 from tests.e2e.bars_page import (ANY_SHOWN, PAGE, XTERM, figures, place, point, thumb, turn,  # read and turned
-                                 until_thumb, words)
+                                 until_thumb)
 from tests.e2e.bars_scenes import notches                                    # three notches, as on BASE
 from tests.e2e.pair_rig import run_pair, unfolded                            # the fake app, Chrome; the manager
-from tests.e2e.pane_page import attach_full                                  # the attached row's 80 lines
+from tests.e2e.pane_page import attach_full, command                         # the attached row's 80 lines; a command
 from tests.e2e.shell_tab_page import TO_LIST                                 # the keys in the list
 
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
@@ -31,7 +32,7 @@ BASE = {                                                                     # B
     "panel": {"figures": {"cw": 1000, "row": 600}, "notches": [0, 300]},
     "sessions": {"figures": {"cw": 360, "row": 360}, "notches": [0, 300]},
     "diff": {"figures": {"cw": 490, "row": 490}, "notches": [0, 300]},
-    "file": {"figures": {"cw": 460, "row": 428}, "notches": [0, 300]},
+    "file": {"figures": {"cw": 461, "row": 429}, "notches": [0, 300]},       # one more: no line at its right (row 151)
     "agent": {"figures": {"cw": 968, "row": 968}, "notches": [1740, 1440]},
     "drawer": {"figures": {"cw": 1000, "screen": 952, "cols": 136},
                "notches": ["61 w02662 w02663 w02664 w02665 w02666 w02667 w02668 w02669 w02670 w02671 w02672 w02673 "
@@ -44,20 +45,14 @@ BASE = {                                                                     # B
                         "02234 w02235 w02236 w02237 w02238 w02239 w02240 w02241 w02242 w02243 w02244 w02245 "
                         "w02246 w02247 w02248 w02249 w02250 w02251 w02252 w022"]},  # rows of 1.15 (task p9c2e1)
 }
-LOWER = 16                                                                   # px the pane lost to the top bar: 36
-                                                                             # and 4 under it, where the margin was 24
+HIGHER = 8                                                                   # px the pane has more than on BASE: 24 of
+                                                                             # the foot's room, less 16 for the top bar
 
 
 def under_bar(region: str, places: list) -> list:
-    """BASE's places as the top bar moves them, the distances kept: a subagent's view rests at its end, which is
-    `LOWER` px further down; a shell, a row of 17 px fewer, rests one row later in the pasted words; the others rest
-    at their top."""
-    if region == "agent":                                                    # its end, lower by the room lost
-        return [n + LOWER for n in places]                                   # each place, as far down
-    if region in ("drawer", "tab"):                                          # a shell: its first visible row
-        stream = words()                                                     # the words pasted, as one line
-        return [stream[stream.index(r) + len(r):][:len(r)] for r in places]  # the next row of the same width
-    return places                                                            # from the top: unmoved
+    """BASE's places as the bars move them, the distances kept: a subagent's view rests at its end, which is `HIGHER`
+    px less far down; a shell has the rows it had (less than a row of 17 px more), the others rest at their top."""
+    return [n - HIGHER for n in places] if region == "agent" else places     # its end; from the top: unmoved
 
 
 WALK = ["000000c7"] + [f"sid:00000000-0000-4000-8000-0000000c000{n}" for n in (5, 4, 3, 2, 1, 1, 1, 2, 3, 4, 5)]
@@ -250,3 +245,37 @@ def test_the_sessions_terminal_shows_no_bar(tmp_path, request):
     print(f"seen: {json.dumps(seen, ensure_ascii=False)}")                   # every value
     # Catches (B8): a bar in the session's terminal (a history kept there, which Claude Code's view never needs).
     assert seen["term"]["shown"] is False and seen["any"] == {"page": 0, "xterm": 0}
+
+
+async def closed_under_the_pointer(person, setup, region: str, close, again) -> dict:
+    """B11: the pointer resting over a region with no scroll's timer left, the region closed by `close` and shown once
+    more by `again`; every thumb seen in between."""
+    page = person.page                                                       # page 1
+    await setup(person)                                                      # brought to scroll
+    await point(page, region, "centre")                                      # hovered
+    seen = {"hover_s": await until_thumb(page, region, "shown", 0.6)}
+    await asyncio.sleep(REST_S)                                              # nothing left that asks for a frame
+    seen["resting"] = await page.eval(ANY_SHOWN)                             # its own
+    await close(person)                                                      # with the pointer left alone
+    await asyncio.sleep(0.2)                                                 # a few frames, less than a fade
+    seen["closed"] = await page.eval(ANY_SHOWN)
+    await again(person)                                                      # the same region
+    await asyncio.sleep(0.2)                                                 # drawn
+    await point(page, region, "edge")                                        # the pointer moves over it
+    seen["again_s"] = await until_thumb(page, region, "shown", 0.6)
+    return seen
+
+
+@pytest.mark.parametrize("scene, setup, region, close, again", [
+    ("crowd", bars_scenes.crowd, "panel", lambda person: person.key("Escape"),
+     lambda person: person.page.eval(bars_scenes.HELP)),
+    ("diff_many", bars_scenes.diff_many, "diff", lambda person: command(person.page, "tab", {"tab": "session"}),
+     lambda person: command(person.page, "tab", {"tab": "diff"})),
+])
+def test_a_region_that_closes_takes_its_thumb_with_it(tmp_path, request, scene, setup, region, close, again):
+    checks = lambda person, _app: closed_under_the_pointer(person, setup, region, close, again)
+    seen = run_pair(tmp_path, request, (scene,), checks)                     # one run
+    print(f"seen: {region}: {json.dumps(seen)}")                             # every value, before any is judged
+    # Catches: a panel closed with Esc whose thumb stays over the session until the mouse is moved.
+    assert seen["resting"] == {"page": 1, "xterm": 0} and seen["closed"] == {"page": 0, "xterm": 0}
+    assert None not in (seen["hover_s"], seen["again_s"])                    # and none that never comes back

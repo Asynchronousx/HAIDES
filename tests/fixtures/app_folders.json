@@ -1,5 +1,5 @@
 {
-  "about": "The app's own folders for a made-up home and environment, read by both copies of the rule: Env(environ).app_dirs() in ade/adapters/env.py (tests/contract/test_app_folders.py) and appFolders in shell/paths.js (shell/test/unit/paths.test.js), where the shell's app folder is the backend's data folder and its shell folder is <app>/shell. Every case gives an absolute HOME: no case depends on the account that runs the checks.",
+  "about": "The app's own folders for a made-up home and environment, read by both copies of the rule: Env(environ).app_dirs() in ade/adapters/env.py (tests/contract/test_app_folders.py) and appFolders in shell/paths.js (shell/test/unit/paths.test.js), where the shell's app folder is the backend's data folder and its shell folder is <app>/shell. Every case gives an absolute home (HOME; USERPROFILE on the third host): no case depends on the account that runs the checks.",
   "slug": "haides",
   "cases": [
     {
@@ -40,6 +40,47 @@
       "want": {"config": "/Users/made/Library/Application Support/haides/config",
                "data": "/Users/made/Library/Application Support/haides",
                "runtime": "/Users/made/Library/Application Support/haides", "home": "/Users/made"}
+    },
+    {
+      "name": "the third host, its two variables as the system sets them",
+      "host": "windows",
+      "environ": {"USERPROFILE": "C:\\Users\\made", "LOCALAPPDATA": "C:\\Users\\made\\AppData\\Local",
+                  "APPDATA": "C:\\Users\\made\\AppData\\Roaming"},
+      "want": {"config": "C:\\Users\\made\\AppData\\Local\\haides\\config",
+               "data": "C:\\Users\\made\\AppData\\Local\\haides",
+               "runtime": "C:\\Users\\made\\AppData\\Local\\haides", "home": "C:\\Users\\made"}
+    },
+    {
+      "name": "the third host, the data folder moved to another drive",
+      "host": "windows",
+      "environ": {"USERPROFILE": "C:\\Users\\made", "LOCALAPPDATA": "D:\\data"},
+      "want": {"config": "D:\\data\\haides\\config", "data": "D:\\data\\haides", "runtime": "D:\\data\\haides",
+               "home": "C:\\Users\\made"}
+    },
+    {
+      "name": "the third host, no data variable: under the home",
+      "host": "windows",
+      "environ": {"USERPROFILE": "C:\\Users\\made"},
+      "want": {"config": "C:\\Users\\made\\AppData\\Local\\haides\\config",
+               "data": "C:\\Users\\made\\AppData\\Local\\haides",
+               "runtime": "C:\\Users\\made\\AppData\\Local\\haides", "home": "C:\\Users\\made"}
+    },
+    {
+      "name": "the third host, the data variable names no whole place: ignored",
+      "host": "windows",
+      "environ": {"USERPROFILE": "C:\\Users\\made", "LOCALAPPDATA": "\\data"},
+      "want": {"config": "C:\\Users\\made\\AppData\\Local\\haides\\config",
+               "data": "C:\\Users\\made\\AppData\\Local\\haides",
+               "runtime": "C:\\Users\\made\\AppData\\Local\\haides", "home": "C:\\Users\\made"}
+    },
+    {
+      "name": "the third host, HOME and the three XDG variables set and read by nothing",
+      "host": "windows",
+      "environ": {"USERPROFILE": "C:\\Users\\made", "HOME": "/home/made", "XDG_CONFIG_HOME": "/made/config",
+                  "XDG_DATA_HOME": "/made/data", "XDG_RUNTIME_DIR": "/run/user/4242"},
+      "want": {"config": "C:\\Users\\made\\AppData\\Local\\haides\\config",
+               "data": "C:\\Users\\made\\AppData\\Local\\haides",
+               "runtime": "C:\\Users\\made\\AppData\\Local\\haides", "home": "C:\\Users\\made"}
     }
   ]
 }

@@ -5,7 +5,8 @@ terminal keeps Esc for Claude Code). Expected values are written out here.
 """
 import pytest                                                                # a refusal
 
-from ade.model.keymap import DEFAULT_KEYS, LOCAL_ACTIONS, KeymapError, reserved_chord, validate, window_chords
+from ade.model.keymap import (DEFAULT_KEYS, LOCAL_ACTIONS, KeymapError, kept, reserved_chord, validate,
+                              window_chords)
 
 NAMES = ("tab", "fold", "unfold", "stop", "restart", "delete", "select", "centre", "zoom-in", "zoom-out",
          "zoom-reset", "hide", "pin", "shell")                               # a table's names, written out (C; SH)
@@ -34,3 +35,20 @@ def test_a_kept_map_without_esc_stays_valid():
     # Catches: a key map kept by hand (`keys.json` replaces the default map whole) refused because it predates Esc.
     kept = {chord: value for chord, value in DEFAULT_KEYS.items() if chord != "esc"}  # as written before
     assert validate(kept, NAMES) == kept                                     # accepted: Esc then does nothing there
+
+
+def test_a_stored_map_loses_its_bad_lines_alone_and_names_each():
+    # Catches: every key of a person lost to one line of an older version; a line dropped without a word.
+    keys, out = kept({"ctrl+q": "unfold", "x": "explode", "j": "page:down", "alt+": "page:up", "+": "zoom-in"}, ("unfold", "zoom-in"))
+    assert keys == {"ctrl+q": "unfold", "j": "page:down"}                    # the person's own, in their order
+    assert sorted(out) == ["+", "alt+", "x"] and "explode" in out["x"]       # each with its reason
+
+
+def test_the_way_back_to_the_list_is_put_back_only_when_its_own_line_was_the_bad_one():
+    # Catches: a map with no way back to the list; the person's own key taken for it; a map that never had one mended.
+    usual = reserved_chord(DEFAULT_KEYS)
+    assert kept({"q": "unfold", "j": "page:down"}, ("unfold", "zoom-in"))[0] == {"j": "page:down", usual: "unfold"}  # a typed key: back
+    assert kept({"q": "unfold", "alt+b": "unfold"}, ("unfold", "zoom-in"))[0] == {"alt+b": "unfold"}  # another line has it
+    for lost in ({"j": "page:down"}, {"q": "unfold", usual: "page:down"}, ["unfold"]):  # none; its key taken; no object
+        with pytest.raises(KeymapError):
+            kept(lost, ("unfold", "zoom-in"))

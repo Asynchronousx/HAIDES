@@ -5,17 +5,21 @@
 // `collapse`, `ls`, a width, stop, restart, delete, a start, every read, `open-link`) never closes one, and nothing
 // pushed from elsewhere does: only this page's person closes a panel. Which panel is open stays local.
 // Imported, it calls nothing (it closes an import cycle through `js/layout` and `js/keymenu`, harmless so).
-import { sendCommand } from "./api.js";                              // the one way out
+import { isDrawn, sendCommand } from "./api.js";                     // the one way out; what of it is drawn
+import { again as attachAgain } from "./apart_out.js";              // in a session's own window
 import * as panelAbout from "./panel_about.js";                      // the About panel
 import * as panelHelp from "./panel_help.js";                        // the help panel
 import * as panelHistory from "./panel_history.js";                  // the history panel
 import * as panelNew from "./panel_new.js";                          // the new-session panel
 import * as panelSettings from "./panel_settings.js";                // the settings panel
 import { afterSelect, loginRuns } from "./pane_views.js";            // a login a selection ends: said once
-import { getState } from "./store.js";                               // the pane as last pushed
+import { id as own } from "./own_window.js";                        // a session's own window, or null
+import { settled } from "./outside.js";                              // a file the computer's own program opened
+import { getState } from "./store.js";                              // the pane as last pushed
 
 export const LEAVING = new Set(["select", "open-file", "tab", "show-subagent", "fold", "unfold", "centre",
   "next-waiting"]);                                                  // the names (`next-waiting`: the key `w`)
+let asked = null;                                                    // the last select sent: its row, its answer
 
 /**
  * Close whichever panel is open. A leaving action leaves the focus where the same action leaves it with no panel
@@ -30,24 +34,42 @@ export function closeOpen(focus = false) {
 }
 
 /**
- * `select`, after the open panel closed; a live login it ends is said once (`js/pane_views`).
+ * `select`, after the open panel closed; a live login it ends is said once (`js/pane_views`). In a session's own window
+ * the one select there is opens that session again: there it is `out`, which attaches it in that window.
  * @param {object} args its arguments
  * @returns {Promise<object>} the table's answer
  */
 export function select(args) {
-  closeOpen();                                                       // the session clicked is shown
+  if (own !== null) return attachAgain();                           // its own window: attached again there
+  closeOpen();                                                      // the session clicked is shown
   const ran = loginRuns(getState());                                 // a live login this select ends
-  return sendCommand("select", args).then((answer) => afterSelect(ran, answer));  // then selected; said once
+  const mine = asked = { key: args.session, answer: null };          // in place of the one before
+  return sendCommand("select", args).then((answer) => {              // then selected
+    mine.answer = answer;
+    return afterSelect(ran, answer);                                 // said once
+  });
 }
 
 /**
- * `open-file`, after the open panel closed.
+ * The row the list's keys act on: the one asked for last, though the page has not drawn it yet (an arrow and ↵ or `s`
+ * right behind it), else the one that is selected.
+ * @returns {?string} its key
+ */
+export function chosen() {
+  const { key = null, answer = null } = asked || {};                 // none was asked for yet: as drawn
+  const coming = asked !== null && (answer === null || (answer.ok && !isDrawn(answer)));  // refused: it never comes
+  return coming ? key : getState().view.selected;
+}
+
+/**
+ * `open-file`, after the open panel closed: the file pane shows it, or, for one it cannot show, the computer's own
+ * program opens it, which is said here (`js/outside`).
  * @param {object} args its arguments
  * @returns {Promise<object>} the table's answer
  */
 export function openFile(args) {
   closeOpen();                                                       // the file is shown
-  return sendCommand("open-file", args);                             // then opened
+  return settled((more) => sendCommand("open-file", { ...args, ...more }));  // then opened
 }
 
 /**

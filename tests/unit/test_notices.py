@@ -26,8 +26,10 @@ LICENSED = ("HAIDES is licensed under the GNU Affero General Public License, ver
 RESERVED = ("The name HAIDES and the HAIDES logo are reserved. As section 7(e) of the licence allows, it grants no right "
             "under trademark law to use them: a modified version is distributed under another name and another logo.")
 INDEPENDENCE = ("HAIDES is an independent open-source project. It is not affiliated with, endorsed by or sponsored by "
-                "Anthropic.")                                                # the depiction rules' line, verbatim
-TRADEMARK = "Claude and Claude Code are trademarks of Anthropic, PBC."       # their sentence, verbatim
+                "the makers of the coding CLIs it runs.")                    # the depiction rules' line, for every CLI
+TRADEMARK = ("Claude and Claude Code are trademarks of Anthropic, PBC. Antigravity is a trademark of Google LLC. "
+             "Codex is made by OpenAI, OpenCode by Anomaly, Pi by Earendil and Deep Agents Code by "
+             "LangChain.")  # whose names these are, verbatim
 RUNTIME = {"aiohappyeyeballs", "aiohttp", "aiosignal", "anyio", "attrs", "frozenlist", "idna", "multidict",
            "propcache", "pygments", "typing-extensions", "watchfiles", "yarl"}  # the backend's Python closure
 BUILD_ONLY = ("altgraph", "packaging", "pyinstaller", "pyinstaller-hooks-contrib", "setuptools")  # never in a package
@@ -69,7 +71,7 @@ def test_the_notice_names_the_product_its_holder_and_the_two_sentences():
     lines = text.splitlines()                                                # its lines
     assert lines[0] == "HAIDES" and len(lines) <= 15                         # the product, short
     assert [line for line in lines if line.startswith("Copyright")] == ["Copyright 2026 Asynchronousx"]  # one, the holder chosen
-    assert INDEPENDENCE in text and TRADEMARK in text                        # verbatim
+    assert INDEPENDENCE in flat(text) and TRADEMARK in flat(text)                        # verbatim
     assert not any(mark in text for mark in ("™", "®", "@", "http")) and "THIRD_PARTY_NOTICES.md" in text
 
 

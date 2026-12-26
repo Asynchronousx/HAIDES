@@ -1,0 +1,79 @@
+# Deep Agents Code, by LangChain. Every line below was run with the versions named here; the format is described in
+# `ade/model/cli_description.py`. A line holds what follows the program: arguments, never text for a shell.
+name = "dcode"
+label = "Deep Agents Code"
+program = "dcode"
+versions = ["0.2.30"]
+
+# What stands for it in the window beside other CLIs: a drawing of this app's own, never its maker's logo.
+sign = "M2.6 2.6h8.8M7 2.6v3.2M7 5.8l2.9 2.9L7 11.6 4.1 8.7z"
+
+# Where it stands among the CLIs a person can add.
+place = 5
+
+# Its maker's page: «not officially supported on Windows». Run on Linux alone so far.
+# https://docs.langchain.com/oss/deepagents/code/quickstart, read on 25 December 2026.
+systems = ["linux", "macos"]
+
+# No `waits`: it says so at each approval and at each question of its agent, but its first-run screens, and its question
+# in which folder a session is to go on, are told as «idle».
+
+# What it sets for the commands of a session. An app that has the first was started from one: it hands none of them on.
+# `DEEPAGENTS_HOME` is there too, and stays: it names the person's account.
+marks = ["DEEPAGENTS_CODE", "DEEPAGENTS_CODE_INVOKED_AS", "DEEPAGENTS_CODE_SERVER_ASSISTANT_ID",
+         "DEEPAGENTS_CODE_SERVER_AUTO_APPROVE", "DEEPAGENTS_CODE_SERVER_AUTO_CLASSIFIER_MODEL",
+         "DEEPAGENTS_CODE_SERVER_CWD", "DEEPAGENTS_CODE_SERVER_DB_PATH", "DEEPAGENTS_CODE_SERVER_ENABLE_ASK_USER",
+         "DEEPAGENTS_CODE_SERVER_ENABLE_INTERPRETER", "DEEPAGENTS_CODE_SERVER_ENABLE_MEMORY",
+         "DEEPAGENTS_CODE_SERVER_ENABLE_SHELL", "DEEPAGENTS_CODE_SERVER_ENABLE_SKILLS",
+         "DEEPAGENTS_CODE_SERVER_INTERACTIVE", "DEEPAGENTS_CODE_SERVER_INTERPRETER_PTC_ACKNOWLEDGE_UNSAFE",
+         "DEEPAGENTS_CODE_SERVER_INTERRUPT_SHELL_ONLY", "DEEPAGENTS_CODE_SERVER_MODEL",
+         "DEEPAGENTS_CODE_SERVER_NO_MCP", "DEEPAGENTS_CODE_SERVER_TRUST_PROJECT_EXTENSIONS",
+         "GIT_TERMINAL_PROMPT", "LANGGRAPH_API_URL", "LANGGRAPH_AUTH_TYPE", "LANGGRAPH_HTTP", "LANGSERVE_GRAPHS",
+         "DATABASE_URI", "REDIS_URI", "MIGRATIONS_PATH", "PYTHONDONTWRITEBYTECODE"]
+
+[lines]
+start = []
+# One argument: `-x`, `/help`, `@plan.md`, `! ls` and two lines were each taken as words for its agent. In a new home its
+# first-run screens stand before it, and it waits behind them.
+prompt = ["--message={prompt}"]
+# In the folder the session worked in: from another one it asks which of the two it is to be.
+resume = ["--resume={id}"]
+# Escape ends a turn and the command it runs: at rest 0.3 s later, at an approval 0.2 s (it is then rejected). Measured
+# with 0.2.30 on 25 December 2026, as all of this file.
+interrupt = ["\u001b"]
+
+# No `[server]`: a session ends with its terminal, 0.3 to 9 s later, and its own agent server with it. What was said is
+# kept; an approval that waited is rejected.
+
+# It tells its terminal no id, only the session's name, which its model gives it 0.3 s after its first turn. A session
+# with no name (its first turn has not ended, or `auto_rename = false` in its settings) cannot be found.
+[id]
+from = "list"
+shape = "{hex:8}-{hex:4}-{hex:4}-{hex:4}-{hex:12}"
+list = ["threads", "list", "--json", "--sort", "updated"]
+at = "data"
+id = "thread_id"
+name = "thread_name"
+
+# No `[answer]`: its record of a session is a database (`.state/sessions.db`), in a form of its own.
+
+# It prints no list of its models: a person types one, `provider:model`. A session opened again keeps its own. How hard
+# it is to think is set by `/effort`, typed in it, and kept for each model.
+[models]
+model = ["--model", "{model}"]
+
+# The one that `/model --default` kept. With none it takes the last one used, or one by the keys it finds: not said.
+[models.set]
+file = "config.toml"
+model = "models.default"
+
+# A key, or a sign-in, for each provider: `/auth`, typed in it, so its sign-in is the program with nothing after it. Its
+# `auth status` needs the name of a provider, and `auth list` ends with 0 whoever is signed in: nothing says it.
+[account]
+variable = "DEEPAGENTS_HOME"
+folder = ".deepagents"
+login = []
+
+[install]
+page = "https://docs.langchain.com/oss/deepagents/code/quickstart"
+unix = "curl -LsSf https://langch.in/dcode | bash"

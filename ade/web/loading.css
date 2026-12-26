@@ -1,5 +1,5 @@
-/* The sign of a panel whose first read for the selected session is under way (js/loading: Files' tree, the Artifacts'
-   note, the Diff tab's body): the pane card's spinner glyphs (◐ ◓ ◑ ◒, 120 ms each: `@keyframes pane-card-spin`,
+/* The sign of a panel whose first read for the selected session is under way (js/loading: Files' tree, the Diff
+   tab's body): the pane card's spinner glyphs (◐ ◓ ◑ ◒, 120 ms each: `@keyframes pane-card-spin`,
    centre.css) before the word «Loading…», dim, one line of the panel's own height. Laid out at once (its line's room is
    kept) but painted only 300 ms after it enters the page, by the sheet alone (no script timer): a read that ends sooner
    never flashes it. Its glyph in the accent (accent.css). Less motion: the glyph still, the word and the delay kept. */
@@ -10,11 +10,11 @@
   min-height: var(--control);
   color: var(--dim);
   white-space: nowrap;
-  animation: loading-late 0s linear 300ms both;
+  animation: loading-late 0s var(--late) both;
 }
 .loading::before {
   content: "◐";
-  animation: pane-card-spin 480ms step-end infinite;
+  animation: pane-card-spin var(--spins);
 }
 @keyframes loading-late {
   from { opacity: 0; }
@@ -23,3 +23,43 @@
 @media (prefers-reduced-motion: reduce) {
   .loading::before { animation: none; }
 }
+
+/* How long a session that goes on with another account has been on its way (js/loading `counts`): a dim line of its own
+   under the card's title, there from the first moment, so that the number moves nothing when it comes. */
+.pane-card-count { min-height: var(--line-height); color: var(--dim); font-variant-numeric: tabular-nums; }
+.pane-card-count[hidden] { display: none; }
+/* Its row's dot meanwhile: the same glyphs in the dot's place, in the accent (accent.css), as the card's. */
+.dot.moving { position: relative; color: transparent; }
+.dot.moving::before {
+  content: "◐";
+  position: absolute;
+  inset: 0;
+  animation: pane-card-spin var(--spins);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dot.moving::before { animation: none; }
+}
+
+/* What is typed while a session is still opening (js/type_ahead): a field under the loader's lines that takes no room,
+   so that no line moves when words come, and that shows nothing while it is empty, not even a caret. The words in the
+   terminal's own font and size, in the middle; of a line wider than the pane its end is seen, where one types. */
+.type-ahead { position: relative; flex: none; align-self: stretch; height: 0; margin-top: calc(-1 * var(--s8)); }
+.type-ahead[hidden] { display: none; }
+.type-ahead > textarea {
+  position: absolute;
+  top: var(--s16);
+  left: 0;
+  width: 100%;
+  height: var(--line-height);
+  padding: 0;
+  border: 0;
+  outline: none;
+  overflow: hidden;
+  resize: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+  white-space: pre;
+}
+.type-ahead > textarea:placeholder-shown { caret-color: transparent; }

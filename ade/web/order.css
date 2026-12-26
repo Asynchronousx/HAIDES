@@ -1,0 +1,152 @@
+/* order.css — the sheet of a session row moved by hand. First the drag (js/row_drag, js/row_slide): the held row, the
+   rows that make way for it, the closed hand, all of it only while a row is held or
+   slides onto its place (`#sessions.ordering`, `html.row-held`): at rest nothing is drawn and no pointer changes, since
+   a row says by nothing that it can be dragged (Help, the arrows' hints and the guide do). Then the edit mode's arrows
+   and its way back (js/row_move). Every colour a role variable: the held row takes the raised ground a selected row
+   has, with a hairline around it, never the accent (which is never a row's). Linked before the accent's sheet, which
+   stays last. */
+
+/* The rows are drawn over each other for once: the held one over the others, all of them
+   under `… n more` (a stacking context of the list's own). */
+#sessions.ordering .list-body { position: relative; z-index: 0; }
+/* An open box and its shadow are seen past the rows' two sides, from the lift until the dropped rows stand: the bar and the
+   list's region let them through there, and the scroller goes out by the bar's margins and is padded in by as much, its
+   rows where they were, as the peek's always is (peek.css). */
+#bar.rows-open { overflow: visible; }
+#bar.rows-open:not(.peek) #sessions > .rows { overflow-x: visible; overflow-y: clip; }
+#bar.rows-open:not(.peek) #sessions > .rows > .list-body { margin-inline: calc(-1 * var(--s12)); padding-inline: var(--s12); }
+
+/* How long each movement takes and its one curve, which slows down softly, are the table's (js/drag_motion), given to
+   this sheet as `--drag-…`. A box that opens, the held row's and its target's, is a layer under the row's own words
+   (`::before`, in the row's own stack): it alone changes size, so that no word is drawn anew and shivers. At rest it is
+   as large as the row (`--drag-own`) and unseen; open it stands `--drag-opens` beyond it on each side; taken in, as far
+   inside it (`--drag-in`). */
+#sessions.ordering :is(.row, .group-line) { position: relative; isolation: isolate; }
+#sessions.ordering :is(.row, .group-line)::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: calc(-1 * var(--drag-opens));
+  background: inherit;
+  box-shadow: inherit;
+  opacity: 0;
+  scale: var(--drag-own);
+  transition: opacity var(--drag-unlit) var(--drag-curve), scale var(--drag-unlit) var(--drag-curve);
+  pointer-events: none;
+}
+
+/* The held row, carried as the pointer goes (no transition: it is under the hand): a touch larger, with a hairline and
+   a soft shadow; while it is on a target, which opens to take it in, smaller than its row, so that the target is seen all
+   around it. The selected one keeps its marker. The two classes beside `held` outweigh the hover's band (accent.css). */
+#sessions.ordering :is(.row, .group-line).held { z-index: 1; will-change: transform; }
+#sessions.ordering .row.held:not(.selected), #sessions.ordering .group-line.held { box-shadow: none; clip-path: none; }
+#sessions.ordering :is(.row, .group-line).held { background: none; }
+#sessions.ordering .held::before {
+  background: var(--raised);
+  opacity: 1;
+  scale: 1;
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
+  filter: drop-shadow(0 var(--s4) var(--s8) color-mix(in srgb, var(--ground) 40%, black));
+  transition: scale var(--drag-lit) var(--drag-curve), filter var(--drag-lit) var(--drag-curve);
+  animation: drag-lifts var(--drag-lit) var(--drag-curve);
+}
+#sessions.ordering .held.goes::before { scale: var(--drag-in); box-shadow: none; }
+#sessions.settling .held::before { scale: var(--drag-own); }
+#sessions.ordering .held.goes::before, #sessions.settling .held::before { filter: drop-shadow(0 0 0 transparent); }
+@keyframes drag-lifts { from { scale: var(--drag-own); filter: drop-shadow(0 0 0 transparent); } }
+
+/* The others: they step out of its way and back; no row takes a band from a pointer that is busy with the held one, until
+   the dropped rows stand. */
+#sessions.ordering :is(.row, .group-line, .group-end):not(.held) {
+  transition: transform var(--drag-gap) var(--drag-curve), background-color var(--drag-unlit) var(--drag-curve),
+    box-shadow var(--drag-unlit) var(--drag-curve);
+}
+/* Of a held group its line alone is carried. */
+#sessions.ordering :is(.row, .group-line, .group-end).away { visibility: hidden; }
+#bar.rows-open #sessions .row:not(.selected):hover { background: none; box-shadow: none; clip-path: none; }
+#bar.rows-open #sessions :is(.row, .group-line) { --touch: var(--text); --grow: 1; }  /* nor lights up as it passes under it */
+
+/* What it is held on, to group the two (js/drag_hold): the whole box lights up and opens at once, and the held row's
+   second line says what letting go does. The colours are the accent's sheet's. */
+#sessions.ordering :is(.row, .group-line).to-group:not(.held) {
+  transition: transform var(--drag-gap) var(--drag-curve), background-color var(--drag-lit) var(--drag-curve),
+    box-shadow var(--drag-lit) var(--drag-curve);
+}
+#sessions.ordering .to-group:not(.held)::before {
+  opacity: 1;
+  scale: 1;
+  transition: opacity var(--drag-lit) var(--drag-curve), scale var(--drag-lit) var(--drag-curve);
+}
+#sessions .row.goes .line + .line > :not(.goes-words) { display: none; }
+#sessions .goes-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* Let go at a gap, or put back: the held row slides onto its place, its box as large as the row again. Let go on a folded
+   group: it glides to that one's line and is gone in it. */
+#sessions.settling :is(.row, .group-line).held { transition: transform var(--drag-home) var(--drag-curve); }
+#sessions.settling .row.held.joining { opacity: 0; transition: transform var(--drag-join) var(--drag-curve),
+  opacity var(--drag-unlit) var(--drag-curve); }
+
+/* Drawn in its new place (js/drag_landing): the ground the dropped one and its target had goes with them and fades, from
+   the size it had. */
+#sessions [data-lands] { position: relative; isolation: isolate; }
+#sessions [data-lands]::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--lands-ground);
+  opacity: 0; animation: drag-lands var(--drag-join) linear; pointer-events: none; }
+#sessions [data-lands="move"]::before { animation-duration: var(--drag-unlit); }
+@keyframes drag-lands { from { opacity: 1; scale: var(--lands-from); } }
+
+/* The hand is closed for as long as it holds a row, wherever it goes. */
+html.row-held, html.row-held *, html.row-away, html.row-away * { cursor: grabbing !important; }
+
+/* A session carried out of the bar (js/row_drag_out): a small window under the pointer, held by its line, which grows
+   from the row's own size; its row dim in its place. It takes no press: the pointer is its own already. */
+.row-out { position: fixed; top: 0; left: 0; z-index: 40; display: flex; flex-direction: column; box-sizing: border-box;
+  width: calc(var(--s40) * 6); height: calc(var(--s20) * 7.5); border: 1px solid var(--touch); background: var(--ground);
+  border-radius: var(--radius); animation: row-out-grows var(--comes); user-select: none; }
+.row-out[hidden] { display: none; }
+@keyframes row-out-grows { from { width: var(--from-w); height: var(--from-h); } }
+.row-out-bar { display: flex; flex: none; align-items: center; gap: var(--s12); height: calc(var(--s20) * 1.5);
+  padding: 0 var(--s10); border-bottom: 1px solid var(--line); }
+.row-out-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.row-out-words { margin: auto; color: var(--dim); white-space: nowrap; }
+/* One that cannot go out says why there, as long as it takes. */
+.row-out.no { height: auto; }
+.row-out.no .row-out-words { margin: 0; padding: var(--s10); color: var(--text); white-space: normal; }
+#sessions .row.outside > * { opacity: 0.4; }
+
+/* The edit mode's two arrows on a session row, and side by side on a group's line (js/row_move): up at the end of its first line, after the trash, down
+   right under it at the end of the second. The trash's box (18×16, 10 px after what stands before it: the second line
+   is taller, no row grows), dim, in `text` on the selected row (under the pointer: accent.css); one that leads nowhere at 55 %,
+   and it answers no pointer. Drawn while the mode is on and the list shows every session (`some`: it does not). */
+#sessions :is(.row, .group-line) .row-move {
+  display: none;
+  flex: none;
+  align-self: center;
+  min-width: var(--s18);
+  min-height: var(--s16);
+  margin-left: var(--s10);
+}
+#sessions.editing:not(.some) :is(.row, .group-line:not(.plain)) .row-move { display: inline-flex; }
+#sessions .row.selected .row-move { color: var(--text); }
+#sessions :is(.row, .group-line) .row-move.idle { opacity: 0.55; cursor: default; }
+#sessions :is(.row, .group-line) .row-move.idle .icon { color: inherit; }
+
+/* The way back, one dim line under the rows, in the edit mode when some row was moved by hand: its icon in the signs'
+   column and its words where the names begin, or, with no such column, both from there on; under the pointer it
+   answers as every word does (accent.css). */
+#sessions .order-back { display: none; flex: none; align-items: center; padding: var(--s6) var(--s12); color: var(--dim);
+  white-space: nowrap; cursor: pointer; }
+#sessions.editing .order-back:not([hidden]) { display: flex; }
+#sessions .order-back-mark { display: flex; flex: 0 0 max(calc(var(--icon) + var(--s8)), calc(var(--names) - var(--s12))); }
+
+/* Less motion: the rows stand where they go at once and no box opens or casts a shadow: colours alone say what is held and
+   what it is on (each selector as above, or it would weigh less); the window under the pointer has its size at once. */
+@media (prefers-reduced-motion: reduce) {
+  .row-out { animation: none; }
+  #sessions.ordering :is(.row, .group-line)::before { inset: 0; scale: 1; }
+  #sessions.ordering .held::before { animation: none; filter: none; }
+  #sessions.ordering .held.goes::before, #sessions.settling .held::before { scale: 1; }
+  #sessions [data-lands] { --lands-from: 1 !important; }
+  #sessions.ordering :is(.row, .group-line, .group-end):not(.held) { transition: background-color var(--drag-unlit), box-shadow var(--drag-unlit); }
+  #sessions.settling :is(.row, .group-line).held, #sessions.settling .row.held.joining { transition: none; }
+}

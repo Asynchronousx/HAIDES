@@ -1,16 +1,16 @@
 """Two gaps and one guard at the settings in use: dark, Hack Nerd
 Font Mono 12, zoom 90, round corners, a window of 1920×1080, in headless Chrome on the fake app.
 
-- **A cut name keeps a gap before its dot, a cut second line before its counts** (scene `gaps`): the ellipsis ends at
+- **A cut name keeps a gap before its dot, a cut folder before its counts** (scene `gaps`): the ellipsis ends at
   least `--s8` (7 px at 90 %) before the dot's left edge, and before the counts' left edge. With no gap: 0 px.
-- **`… n more` under a list outside the bar begins where the list's text begins**, within 1 px: the new-session
-  panel's folder table (scene `folders`), its completion list (scene `field`, `~/nine/` then Tab), the strip's list
+- **`… n more` under a list outside the bar begins where the list's text begins**, within 1 px: New session's list of
+  known folders (scene `folders`), its completion list (scene `field`, `~/nine/` typed), the strip's list
   (scene `strip`, its `… n more` clicked) and the help panel's list of commands (scene `whole`). Off by 25 px if the
   hint's text stands 36 px in and the rows' text 11 px in.
-- **The bar's lists keep their hint's indent** (scene `whole`, a guard): 36 px at 90 % (40 at 100 %), where
-  a row's name begins.
-- **The command line stays on the buttons' line** (scene `folders`, the long folder chosen; a guard): the
-  tops of the three texts equal, the folder cut in its middle, one line.
+- **The bar's lists keep their hint's indent** (scene `whole`, a guard): at 90 % the sessions' 36 px in (40
+  at 100 %), where their names begin after the signs, the tree's 36 too.
+- **The lit folder is one line** (scene `folders`, the long one lit; a guard): cut in its middle, on one line, and so is
+  the dim line under the field that names it; the two words that end the box stand on one line.
 No session is started.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_gaps.py [--shots DIR]
@@ -19,10 +19,10 @@ import asyncio                                                               # p
 
 import pytest                                                                # the `browser` marker
 
+from tests.e2e.new_session_page import press_line                            # a real press on a value
 from tests.e2e.pair_rig import run_pair, unfolded                            # the fake app, Chrome, the manager
 from tests.e2e.pane_page import click_listed                                 # a row's click
 from tests.e2e.test_files import click                                       # a real click on an element
-from tests.e2e.test_folder_field import fresh                                # the field clicked, emptied, typed
 from tests.e2e.test_window import until                                      # a page condition
 from tests.fakes.scenes.gaps import LONG_NAME, LONG_WHERE                    # the two rows the bar cuts
 from tests.fakes.scenes.strip import MANY                                    # the row with 207 subagents
@@ -38,22 +38,24 @@ GAP = """((key) => { const row = document.querySelector(`#sessions .row[data-key
   const box = (s) => row.querySelector(s).getBoundingClientRect(), cut = (s) => { const e = row.querySelector(s);
     return e.scrollWidth > e.clientWidth; };
   return { name: [cut('.name'), box('.dot').left - box('.name').right],
-           where: [cut('.where'), box('.counts').width > 0, box('.counts').left - box('.where').right] }; })"""
+           where: [cut('.where-folder') || cut('.words'), box('.counts').width > 0, box('.counts').left - box('.where-folder').right] }; })"""
 HINT = f"""((list, row) => {{ const l = document.querySelector(list), more = l.querySelector('.list-more');
   const first = [...l.querySelectorAll(row)].find((e) => !e.hidden && e.offsetParent);
   return more && !more.hidden && first ? [more.textContent, {TEXT_LEFT}(more), {TEXT_LEFT}(first)] : null; }})"""
 INDENT = """(() => { const name = document.querySelector('#sessions .row .name'), row = name.closest('.row');
   const pad = (s) => { const e = document.querySelector(s); return e ? getComputedStyle(e).paddingLeft : null; };
+  const wt = document.createElement('i'); wt.className = 'wt-row'; document.querySelector('#files .wt-list').append(wt);
+  const own = getComputedStyle(wt).paddingLeft; wt.remove();                 // a line of that list, which is closed
   return { hints: [...document.querySelectorAll('#bar .list-more')].filter((e) => !e.closest('.wt-list'))
                     .map((e) => getComputedStyle(e).paddingLeft),
            name: name.getBoundingClientRect().left - row.getBoundingClientRect().left,
-           wt: [pad('#files .wt-list .list-more'), pad('#files .tree .list-body')] }; })()"""  # W: the worktrees' own
-LINE = """(() => { const q = (s) => document.querySelector(s), el = q('.panel-new > .launch-line');
+           wt: [pad('#files .wt-list .list-more'), own] }; })()"""  # W: the worktrees' own
+LINE = """(() => { const q = (s) => document.querySelector(s), row = q('.folder-name.on'), el = row.querySelector('.path');
   const top = (e) => { const r = document.createRange(); r.selectNodeContents(e); return Math.round(r.getBoundingClientRect().top * 2) / 2; };
-  return { tops: [top(q('.panel-new > .act.start')), top(q('.panel-new > .act.cancel')), top(el)], text: el.textContent,
-    under: el.getBoundingClientRect().top >= q('.panel-new > .act.start').getBoundingClientRect().bottom,
-    one: (r => { r.selectNodeContents(el); return r.getClientRects().length; })(document.createRange()) === 1
-      && el.scrollWidth <= el.clientWidth }; })()"""                        # its text on one line, whole in its box
+  const one = (e) => { const r = document.createRange(); r.selectNodeContents(e);
+    return r.getClientRects().length === 1 && e.scrollWidth <= e.clientWidth; };  // on one line, whole in its box
+  return { tops: [top(q('.new-low .act.start')), top(q('.new-low .act.cancel'))], text: el.textContent,
+    whole: row.dataset.name, one: [one(el), one(q('.folder-said'))] }; })()"""
 NEW = "(document.dispatchEvent(new CustomEvent('ade:panel', {detail: 'new'})), 1)"  # `+`
 
 
@@ -93,31 +95,33 @@ def test_a_cut_name_and_a_cut_second_line_keep_a_gap(tmp_path, request):
 
 
 async def folders(person, _app) -> dict:
-    """The folder table's hint; the command line with the long folder chosen (the scene `folders`)."""
+    """The hint of the known folders; the long one lit (the scene `folders`)."""
     page, seen = person.page, {}                                             # the page; what was found
     await in_use(person)                                                     # the settings in use
     await page.eval(NEW)                                                     # the new-session panel
-    await until(page, "!!document.querySelector('.panel-new .folders .folder')")  # its table filled
+    await press_line(person, "in")                                           # its list of folders
+    await until(page, "!!document.querySelector('.panel-new .folder-name')")  # filled
     await page.eval(FRAMES)                                                  # drawn
-    seen["table"] = await page.eval(f"{HINT}('.panel-new .folders', '.folder')")
-    for _ in range(4):                                                       # down to the long folder's row
-        await person.key("ArrowDown")
+    seen["table"] = await page.eval(f"{HINT}('.folder-names', '.folder-name')")
+    for _ in range(20):                                                      # down to the long folder's row
+        await person.key("ArrowDown"); await asyncio.sleep(0.05)
+        if len(await page.eval("document.querySelector('.folder-name.on').dataset.name")) > 90:
+            break
     await page.eval(FRAMES)                                                  # cut again, drawn
     await asyncio.sleep(0.3)                                                 # the middle cut settles
-    seen["line"] = await page.eval(LINE)                                     # the command line
+    seen["line"] = await page.eval(LINE)                                     # the lit one
     await person.shot("gaps-folders")
     return seen                                                              # for the assertions
 
 
 async def completion(person, _app) -> dict:
-    """The completion list's hint at `~/nine/` then Tab (the scene `field`)."""
+    """The same list's hint at `~/nine/` (the scene `field`)."""
     page = person.page                                                       # the page
     await in_use(person)                                                     # the settings in use
     await page.eval(NEW)                                                     # the new-session panel
-    await until(page, "!!document.querySelector('.panel-new .other-box')")   # open
-    await fresh(person, "~/nine/")                                           # typed in the field
-    await person.key("Tab")                                                  # the list opens
-    await until(page, "!document.querySelector('.folder-list').hidden")
+    await until(page, "!!document.querySelector('.panel-new .choice-fold')"); await press_line(person, "in")  # its list
+    await person.type("~/nine/")                                             # typed in the field
+    await until(page, "!!document.querySelector('.folder-names .folder-name[data-name=\"made-up-1\"]')")  # its own folders
     await page.eval(FRAMES)                                                  # drawn
     await person.shot("gaps-completion")
     return {"list": await page.eval(f"{HINT}('.folder-names', '.folder-name')")}
@@ -141,7 +145,7 @@ async def whole(person, _app) -> dict:
     """The bar's hints' indent, and the help panel's list of commands (the scene `whole`)."""
     page, seen = person.page, {}                                             # the page; what was found
     await in_use(person)                                                     # the settings in use
-    seen["indent"] = await page.eval(INDENT)                                 # the bar's three lists
+    seen["indent"] = await page.eval(INDENT)                                 # the bar's two lists
     await page.eval("document.getElementById('sessions').focus()")          # a key of the list
     await person.type("?")                                                   # the help panel
     await until(page, "!!document.querySelector('.help-commands .help-row')")
@@ -154,8 +158,8 @@ async def whole(person, _app) -> dict:
 @pytest.mark.parametrize("scene, checks, key", [("folders", folders, "table"), ("field", completion, "list"),
                                                 ("strip", strip, "list"), ("whole", whole, "help")])
 def test_the_hint_under_a_list_outside_the_bar_lines_up_with_its_text(tmp_path, request, scene, checks, key):
-    """Row 17: the folder table, the completion list, the strip's list, the help panel's commands; with them the two
-    guards (the bar's indent, the command line), each judged on its own so that a red hint hides neither."""
+    """Row 17: the known folders, the completion list, the strip's list, the help panel's commands; with them the two
+    guards (the bar's indent, the lit folder), each judged on its own so that a red hint hides neither."""
     seen = run_pair(tmp_path, request, (scene,), checks)                     # one run
     print(f"seen: {seen}")                                                   # the evidence, in the log
     wrong = []                                                               # what is off, by name
@@ -163,20 +167,19 @@ def test_the_hint_under_a_list_outside_the_bar_lines_up_with_its_text(tmp_path, 
     # Catches (row 17): `… n more` indented 40 px × zoom under rows padded 12 (25 px off at 90 %).
     if not (words.startswith("… ") and abs(hint - text) <= 1):
         wrong.append(("hint", seen[key]))
-    if scene == "whole":                                                     # the bar's three lists
-        # Catches: the bar's hint moved with the others (it lines up with the numbered rows' names, 12 + 28).
-        if not (seen["indent"]["hints"] == ["36px", "36px", "36px"] and seen["indent"]["name"] == 36):
+    if scene == "whole":                                                     # the bar's two lists
+        # Catches: the bar's hint moved with the others (each lines up with its own lines' names: both at 12 + 28).
+        if not (seen["indent"]["hints"] == ["36px", "36px"] and seen["indent"]["name"] == 36):
             wrong.append(("bar indent", seen["indent"]))
         # Catches (the last push, W): the worktree list under the Files head taking the bar's indent (36 px under
-        # rows padded 12) instead of its own rows' text, as the tree's rows are padded.
+        # rows padded 12) instead of its own rows' text (a menu's 14, taste 5).
         if not (seen["indent"]["wt"][0] and seen["indent"]["wt"][0] == seen["indent"]["wt"][1]):
             wrong.append(("worktree list indent", seen["indent"]))
-    if scene == "folders":                                                   # the command line
-        line = seen["line"]                                                  # with the long folder chosen
-        # Catches (at the settings in use): the line wrapped or off its own row under
-        # the buttons, or the folder not cut in its middle.
-        if not (line["tops"][0] == line["tops"][1] < line["tops"][2] and line["under"] and line["one"]
-                and line["text"].startswith("claude --bg · ~/") and "…" in line["text"]
-                and line["text"].endswith(" · edits in place")):
-            wrong.append(("command line", line))
+    if scene == "folders":                                                   # the lit folder
+        line = seen["line"]                                                  # the long one
+        # Catches (at the settings in use): a folder wrapped, running out of its row or not cut in its middle, the dim
+        # line that names it too; the words that end the box on two lines.
+        if not (line["tops"][0] == line["tops"][1] and line["one"] == [True, True] and len(line["whole"]) > 90
+                and line["text"].startswith("~/") and "…" in line["text"] and line["text"][-6:] == line["whole"][-6:]):
+            wrong.append(("lit folder", line))
     assert wrong == [], (scene, wrong)

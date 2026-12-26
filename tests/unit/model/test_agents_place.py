@@ -6,8 +6,9 @@ import pytest                                                                # t
 from ade.model import paths, state                                           # the folder's words, before and after
 from ade.model.agents_place import AgentsPlace, from_saved, to_saved         # under test
 from ade.model.settings import EFFORTS, MODELS                               # the command's own choices
-from ade.model.view import (View, fold, follow_row, from_layout, select, set_agents, set_filter, set_tab,
+from ade.model.view import (View, fold, follow_row, from_layout, select, set_agents, set_tab,
                             to_layout)                                       # the view's transitions
+from ade.model.view_filter import set_filter                                 # the filter's words
 from ade.model.view_state import view_state                                  # the view as pushed
 
 GARDEN = "/home/user/garden"                                                 # a made-up folder
@@ -73,3 +74,13 @@ def test_the_folders_words_have_one_rule():
     # Catches: a second copy of the row's folder rule (the view's row and a session row could then differ).
     assert state.folder_name is paths.folder_name                            # moved, imported where it was
     assert [paths.folder_name(p) for p in ("/a/b", "/a/b/", "/")] == ["b", "b", "/"]
+
+
+def test_a_worktree_that_a_cli_keeps_inside_the_repository_says_which_one_it_is_of():
+    # Catches: a row that says «note» and leaves open which of a person's repositories the session works in.
+    where = {"/home/user/books/.claude/worktrees/note": "books/…/note",      # Claude Code's own place for them
+             "/home/user/books/.claude/worktrees/note/": "books/…/note",
+             "/home/user/books/.claude/worktrees/note/api": "api",           # a folder of it: as every other folder
+             "/home/user/worktrees/note": "note", "/home/user/books/worktrees/note": "note",  # a person's own
+             "/.claude/worktrees/note": "note", "/home/user/.codex/worktrees/1a2b/books": "books"}  # another CLI's
+    assert {path: paths.folder_name(path) for path in where} == where

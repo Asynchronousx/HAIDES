@@ -48,8 +48,9 @@ def test_name_version_licence_and_notice_as_given():
     state = about_state("Made-up App", "Made-up Name <made-up@example.org>", "", "9.8.7", "Made-up-1.0")
     assert (state["name"], state["version"], state["licence"]) == ("Made-up App", "9.8.7", "Made-up-1.0")
     assert state["notice"] == NOTICE == ("HAIDES is an independent open-source project. It is not affiliated with, "
-                                         "endorsed by or sponsored by Anthropic. Claude and Claude Code are "
-                                         "trademarks of Anthropic, PBC.")
+                                         "endorsed by or sponsored by the makers of the coding CLIs it runs. Claude and "
+                                         "Claude Code are trademarks of Anthropic, PBC; the names of the other CLIs "
+                                         "belong to their makers.")
     assert list(state) == ["name", "version", "creator", "repository", "repository_url", "licence", "notice",
                            "placeholders"]                                   # the shape, in order
 

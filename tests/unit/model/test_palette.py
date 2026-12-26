@@ -11,6 +11,7 @@ from ade.model.settings import Settings                                      # f
 PRIMARIES = ("#000000", "#800000", "#008000", "#808000", "#000080", "#800080", "#008080", "#c0c0c0",
              "#808080", "#ff0000", "#00ff00", "#ffff00", "#0000ff", "#ff00ff", "#00ffff", "#ffffff")  # the 16
 FILE = {"name": "made-up primaries", "ground": "#000000", "text": "#ffffff", **dict(zip(ANSI_NAMES, PRIMARIES))}
+DULL = {**FILE, "ground": "#303030", "text": "#b0b0b0", "roles": {"blue": "#303080"}}  # purple, blue, red never read
 
 
 def without(key):
@@ -122,12 +123,34 @@ def test_contrast_reference_values():
     assert palette.contrast("#3779b1", "#3779b1") == 1.0                     # no contrast
 
 
+def test_a_role_that_does_not_read_keeps_its_hue_moved_toward_the_text_by_the_smallest_step():
+    """Below 4.5:1 on the ground or on the selected row's ground: moved toward the text, 5% at a time, until it reads on
+    both; not named in `failed`, which says who took the text colour. Those that read already stay as they are."""
+    # Catches: a hue lost to the text colour, a step larger than it needs, a colour that reads on the row at rest and
+    # not on the selected one, a role named as replaced while it is drawn in its own hue.
+    limited = palette.apply_limits(palette.derive(palette.from_file(FILE)))  # pure blue on black: 2.44:1
+    assert limited.roles["raised"] == "#0f0f0f" and palette.contrast("#6666ff", "#0f0f0f") < 4.5  # 40%: 4.48:1 there
+    assert limited.roles["blue"] == "#7373ff" and limited.failed == ()       # 45%: 255 × 0.45 = 114.75 → 115; 5.14:1
+    assert (limited.roles["purple"], limited.roles["red"], limited.roles["green"]) == ("#ff00ff", "#ff0000", "#00ff00")
+
+
+def test_a_role_no_step_makes_readable_on_the_selected_row_keeps_what_reads_on_the_ground():
+    """Half the way to the text at most. When no step reads on both grounds, the smallest that reads on the ground."""
+    # Catches: a colour that is more the text's than its own and is named by nobody, a hue lost that the ground keeps.
+    data = {**FILE, "ground": "#101010", "roles": {"blue": "#000040"}}       # nearly black on nearly black
+    p = palette.apply_limits(palette.from_file(data))                        # raised #1e1e1e
+    assert p.roles["blue"] == "#8080a0" and "blue" not in p.failed           # 50%: 5.00:1 on the ground, 4.38 on raised
+    grey = {**FILE, "ground": "#282828", "text": "#959595"}                  # a text that is itself 4.47:1 on raised
+    p = palette.apply_limits(palette.from_file(grey))                        # its pure magenta reads at 4.70:1
+    assert p.roles["purple"] == "#ff00ff" and "purple" not in p.failed       # as it is: nothing to gain, nothing lost
+
+
 def test_role_failing_a_limit_takes_text_colour():
-    """Below 4.5:1 on the ground, or a purple or blue too close to the orange: the text colour, named."""
+    """No step within half the way to the text reads on the ground, or a purple or blue too close to the orange: the
+    text colour, named."""
     # Catches: an unreadable role left on screen, a blue that reads as «needs you», or a fix the panel cannot name.
-    limited = palette.apply_limits(palette.derive(palette.from_file(FILE)))  # pure blue on black
-    assert limited.roles["blue"] == "#ffffff" and limited.failed == ("blue",)  # #0000ff on black is 2.44:1
-    assert limited.roles["purple"] == "#ff00ff" and limited.roles["red"] == "#ff0000"  # those that pass stay
+    dull = palette.apply_limits(palette.from_file(DULL))                     # 50% gives #707098, 2.80:1 on its ground
+    assert dull.roles["blue"] == "#b0b0b0" and "blue" in dull.failed         # nothing of its hue can read
     close = palette.apply_limits(palette.from_file(                          # derived inside, then limited
         {**FILE, "roles": {"orange": "#ff8000", "purple": "#ff8a10", "blue": "#3399ff"}}))  # a purple like the orange
     assert close.roles["purple"] == "#ffffff" and close.failed == ("purple",)  # CIE76 ≈ 4, under 25: too close
@@ -138,16 +161,34 @@ def test_limits_on_text_and_twice():
     """Text below the limit is named and stays; a second call keeps what the first named."""
     grey = palette.apply_limits(palette.from_file({**FILE, "ground": "#777777", "text": "#888888"}))  # no contrast
     assert "text" in grey.failed and grey.roles["text"] == "#888888"         # named, nothing can replace it
-    once = palette.apply_limits(palette.from_file(FILE))                     # blue failed
-    assert palette.apply_limits(once).failed == ("blue",) == once.failed     # unchanged by a second call
+    once = palette.apply_limits(palette.from_file(DULL))                     # three failed
+    assert palette.apply_limits(once).failed == ("purple", "blue", "red") == once.failed  # unchanged by a second call
+
+
+def toward(colour: str, text: str, percent: int) -> str:
+    """`colour` moved toward `text` by `percent`, a half rounded up, in whole numbers: worked out here."""
+    pairs = ((int(colour[i:i + 2], 16), int(text[i:i + 2], 16)) for i in (1, 3, 5))  # channel by channel
+    return "#" + "".join(f"{(2 * (100 * a + (b - a) * percent) + 100) // 200:02x}" for a, b in pairs)  # `#rrggbb`
 
 
 def test_every_text_role_reads_after_the_limits():
-    """Whatever the 16, after `apply_limits` every text role reads on the ground, or is named in `failed`."""
+    """Whatever the 16, after `apply_limits` every text role reads on the ground, or is named in `failed`; it reads on
+    the selected row's ground too whenever a step within half the way to the text does; and exactly the named ones
+    are in the text colour."""
+    # Catches: a palette whose words fade on the selected row, a role in the text colour that the panel does not name,
+    # one named that kept its hue.
     for ground in ("#000000", "#ffffff", "#777777", "#3779b1"):              # dark, light, mid grey, a blue
-        p = palette.apply_limits(palette.from_file({**FILE, "ground": ground, "text": "#ffffff" if ground != "#ffffff" else "#000000"}))
+        file = palette.from_file({**FILE, "ground": ground, "text": "#ffffff" if ground != "#ffffff" else "#000000"})
+        before, p = palette.derive(file).roles, palette.apply_limits(file)   # as the rules give them; as drawn
+        both = (p.ground, p.roles["raised"])                                 # a row at rest; the selected one
         for role in TEXT_ROLES:                                              # each text role
-            assert palette.contrast(p.roles[role], p.ground) >= 4.5 or role in p.failed  # reads, or named
+            got, steps = p.roles[role], [toward(before[role], p.text, n) for n in range(0, 55, 5)]  # and what it may be
+            if role in p.failed:                                             # named: in the text colour, for a reason
+                assert got == p.text and not any(palette.contrast(c, p.ground) >= 4.5 for c in steps), (ground, role)
+                continue                                                     # nothing of its own hue reads there
+            assert got in steps and palette.contrast(got, p.ground) >= 4.5, (ground, role)  # its own hue, and it reads
+            if any(min(palette.contrast(c, g) for g in both) >= 4.5 for c in steps):  # one step reads on the two
+                assert min(palette.contrast(got, g) for g in both) >= 4.5, (ground, role)  # so does what is drawn
 
 
 def test_ansi_theme_uses_xterm_names():
@@ -169,8 +210,8 @@ def test_style_vars():
     assert square["--radius"] == "0px" and square["--size"] == "13px"        # square corners, size 13
     assert square["--font"] == '"Hack Nerd Font Mono", monospace'            # quoted, then the fallback
     assert square["--syntax-keyword"] == "#ff00ff" and square["--diff-added"] == "#002e00"  # `_` written `-`
-    assert set(square) == ({"--" + r.replace("_", "-") for r in ROLES} | {"--ready", "--font", "--size", "--radius", "--zoom"}
-                           | set(scale.MEASURES) | {"--line-height"})         # the roles, the type, the measures
+    values = {"--ready", "--waiting", "--resting", "--accent-word", "--font", "--size", "--radius", "--zoom", "--line-height"}
+    assert set(square) == {"--" + r.replace("_", "-") for r in ROLES} | values | set(scale.MEASURES)  # and no more
     assert (square["--control"], square["--s8"], square["--line-height"]) == ("24px", "8px", "19.5px")  # at 100 %
     used = palette.style_vars(p, Settings(size=12, zoom=90))                 # the settings in use
     assert (used["--control"], used["--s8"], used["--line-height"], used["--zoom"]) == ("22px", "7px", "16px", "0.9")
@@ -181,13 +222,18 @@ def test_style_vars():
 
 BUILTIN_FAILED = {                                                           # what the limits name, written out
     "haides": (),                                                            # made for HAIDES: everything reads
-    "dark": (),                                                              # its stated red reads (4.64:1)
+    "dark": (),                                                              # its stated red and purple read
     "haides-light": (),                                                      # made for HAIDES: everything reads
     "light": (),                                                             # made for ade: everything reads
 }
-LIGHTER_RED = {                                                              # (stated red, diff_removed), written out
-    "dark": ("#f9508c", "#4d2f35"),     # Monokai bright red #f92672 20% toward the text #f8f8f2: 4.64:1 on #272822
+STATED = {                                                                   # role → (stated, what the rules give without)
+    "dark": {"red": ("#f9709f", "#f92672"), "purple": ("#b287fe", "#ae81ff")},  # Monokai's bright ones, 35% and 5%
+    "light": {"orange": ("#ab4d14", "#ba5213"), "green": ("#1e7831", "#1e7d32"),  # 10%, 5%
+              "dim": ("#686868", "#6c6c6c")},                                # 5%
 }
+FOLLOWS = {"dark": {"diff_removed": "#4d3539", "syntax_keyword": "#b287fe"},  # what is drawn from them
+           "light": {"diff_added": "#d2e3d6", "syntax_string": "#1e7831", "syntax_comment": "#686868"}}
+RESTING = {"haides": 66, "haides-light": 56, "dark": 65, "light": 76}        # a resting dot's share of `dim`, percent
 
 
 def cie76(a: str, b: str) -> float:
@@ -203,34 +249,100 @@ def cie76(a: str, b: str) -> float:
     return sum((x - y) ** 2 for x, y in zip(lab(a), lab(b))) ** 0.5          # Euclidean in Lab
 
 
-def test_the_two_dark_palettes_state_a_red_that_reads():
-    """`dark` states `red` under `roles`: it reaches 4.5:1 on the ground, is not named in `failed`,
-    stays at a CIE76 distance of 25 or more from the orange, and `diff_removed` follows it. The terminal's sixteen
-    (the red Claude Code draws with) and `light` are unchanged."""
-    # Catches: removed lines written in the text colour on the two dark palettes, a red that reads but looks like
-    # «needs you», a diff ground still tinted with the failing red, or the terminal's red changed with the role.
-    for name, (red, removed) in LIGHTER_RED.items():                         # the two dark built-ins
-        data = palette.BUILTIN[name]                                         # the palette file
-        assert data["roles"] == {"red": red}, name                           # the one role stated
-        p = palette.apply_limits(palette.from_file(data))                    # the pipeline
-        assert p.roles["red"] == red and "red" not in p.failed, name         # kept, not replaced
-        assert palette.contrast(red, p.ground) >= palette.MIN_CONTRAST, name  # reads on its ground
-        assert cie76(red, p.roles["orange"]) >= 25, name                     # never mistaken for «needs you»
-        assert p.roles["diff_removed"] == removed, name                      # the ground tinted with it
-        assert p.ansi[ANSI_NAMES.index("bright_red")] == data["bright_red"].lower()  # the terminal's red as it was
-    assert "roles" not in palette.BUILTIN["light"]                           # light unchanged
+@pytest.mark.parametrize("name", sorted(STATED))
+def test_dark_and_light_state_the_roles_that_would_fade_on_the_selected_row(name):
+    """Each role stated is what the palette's rules give moved toward its text by the smallest step of 5% that reads at
+    4.5:1 on the ground and on `raised`, the selected row's ground; none is named in `failed`; what is drawn from a
+    role follows it. The red stays at a CIE76 distance of 25 or more from the orange, and the terminal's sixteen (the
+    colours Claude Code draws with) are as the file has them."""
+    # Catches: a status, a count or a word that fades on the selected row, a hue moved further than it needs, a red
+    # that reads but looks like «needs you», a diff ground still tinted with the old hue, the terminal's colours changed
+    # with the roles.
+    data, stated = palette.BUILTIN[name], STATED[name]                       # the palette file; what it states
+    assert data["roles"] == {role: value for role, (value, _was) in stated.items()}  # no other
+    bare = palette.derive(palette.from_file({k: v for k, v in data.items() if k != "roles"}))  # with none stated
+    p = palette.apply_limits(palette.from_file(data))                        # the pipeline
+    both = (p.ground, p.roles["raised"])                                     # a row at rest; the selected one
+    for role, (value, was) in stated.items():                                # each one stated
+        assert bare.roles[role] == was, role                                 # what it is moved from
+        steps = [toward(was, p.text, n) for n in range(0, 55, 5)]            # the colour itself, then 5% at a time
+        reads = [c for c in steps if min(palette.contrast(c, g) for g in both) >= palette.MIN_CONTRAST]  # on the two
+        assert value == reads[0] != was and p.roles[role] == value, role     # the smallest; kept by the limits
+    assert palette.apply_limits(bare).roles == {**p.roles, **{r: bare.roles[r] for r in FOLLOWS[name]}}  # imported
+    assert {role: p.roles[role] for role in FOLLOWS[name]} == FOLLOWS[name] and p.failed == ()  # the tints, the syntax
+    assert cie76(p.roles["red"], p.roles["orange"]) >= 25                    # never mistaken for «needs you»
+    assert p.ansi == tuple(str(data[n]).lower() for n in ANSI_NAMES)         # the terminal's as they were
+
+
+@pytest.mark.parametrize("name", sorted(RESTING))
+def test_a_resting_dot_takes_the_least_of_dim_that_reads_and_stays_quieter_than_a_working_one(name):
+    """`--resting`: the smallest share of `dim`, from 55% up, that reads at 3:1 on the ground and on `raised`, held where a
+    working dot (the accent, whole) would have less than one and a half times its contrast."""
+    # Catches: a dot that cannot be seen on the selected row, one as strong as a working dot (the person: «i need to
+    # look carefully to understand if they're working or not»), a share larger than it needs.
+    p = palette.apply_limits(palette.from_file(palette.BUILTIN[name]))       # the pipeline
+    assert palette.style_vars(p, Settings())["--resting"] == f"{RESTING[name]}%"  # what the page draws it with
+    both, dim, accent = (p.ground, p.roles["raised"]), p.roles["dim"], p.roles["accent"]  # where, and with what
+
+    def seen(share: int) -> "tuple[float, float]":
+        """At one share: the lower contrast on the two grounds; how many times it a working dot's is, at least."""
+        dots = [(palette.contrast(toward(g, dim, share), g), palette.contrast(accent, g)) for g in both]  # over each
+        return min(rest for rest, _ in dots), min(work / rest for rest, work in dots)  # the worst of the two
+    reads, times = seen(RESTING[name])                                       # as drawn
+    assert times >= 1.5                                                      # always clearly quieter
+    if name == "haides-light":                                               # its teal is itself 3.40:1 on `raised`
+        assert reads < 3 and seen(RESTING[name] + 1)[1] < 1.5 and seen(73)[0] >= 3 > 1.2 > seen(73)[1]  # never both
+    else:
+        assert reads >= 3 > seen(RESTING[name] - 1)[0]                       # it reads, and one less would not
+
+
+def test_a_resting_dot_never_goes_under_its_least_share_nor_over_dim_itself():
+    """A faint accent holds it at 55%; a `dim` that is itself under 3:1 is drawn whole when the accent leaves room."""
+    # Catches: a dot that vanishes beside a faint accent, a share over 100%.
+    faint = {**FILE, "roles": {"accent": "#303030", "dim": "#999999"}}       # an accent at 1.6:1 on black
+    assert palette.style_vars(palette.from_file(faint), Settings())["--resting"] == "55%"
+    for dim, share in (("#626262", "96%"), ("#505050", "100%")):             # 3:1 on #0f0f0f at 96%; 2.4:1 whole
+        low = {**FILE, "roles": {"dim": dim}}                                # beside a bright cyan, which leaves room
+        assert palette.style_vars(palette.from_file(low), Settings())["--resting"] == share, dim
+
+
+WORD = {"haides": "#10b8b8", "haides-light": "#0c7070", "dark": "#66d9ef", "light": "#0d7383"}  # a word's accent
+
+
+@pytest.mark.parametrize("name", sorted(WORD))
+def test_a_word_under_the_pointer_takes_the_accent_by_measure(name):
+    """`--accent-word`: the accent itself where it reads at 4.5:1 on the ground, on the band
+    of a pointed row and on a menu's raised line (three of the four), else the least step that does (`haides-light`)."""
+    # Catches: a word at 3.86:1, or one at 3.97:1 on a menu's line, a palette told by its name, an accent changed for the icons and the lines too.
+    p = palette.apply_limits(palette.from_file(palette.BUILTIN[name]))       # the pipeline
+    out = palette.style_vars(p, Settings())
+    assert out["--accent-word"] == WORD[name] and all(palette.contrast(WORD[name], ground) >= 4.5
+        for ground in (p.ground, out["--raised"], palette._mix(p.ground, out["--accent"], 0.08)))  # each it stands on
+    assert (out["--accent-word"] == out["--accent"]) == (name != "haides-light")  # one moved, and the accent did not
+
+
+def test_a_word_under_the_pointer_reads_with_any_palette():
+    """An accent that no step makes readable gives way to the text's colour."""
+    # Catches: an imported palette whose words vanish under the pointer.
+    faint = {**FILE, "roles": {"accent": "#101010"}}                         # next to nothing on black
+    p = palette.from_file(faint)
+    word = palette.style_vars(p, Settings())["--accent-word"]
+    assert word == p.text or palette.contrast(word, p.ground) >= 4.5
 
 
 def test_builtin_text_contrast_at_least_4_5():
-    """The four built-in palettes: after the limits every text role reads at 4.5:1 on the ground; the
-    roles the limits replaced are exactly those written out; a few source values are pinned against typos."""
+    """The four built-in palettes: after the limits every text role reads at 4.5:1 on the ground and on `raised`, the
+    selected row's; the roles the limits replaced are exactly those written out; a few source values are pinned
+    against typos."""
     # Catches: a built-in palette shipped with an unreadable role, a role failing that nobody reported, a new or
     # missing built-in, or a colour mistyped when copied from its source.
     assert set(palette.BUILTIN) == {"haides", "haides-light", "dark", "light"}  # the four, no more
     for name, data in palette.BUILTIN.items():                               # each built-in
         p = palette.apply_limits(palette.derive(palette.from_file(data)))    # the pipeline of a palette file
         assert (p.name, p.failed) == (name, BUILTIN_FAILED[name])            # named as keyed; failed as written
-        assert all(palette.contrast(p.roles[r], p.ground) >= palette.MIN_CONTRAST for r in TEXT_ROLES), name
+        assert all(palette.contrast(p.roles[r], g) >= palette.MIN_CONTRAST for r in TEXT_ROLES
+                   for g in (p.ground, p.roles["raised"])), name             # at rest and selected
+        assert p.roles == palette.derive(palette.from_file(data)).roles, name  # the limits move nothing of ours
     dark = palette.BUILTIN["dark"]                                           # the one with a source
     assert (dark["ground"], dark["text"], dark["cursor"]) == ("#272822", "#f8f8f2", "#f8f8f0")  # editor.*
     assert (dark["red"], dark["bright_blue"], dark["bright_magenta"]) == ("#C4265E", "#819aff", "#AE81FF")  # ansi*

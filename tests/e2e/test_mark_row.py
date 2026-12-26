@@ -19,9 +19,11 @@ import json                                                                  # e
 import pytest                                                                # the `browser` marker
 
 from tests.e2e.cdp import CTRL                                               # modifier bits
+from tests.e2e.lead_page import allows                                       # the leading sign, off until allowed
 from tests.e2e.pair_rig import run_pair                                      # the fake app, Chrome
 from tests.e2e.pane_page import command                                      # a command as a click sends it
 from tests.e2e.peek_page import attach_guide                                 # the guide attached
+from tests.e2e.sign_sizes import BAR, LEAD_BOX, WIDE                         # how large a sign is, by its place; the lead's box
 from tests.e2e.test_window import until                                      # a page condition
 
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
@@ -29,15 +31,15 @@ ALONE = "document.getElementById('app').hasAttribute('data-alone')"           # 
 MANAGER = "!document.getElementById('app').hasAttribute('data-alone')"        # the manager (the bar may be narrow-hidden)
 ROW = """((sel, line) => { const row = document.querySelector(sel), r2 = (v) => Math.round(v * 100) / 100;
   const tabs = document.getElementById('tabs').getBoundingClientRect(), mid = tabs.top + (tabs.height - 1) / 2;
-  return [...row.querySelectorAll(':scope > .ctl')].map((c) => { const b = c.getBoundingClientRect();
-    const d = c.querySelector('svg'), s = d.getBoundingClientRect();
+  return [...row.querySelectorAll(':scope > .ctl:not([hidden])')].map((c) => {
+    const b = c.getBoundingClientRect(), d = c.querySelector('svg'), s = d.getBoundingClientRect();
     const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
     return {name: c.getAttribute('aria-label'), left: r2(b.left), right: r2(b.right), box: [r2(b.width), r2(b.height)],
       drawing: [r2(s.width), r2(s.height)], centred: line ? Math.abs(b.top + b.height / 2 - mid) <= 1 : null,
       inLine: line ? b.right <= tabs.right + 0.5 : null, inWindow: b.left >= 0 && b.right <= innerWidth && b.top >= 0,
       topmost: !!top && c.contains(top)}; }); })"""                       # each control of the row, as drawn
-LINE = ["Help: what each part does", "Session alone"]                        # help, enlarge (the mark: the top bar)
-ALONE_ROW = ["Help: what each part does", "Back", "Account"]                 # the top bar, the session alone; the account last
+LINE = ["Let this session lead the others", "Help: what each part does", "Session alone"]  # the mark: the top bar
+ALONE_ROW = ["Help: what each part does", "Back", "Settings", "CLIs and accounts (c)"]     # the top bar, the session alone
 
 
 async def both(person, size: "tuple[int, int]") -> dict:
@@ -57,6 +59,7 @@ async def both(person, size: "tuple[int, int]") -> dict:
 async def three_sizes(person, _app) -> dict:
     """The guide attached (the session alone), then each size."""
     await person.page.viewport(1920, 1154)                                   # the person's window
+    await allows(person.page)                                                # the line with all it can hold
     await attach_guide(person.page); await until(person.page, ALONE, 10.0)   # every wing hidden
     return {str(w): await both(person, (w, h)) for w, h in ((1920, 1154), (1440, 900), (680, 800))}
 
@@ -69,8 +72,10 @@ def judge(row: list, names: list, size: str, place: str) -> None:
     gaps = [round(b["left"] - a["right"], 2) for a, b in zip(row, row[1:])]  # between the boxes
     # Catches: help and the fold touching or standing apart (the person's 26 vs 35 px), or uneven gaps.
     assert all(abs(g - 8) <= 1 for g in gaps), (where, gaps)
-    # Catches: a box grown, or help or the fold drawn larger than every other control's 16 px.
-    assert all(c["box"] == [24, 24] and c["drawing"] == [16, 16] for c in row), (where, row)
+    # Catches: a box grown, or help or the fold drawn larger than every other control's.
+    # The leading session's sign alone is wider than high (20 by 12 at a 12 px sign), in a 24 px box as the others.
+    wide = [WIDE if c["name"].startswith("Let this session lead") else 0 for c in row]  # its width, by its words
+    assert all(c["box"] == [LEAD_BOX if w else 24, 24] and c["drawing"] == [w or BAR, BAR] for c, w in zip(row, wide)), (where, row)
     # Catches: a control off the tab row's middle, clipped by the line or the window, or covered (C-2).
     assert all(c["inWindow"] and c["topmost"] and c["centred"] is not False and c["inLine"] is not False
                for c in row), (where, row)

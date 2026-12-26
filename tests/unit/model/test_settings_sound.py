@@ -1,6 +1,6 @@
 """The setting `sound` (the notice's soft tap): `on` or `off`, `on` at a first start, a person's only (changed through
 the generic command `setting`, as `updates` is), declared right after `updates` and before `notify`, keyword-only, so
-that `key_menu` and `updates` stay right after `poll_hidden_s` and the last five fields stay where checks of other stages
+that `quick_commands` and `updates` stay right after `poll_hidden_s` and the last five fields stay where checks of other stages
 pin them. Not a value of `notify`, which says which events show. Expected values are written out here.
 """
 import pytest                                                                # parametrised refusals
@@ -40,14 +40,14 @@ def test_any_other_value_is_refused_by_its_name(value):
 
 
 def test_declared_right_after_updates_and_a_persons_only():
-    """The field comes right after `updates`, both after `key_menu`, right after `poll_hidden_s`; the last five
+    """The field comes right after `updates`, both after `quick_commands`, right after `poll_hidden_s`; the last five
     fields and `zoom` last are unmoved; it is a person's only."""
-    # Catches: the field declared before `key_menu` or `updates` (checks of theirs pin them right after
+    # Catches: the field declared before `quick_commands` or `updates` (checks of theirs pin them right after
     # `poll_hidden_s`), among the last five (other checks pin them), or left to any caller (another session could
     # silence the person's notice, or make it sound where the person turned it off).
     names = list(Settings.__dataclass_fields__)                              # in declaration order
     at = names.index("poll_hidden_s")                                        # the field before the three
-    assert names[at + 1:at + 4] == ["key_menu", "updates", "sound"]          # in that order
+    assert names[at + 1:at + 4] == ["quick_commands", "updates", "sound"]          # in that order
     assert names[-5:] == ["notify", "edge_peek", "last_model", "last_effort", "zoom"]  # unmoved
     assert "sound" in PERSON_ONLY                                            # a person's only
 
@@ -57,5 +57,5 @@ def test_by_name_only_so_a_construction_by_position_keeps_its_meaning():
     twelfth value to `notify`."""
     # Catches: a field declared before `notify` that takes `notify`'s place in a construction by position.
     assert Settings.__dataclass_fields__["sound"].kw_only is True            # by name only
-    by_place = Settings("dark", "a font", 13, "round", "quiet", None, 60, 5.0, "as_left", 2.0, 10.0, "off")
+    by_place = Settings("dark", "a font", 13, "round", None, 5.0, "as_left", 2.0, 10.0, "off")
     assert (by_place.notify, by_place.sound) == ("off", "on")                # the twelfth is `notify`'s

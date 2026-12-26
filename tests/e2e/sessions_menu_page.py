@@ -13,21 +13,23 @@ from tests.e2e.pane_page import settle                                       # a
 from tests.e2e.test_edit_mode import SENT, TAKE                              # every command and its arguments
 from tests.e2e.test_window import until                                      # a page condition
 
-AGAIN = "again to remove · esc"                                              # «Remove» after its first press
+AGAIN = "again to hide · esc cancel"                                         # «Hide» after its first press
+VIEW_AGAIN = "again to remove · esc cancel"                                  # the agent view's «Remove»
 VIEW_MENU = ["Remove", "|", "New session", "History"]                        # the agent view's row's
 GROUND_MENU = ["New session", "History"]                                     # the ground's
 
 
 def row_menu(folder: str) -> list:
     """A session row's entries: the start's entry names the row's folder (`row.folder`), whole up to 24 characters."""
-    return ["Pin", "Rename", "Remove", "|", f"New session in {folder}", "History"]  # in their fixed order
+    return ["Pin", "Rename", "Copy the resume command", "Add to a group", "Hide", "|",
+            f"New session in {folder}", "History"]                           # in order
 
 
 def bare_menu(folder: str) -> list:
     """A row with no conversation id's entries: the start in its folder, and History."""
     return [f"New session in {folder}", "History"]                           # neither act of a session
 MENU = """(() => { const b = document.querySelector('.popup-menu'); return b && !b.hidden ? [...b.children].map(
-  (e) => e.classList.contains('popup-rule') ? '|' : e.textContent) : null; })()"""  # the entries, or null when closed
+  (e) => e.classList.contains('popup-rule') ? '|' : (e.querySelector('.popup-words') || e).textContent) : null; })()"""  # the entries, or null when closed
 BOX = """(() => { const b = document.querySelector('.popup-menu'); if (!b || b.hidden) return null;
   const r = b.getBoundingClientRect(); return {left: r.left, top: r.top, right: r.right, bottom: r.bottom,
   w: innerWidth, h: innerHeight}; })()"""                                     # the box and the window
@@ -78,7 +80,8 @@ async def choose(person, label: str) -> None:
     """A click on the open menu's entry `label`."""
     x, y = await until(person.page, f"(e => {{ if (!e) return null; const r = e.getBoundingClientRect(); return "
                                     f"[r.left + r.width / 2, r.top + r.height / 2]; }})([...document.querySelectorAll("
-                                    f"'.popup-menu .popup-line')].find((e) => e.textContent === {json.dumps(label)}))", 5)
+                                    f"'.popup-menu .popup-line')].find((e) => (e.querySelector('.popup-words') || e)"
+                                    f".textContent === {json.dumps(label)}))", 5)
     await (await person.front()).mouse(x, y)                                 # pressed and released
     await asyncio.sleep(0.2)                                                 # its act ran
 

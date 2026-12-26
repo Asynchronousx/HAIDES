@@ -7,7 +7,8 @@ No session is started. A state is injected on a clone of the page's own (`js/sto
    the folders still in `search` draws none; one push that brings both draws them (A1). Then a guard (A2): one folder
    offered none, three folders each with its count, one more row in one of them: that count alone changes.
 2. Scene `folders_offer` in a short window (the list scrolls), a low row selected: the line opened shows the offer
-   from its top, its first folder line in view (A5).
+   from its top, its first folder line in view (A5). In a tall one, where every row fits until the offer comes, the same
+   (A6); the arrows bring a row into view afterwards.
 3. Scenes `agents_row`, `view_row`: the agent view's row lit, the line opened: the offer first, the row not drawn
    while the line is open (`js/view_row` `shown`), first again once it closes (C8, a guard).
 
@@ -40,7 +41,7 @@ SAME = """(() => { const now = [...document.querySelectorAll('%s')]; return {sam
   mutations: window.__seen.splice(0)}; })()""" % PARTS                       # the nodes kept since `KEEP`, the moves
 STEP = """import('./js/filter_folders.js').then((m) => { const body = document.querySelector('#sessions .list-body');
   const first = [...body.children].findIndex((e) => e.classList.contains('row'));
-  return [m.count(window.__ade.state()), first]; })"""                       # the module's count, what stands before
+  return [m.elements(window.__ade.state()).length, first]; })"""            # the module's lines, what stands before
 IN_VIEW = """(() => { const body = document.querySelector('#sessions .list-body'), b = body.getBoundingClientRect();
   const r = document.querySelector('#sessions .filter-folder').getBoundingClientRect();
   return {top: body.scrollTop, first: r.top >= b.top - 1 && r.bottom <= b.bottom + 1}; })()"""  # the offer's top in view
@@ -120,6 +121,46 @@ def test_the_line_opened_in_a_short_window_shows_the_offer(tmp_path, request):
     print(f"seen: {json.dumps(seen, ensure_ascii=False)}")                   # every value, before any is judged
     # Catches (A5): the selection held in view at the room the line itself takes, scrolling the offer away.
     assert seen["scrolled"] > 0 and seen["in_view"] == {"top": 0, "first": True}
+
+
+HELD = """((key) => { const body = document.querySelector('#sessions .list-body'), b = body.getBoundingClientRect();
+  const r = document.querySelector(`#sessions .row[data-key="${key}"]`).getBoundingClientRect();
+  return r.top >= b.top - 1 && r.bottom <= b.bottom + 1; })(window.__ade.state().view.selected)"""  # the selection in view
+FITS = "!document.querySelector('#sessions .list-overflow')"                 # every row in view, no hint of more
+
+
+async def tall_window(person, _app) -> dict:
+    """A6: every row in view, the last one selected, the lens pressed; then the arrows."""
+    page = person.page                                                       # page 1
+    await unfolded(person)                                                   # the manager
+
+    async def last_at(high: int) -> bool:
+        """The window at this height, the first row selected, then the last one; whether every row is in view."""
+        await page.viewport(1440, high); await settle(0.4)
+        for at in (0, -1):
+            key = await page.eval(f"window.__ade.state().rows.at({at}).key")
+            assert (await command(page, "select", {"session": key}))["ok"]; await settle(0.7)
+        return await page.eval(FITS)
+    seen = {"fits": True}                                                    # nothing to scroll: the selection waits
+    for high in range(700, 1000, 40):                                        # up to where the rows fit, the offer not
+        seen["fits"] = await last_at(high)
+        await press_head(person, LENS); await until(page, OPEN, 5.0); await settle(0.8)
+        if seen["fits"] and not await page.eval(FITS):
+            break
+        await person.key("Escape"); await until(page, CLOSED, 5.0); await settle(0.3)
+    seen.update(scrolls=not await page.eval(FITS), in_view=await page.eval(IN_VIEW))
+    await command(page, "select", {"session": await page.eval("window.__ade.state().rows.at(-2).key")}); await settle(0.6)
+    seen["moved"] = await page.eval(HELD)                                    # as an arrow moves it
+    return seen
+
+
+def test_the_line_opened_over_rows_that_all_fit_shows_the_offer(tmp_path, request):
+    """Every value read once, then judged."""
+    seen = run_pair(tmp_path, request, ("folders_offer",), tall_window)     # one run
+    print(f"seen: {json.dumps(seen, ensure_ascii=False)}")                   # every value, before any is judged
+    # Catches (A6): a selection that waited for a list that scrolls, brought into view by the offer's own lines.
+    assert seen["fits"] and seen["scrolls"] and seen["in_view"] == {"top": 0, "first": True}
+    assert seen["moved"] is True                                             # Catches: a list that follows no more
 
 
 async def with_the_view(person, _app) -> dict:

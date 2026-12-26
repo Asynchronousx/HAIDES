@@ -1,0 +1,101 @@
+# Pi, by Earendil. Every line below was run with the versions named here; the format is described in
+# `ade/model/cli_description.py`. A line holds what follows the program: arguments, never text for a shell.
+name = "pi"
+label = "Pi"
+program = "pi"
+versions = ["1.11.0"]
+
+# What stands for it in the window beside other CLIs: a drawing of this app's own, never its maker's logo.
+sign = "M2.2 4.9c.3-1 .9-1.5 2-1.5h7.6M5 3.4v7.4M9 3.4v5.5c0 1.2.6 1.9 1.7 1.9h.7"
+
+# Where it stands among the CLIs a person can add.
+place = 4
+
+# No `waits`: it says so when an extension opens a dialog of Pi's, but one that draws its own question (its example
+# `question.ts`) is told as a turn at work. Pi itself asks for no approval.
+
+# What it sets for the commands of a session. An app that has the first was started from one: it hands none of them on.
+marks = ["PI_SESSION_ID", "PI_SESSION_FILE", "PI_PROVIDER", "PI_MODEL", "PI_REASONING_LEVEL", "PI_CODING_AGENT",
+         "AI_AGENT"]
+
+# Its window title is «π - <folder>» until a person names the session (`/name`).
+title = "π - {name} - {folder}"
+
+[lines]
+start = []
+# `--` first: a prompt that starts with a dash is still a prompt. Then a blank: Pi takes an argument that starts with
+# `@` for a file's name, and ends when there is none. So a first prompt that starts with `/` is text as well, and no
+# command. Measured with 1.11.0 on 23 December 2026.
+prompt = ["--", " {prompt}"]
+# In the folder the session worked in: from another one Pi asks whether to make a copy.
+resume = ["--session", "{id}"]
+# Escape ends a turn and the command it runs: at rest 0.05 s later, the command gone within 0.3 s. At a dialog it says
+# no, and the turn goes on: the next one ends that. Measured with 1.11.0 on 23 December 2026.
+interrupt = ["\u001b"]
+
+# No `[server]`: a session ends with its terminal, 0.2 to 0.9 s later, 5.1 s with a dialog open. What was said is kept.
+
+# Told to its terminal (OSC 7577) with the first prompt of a session, and again after `/new`, `/fork` and `/resume`.
+# The folders come first when they are not the usual ones: `pi --agent-dir <folder> --session <id>`.
+[id]
+from = "report"
+shape = "{hex:8}-{hex:4}-{hex:4}-{hex:4}-{hex:12}"
+folders = ["--agent-dir", "--session-dir"]
+
+# Its own record of a session. Pi asks for no approval, so a session of it always acts unasked. Measured with 1.11.0 on
+# 24 December 2026.
+[answer]
+file = "sessions/*/*_{id}.jsonl"
+began = { type = "message", "message.role" = "assistant" }
+prompt = { type = "message", "message.role" = "user" }
+prompt_text = "message.content.text"
+words = { type = "message", "message.role" = "assistant" }
+words_text = "message.content.text"
+part = "text"
+ended = { type = "message", "message.role" = "assistant", "message.stopReason" = ["stop", "length"] }
+cut = { type = "message", "message.role" = "assistant", "message.stopReason" = ["aborted", "error"] }
+approvals = false
+# An extension can ask with a drawing of its own and tell nothing of it. Pi loads them from these places.
+untold = ["extensions/*"]
+untold_here = [".pi/extensions/*"]
+
+# A table for people, those of a server of one's own among them (`models.json`). An effort is taken and dropped, unsaid,
+# where a model cannot think. Measured with 1.11.0 on 25 December 2026.
+[models]
+list = ["--list-models"]
+read = "table"
+id = "{provider}/{model}"
+name = "model"
+group = "provider"
+thinks = { thinking = "yes" }
+efforts = ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
+model = ["--model", "{model}"]
+effort = ["--thinking", "{effort}"]
+setup = "/login, typed in Pi, or models.json in its folder"
+
+# The one that `/model` kept. A project's file counts once a person trusts the folder. Measured as above.
+[models.set]
+file = "settings.json"
+here = ".pi/settings.json"
+provider = "defaultProvider"
+model = "defaultModel"
+
+# Signing in is `/login`, typed in Pi, which names it on its screen while nobody is signed in: so its sign-in is Pi with
+# nothing after it. `auth login` and `auth check` need the name of a provider, so nothing says who is signed in;
+# `auth logout` needs it too: a session signs out by `/logout`.
+[account]
+variable = "PI_CODING_AGENT_DIR"
+folder = ".pi/agent"
+login = []
+
+# The whole conversation goes on with another account: Pi writes a copy at once in that account's own `sessions/`, under a
+# new id that it tells its terminal, stands at rest with the last answer on its screen, and leaves the first file as it
+# was. The copy answers the next prompt. Measured with 1.11.0 on 24 December 2026.
+[carry]
+file = "sessions/*/*_{id}.jsonl"
+line = ["--fork", "{file}"]
+
+[install]
+page = "https://pi.dev/download"
+unix = "curl -fsSL https://pi.dev/install.sh | sh"
+windows = 'powershell -c "irm https://pi.dev/install.ps1 | iex"'

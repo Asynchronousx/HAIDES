@@ -116,5 +116,5 @@ def test_an_older_shell_or_a_plain_tab_shows_no_window_control(tmp_path, kind):
     # Catches: a control that calls what the shell does not have, an attribute guessed, a drag region in a tab, or a
     # page that throws on a missing call.
     assert seen["root"] == {"frame": None, "full": False} and not seen["full"]["element"]
-    assert seen["controls"] == ["Account"]                                   # the account alone: no window control
+    assert seen["controls"] == ["Settings", "CLIs and accounts (c)"]         # these two alone: no window control
     assert seen["regions"]["drags"] == [] and seen["errors"] == []

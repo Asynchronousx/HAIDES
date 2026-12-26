@@ -1,8 +1,9 @@
 """The links a person downloads a release's files by, in the README, the public documents and the site: each one names
 its release and a file of that same version. A file's name holds its version, so `…/releases/latest/download/<file>`
 answers 404 as soon as a newer release is out; a link that names the release gives the same file for good. The files'
-names are the packaging build's own (`packaging/build_inside.py`). An address with no file after it is left alone: the
-page of the latest release, and the folder that the prompt for a coding session names (it reads the names there).
+names are the packaging builds' own (`packaging/build_inside.py`, `packaging/systems.py`). An address with no file after
+it is left alone: the page of the latest release, and the folder that the prompt for a coding session names (it reads
+the names there).
 """
 import importlib.util                                                        # build_inside.py, by its path
 import json                                                                  # product.json
@@ -11,9 +12,12 @@ from pathlib import Path                                                     # f
 
 import pytest                                                                # parametrised cases
 
+from tests.unit.native_scripts import native_config, systems                 # what each system's build names its files
+
 REPO = Path(__file__).resolve().parents[2]                                   # the repository's root
-PAGES = ["README.md", *sorted(p.relative_to(REPO).as_posix() for p in (REPO / "docs").glob("*.md")), "site/index.html"]
-LINKING = {"README.md": 3, "site/index.html": 4}                             # the pages that link files, and how many
+PAGES = ["README.md", *sorted(p.relative_to(REPO).as_posix() for p in (REPO / "docs").glob("*.md")),
+         *(f"site/{name}.html" for name in ("index", "tour", "calm", "privacy"))]
+LINKING = {"README.md": 8, "docs/install.md": 6, "site/index.html": 8}       # the pages that link files, and how many
 PRODUCT = json.loads((REPO / "product.json").read_text(encoding="utf-8"))    # the product's name, its repository
 # Where a release's file is asked for (the latest one, or one by its tag), then the file's name
 FILE = re.compile(re.escape(PRODUCT["repository"])
@@ -22,12 +26,15 @@ NAMED = re.compile(re.escape(PRODUCT["name"]) + r"[-_][0-9][\w.-]*")         # a
 
 
 def files_of(version: str) -> "list[str]":
-    """The files a release of `version` holds for a person: the three packages and their checksums."""
+    """The files a release of `version` holds for a person: each system's packages and their checksums."""
     spec = importlib.util.spec_from_file_location("packaging_names", REPO / "packaging" / "build_inside.py")
     inside = importlib.util.module_from_spec(spec)                           # the container's steps, by path
     spec.loader.exec_module(inside)                                          # defined, nothing run
     config = {"extraMetadata": {"productName": PRODUCT["name"]}}             # what a name is made of
-    return [*inside.artifact_names(config, version, ["appimage", "deb", "rpm"]), "SHA256SUMS"]  # as the build names
+    linux = inside.artifact_names(config, version, ["appimage", "deb", "rpm"])  # made in their container
+    others = [native_config.filled(name, {"name": PRODUCT["name"], "slug": PRODUCT["slug"], "version": version})
+              for system in systems.SYSTEMS for name in system.packages]     # each made on its own system
+    return [*linux, *others, "SHA256SUMS"]  # as the build names
 
 
 def wrong(text: str) -> "list[str]":
@@ -47,11 +54,12 @@ def test_every_download_link_names_a_release_and_a_file_of_it(page):
     assert len({where for where, _ in links}) <= 1                           # one release on a page
 
 
-def test_the_readme_installs_the_file_it_links():
-    # Catches: a row of the table whose link was moved to a new release while its words, or the command to copy, name
-    # the file of the old one.
-    rows = [line for line in (REPO / "README.md").read_text(encoding="utf-8").splitlines() if FILE.search(line)]
-    assert len(rows) == 3                                                    # one row for each kind of package
+@pytest.mark.parametrize("page, lines", [("README.md", 8), ("docs/install.md", 6)])
+def test_each_line_installs_the_file_it_links(page, lines):
+    # Catches: a line whose link was moved to a new release while its words, or the command to copy, name the file of
+    # the old one. The README's: its two download buttons, then a line for each kind of package and a Mac's terminal.
+    rows = [line for line in (REPO / page).read_text(encoding="utf-8").splitlines() if FILE.search(line)]
+    assert len(rows) == lines                                                # every one of them read
     assert [row for row in rows if len(set(NAMED.findall(row))) != 1] == []  # one file named in it, however often
 
 

@@ -1,0 +1,150 @@
+/*
+  New session (js/panel_new, js/new_box): one box with three lines and one accent line round it, `in … with …` over the
+  prompt, `model … edits …` under it with `esc close` and the start at its end; under the box one line for what has to be
+  said, and `or resume one`. A value is a word that opens its list in the box, under its own line. Linked after panel.css.
+*/
+
+/* The column: 13 % of the pane from its top, less where the pane is low; below it the panel scrolls. It and the
+   prompt's lines are whole pixels, so that the signs of every line stand on their words' middle. */
+#panel:has(> .panel-new) { padding-top: 0; padding-bottom: 0; }
+#panel:has(> .panel-new)::before { content: ""; flex: 0 0 round(clamp(var(--s12), calc(40% - 12em), 13%), 1px); }
+.panel-new { display: flex; flex-direction: column; flex: none; width: 100%; max-width: var(--column);
+  padding-bottom: var(--s28); }
+.new-box { border: 1px solid var(--dim); border-radius: var(--radius); }
+
+/* A line of values: each as wide as its words, cut in its middle where they do not fit (js/new_values), but never under
+   twelve letters: past that the line breaks between two of them. What ends the line stays together at its right. */
+.new-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s4);
+  box-sizing: border-box;
+  min-height: calc(var(--tab) + var(--s4));
+  padding: var(--s6) var(--s4);
+}
+.new-top { border-bottom: 1px solid var(--line); }
+/* The last line of the box, and with it the start, is never out of sight: with a box higher than the pane it stays at
+   the pane's lower edge, on the panel's own ground. */
+.new-low { position: sticky; z-index: 1; bottom: 0; border-radius: var(--radius); background: var(--ground); }
+.new-acts { display: flex; flex: none; align-items: center; gap: var(--s4); margin-left: auto; }
+.new-acts .act { white-space: nowrap; }
+.new-acts .act.cancel { margin: 0; padding: 0 var(--s8); }
+.new-acts .act.start { margin: 0 var(--s4) 0 0; }
+
+.choice-fold {
+  display: inline-flex;
+  align-items: center;
+  flex: 1 1 12em;
+  gap: var(--s8);
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: max-content;
+  min-height: var(--head);
+  padding: 0 var(--s8);
+  border-radius: var(--radius);
+  outline: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.choice-fold > * { flex: none; }
+.choice-word { color: var(--dim); }
+.choice-fold > .choice-value { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--text); }
+.choice-mark { display: inline-flex; }
+.choice-mark:empty { display: none; }
+.choice-fold .icon { color: var(--dim); }
+.choice-fold.open { background: var(--raised); }
+.choice-fold[hidden] { display: none; }
+
+/* An open list: in the box, under its value's line, as high as leaves the prompt and the start in sight. */
+.new-under { box-sizing: border-box; padding: var(--s4) 0 var(--s8); border-bottom: 1px solid var(--line); }
+.new-low + .new-under { padding-top: var(--s8); border-bottom: 0; border-top: 1px solid var(--line); }
+.new-under:has(> [data-of="in"] > :not([hidden])) { padding-bottom: 0; }
+.new-under[hidden] { display: none; }
+.choice-list:not(:has(> :not([hidden]))) { display: none; }
+.choice-inner { outline: none; }
+.choice-inner[hidden] { display: none; }
+.choice-list:has(> .choice-inner:not([hidden])):not(:has(> .model-list:not([hidden]))) {
+  max-height: max(calc(3 * (var(--head) + var(--s8))), calc(var(--room, 100vh) - var(--s12) - 1px));
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.choice-head { display: block; padding: var(--s8) var(--s12) 0; color: var(--dim); }
+.choice-end { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s8); padding: var(--s8) var(--s12) var(--s4); }
+.choice-list .choice-btn { min-width: 0; max-width: 100%; overflow: hidden; }
+.choice-btn .choice-text { overflow: hidden; text-overflow: ellipsis; }
+.choice-list .choice-btn[data-value="add"] { color: var(--dim); }
+
+/* The list of `in`: the field, 32 px, over its grey rest (js/folder_complete: the typed text, transparent, only takes its
+   room, then the rest, dim), the browse control at its end; the dim line, always there, so that nothing moves as it
+   fills; the folders, 32 px each. The list keeps the height it opened with (js/folder_list). */
+.new-folder { display: flex; flex-direction: column; }
+.other-box { display: flex; align-items: center; gap: var(--s8); min-height: var(--field); padding: 0 var(--s12); }
+.other-folder { flex: 1 1 0; min-width: 0; min-height: var(--field); padding: 0; box-sizing: border-box; cursor: text; }
+.other-folder { font: inherit; color: var(--text); background: transparent; border: 0; outline: none; }
+.other-folder::placeholder { color: var(--dim); }
+.other-field { position: relative; display: flex; flex: 1 1 0; min-width: 0; }
+.other-field .other-folder { position: relative; }
+.other-ghost {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: pre;
+  color: var(--dim);
+  pointer-events: none;
+}
+.other-ghost .ghost-typed { color: transparent; }
+.other-ghost > span { flex: none; }
+.folder-said { min-height: var(--control); padding: 0 var(--s12); color: var(--dim); white-space: nowrap; overflow: hidden; }
+.folder-names { display: flex; flex-direction: column; min-height: 0; }
+.folder-names .list-body { flex: 0 1 auto; }
+.folder-name {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--s12);
+  min-height: var(--field);
+  padding: 0 var(--s12);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.folder-name[hidden] { display: none; }
+.folder-name .path { flex: 1 1 0; min-width: 0; overflow: hidden; }
+.folder-name .folder-dim { flex: none; color: var(--dim); }
+.folder-name.cut { color: var(--dim); cursor: default; }
+
+/* The prompt: three lines high, then as high as its words, up to 10em. While a list is open over it, or there is little
+   room, it is as high as its words alone. */
+.new-box .prompt-box { align-items: flex-start; min-height: 0; padding: var(--s12); border: 0;
+  line-height: round(1.6em, 1px); cursor: text; }
+.new-box .first-prompt { min-height: 3lh; padding: 0; line-height: inherit; }
+.new-box .prompt-mark { pointer-events: none; }  /* a press on the sign is one on the box: `js/press_beside` */
+.panel-new:is([data-open="in"], [data-open="with"], [data-tight]) .first-prompt { min-height: 1lh; }
+
+/* The one line under the box; not there while there is nothing to say. */
+.new-said { display: flex; align-items: center; gap: var(--s12); padding: var(--s8) var(--s12) 0; color: var(--dim); }
+.new-said[hidden] { display: none; }
+.new-words { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.new-said .act { flex: none; margin: 0; }
+
+/* `or resume one`, and what it folds. */
+.resume-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s8);
+  min-height: var(--tab);
+  margin-top: var(--s16);
+  padding: 0 var(--s12);
+  border-radius: var(--radius);
+  outline: none;
+  color: var(--text);
+  cursor: pointer;
+}
+.resume-line[hidden], .resume-fold[hidden] { display: none; }
+.resume-count { flex: 1 1 auto; color: var(--dim); }
+.resume-line .icon { color: var(--dim); }
+.resume-line.open .icon[data-icon="chevron-right"], .resume-line:not(.open) .icon[data-icon="chevron-down"] { display: none; }
+.resume-fold > :first-child > .rule:first-child { display: none; }
+.resume-fold > :first-child:not(:empty) { padding-top: var(--s8); }  /* its head does not touch the lit line */

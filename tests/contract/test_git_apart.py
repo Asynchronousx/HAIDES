@@ -1,13 +1,13 @@
 """What a person set up for all their repositories, in a folder that somebody else made: nothing of it is started on the
 folder's files, and nothing is written there. What says which files count as changed holds all the same. With the real
-git, on made-up repositories (`tests/contract/made_repos.py`), through the one module that has git run."""
+git, on made-up repositories (`tests/contract/made_repos.py`), through the one module that has git run. It holds on every
+host, over the disk and the git that `adapters/hosted` gives there."""
 import asyncio                                                               # the use cases are async
 import os                                                                    # a file's time
 
 import pytest                                                                # parametrised cases
 
-from ade.adapters import git_reader                                          # what is given to every call
-from ade.adapters.fs_reader import FsReader                                  # the real disk
+from ade.adapters import git_reader, hosted                                  # what every call is given; each host's halves
 from ade.adapters.git_place import GitPlaces                                 # which repository a folder is of
 from ade.adapters.git_reader import GitReader                                # the real git
 from ade.usecases._asked import Asked                                        # under test, with the reader
@@ -15,6 +15,7 @@ from ade.usecases._checkout import _LOCATE                                   # t
 from ade.usecases._file_lines import DIFF                                    # the same
 from ade.usecases.changes import _NUMSTAT, _STATUS                           # the same
 from tests.contract import made_repos as made                                # the made-up repositories
+from tests.contract.made_repos import form                                   # a path as the app has it
 from tests.contract.real_rig import A, RealRig                               # the whole backend over them
 from tests.contract.set_up import MORE, PROGRAMS, TARGETS, Person, asking    # who set everything up; who asks for it
 
@@ -30,11 +31,22 @@ def base(tmp_path, monkeypatch):
     return tmp_path.resolve()                                                # as git prints paths
 
 
+def reader(calls=None) -> GitReader:
+    """This host's git; each line that it runs, with its environment, is kept in `calls`."""
+    async def run(argv, cwd, env, *bounds):
+        """The host's own run, looked at."""
+        if calls is not None:                                                # a test looks on
+            calls.append((argv, env))                                        # in order
+        return await hosted.run()(argv, cwd, env, *bounds)                   # as it is
+    return GitReader(run, hosted.git_program())                              # as the launcher joins them
+
+
 def looked(folder, home, *lines, git=None):
     """What git says to `lines` in `folder`, for a session that runs in `home`."""
     async def body():
-        asked = Asked(git or GitReader(), GitPlaces(FsReader()))             # as the app puts them together
-        return [await asked.run(str(folder), str(home), *line) for line in lines]  # one after the other
+        asked = Asked(git or reader(), GitPlaces(hosted.fs()))               # as the app puts them together
+        asked.use_host(hosted.name)                                          # whose paths these are
+        return [await asked.run(form(folder), form(home), *line) for line in lines]  # one after the other
     return asyncio.run(body())
 
 
@@ -64,7 +76,7 @@ def test_a_persons_programs_run_in_their_own_folder_and_in_nobody_elses(own, bas
         rig.read(folder / "a.txt")                                           # the session read there
         await rig.start(), await rig.rows()                                  # selected; the switch, opened
         by_itself = person.started() - {*TARGETS}                            # a trace is of every run, whatever its folder
-        diff = rig.hub.state()["panels"]["diff"] if own else await rig.looked_at(str(folder))  # and picked
+        diff = rig.hub.state()["panels"]["diff"] if own else await rig.looked_at(form(folder))  # and picked
         assert by_itself >= FILTERS if own else by_itself <= {"hook.x.command"}  # the last: told of the own folder's index
         assert own or person.started().isdisjoint({*PROGRAMS, MORE} - {"hook.x.command"})  # none of them, there
         assert {"a.txt", "b.txt"} <= {entry["path"] for entry in (*diff["first"], *diff["second"])}  # its changes
@@ -77,7 +89,7 @@ def test_every_line_in_somebody_elses_folder_starts_nothing_and_writes_nothing(b
     it was, though some of its files have another time than git noted. A look as the session's own folder is looked at
     does all three."""
     # Catches: a line that goes there with the person's settings; the index written anew by `diff`.
-    folder, git = asking(base / "it"), GitReader()                           # what the files ask for; one reader
+    folder, git = asking(base / "it"), reader()                              # what the files ask for; one reader
     looked(folder, base / "home", _LOCATE, git=git)                          # what goes along is read by now
     person = Person(base, base / "empty.conf")                               # who has it all
     before = state(folder)                                                   # as it is
@@ -85,7 +97,7 @@ def test_every_line_in_somebody_elses_folder_starts_nothing_and_writes_nothing(b
     assert person.started() == set() and state(folder) == before             # nothing at all
     assert [ran.code for ran in answers] == [0] * len(LINES)                 # and each was answered
     for line in LINES:                                                       # the same ones
-        asyncio.run(git.run_at(str(folder), str(base), *line))               # as the person set git up
+        asyncio.run(git.run_at(form(folder), form(base), *line))             # as the person set git up
     assert person.started() >= FILTERS | {"trace2.eventTarget"} and state(folder) != before  # there was something to see
 
 
@@ -94,24 +106,17 @@ def test_what_goes_along_is_read_once_in_no_repository_and_again_after_a_while(b
     was started; and again when it is `CARRIED_FOR_S` old."""
     # Catches: a second git for every call; a setting changed that never counts; the settings of a repository taken for
     # the person's.
-    folder, git = made.plain(base / "it"), GitReader()                       # an ordinary repository; one reader
+    folder, calls = made.plain(base / "it"), []                              # an ordinary repository; every line
+    git = reader(calls)                                                      # one reader
     made.setting(base / "home" / ".git", "[core]\n\texcludesFile = /made/up\n")  # one of a repository's own
     monkeypatch.chdir(base / "home"), monkeypatch.setenv("GIT_DIR", str(base / "home" / ".git"))  # started there
-    lines, real = [], git_reader._process.run                                # every line; what runs them
-
-    async def run(argv, *bounds):
-        """The same, kept."""
-        lines.append(argv)                                                   # in order
-        return await real(argv, *bounds)                                     # as it is
-
-    monkeypatch.setattr(git_reader._process, "run", run)                     # in its place
     looked(folder, base / "home", *LINES, git=git)                           # everything asked there
-    reads = [line for line in lines if line[1:] == git_reader.THEIRS]        # the line of its own
-    assert len(reads) == 1 and lines[0] is reads[0]                          # the first one, and no other
-    assert not [line for line in lines if "/made/up" in " ".join(line)]      # nothing of the repository's
+    reads = [line for line, _ in calls if line[1:] == git_reader.THEIRS]     # the line of its own
+    assert len(reads) == 1 and calls[0][0] is reads[0]                       # the first one, and no other
+    assert not [line for line, _ in calls if "/made/up" in " ".join(line)]   # nothing of the repository's
     monkeypatch.setattr(git_reader, "CARRIED_FOR_S", 0.0)                    # a while later
     looked(folder, base / "home", _LOCATE, git=git)                          # one more
-    assert lines[-2][1:] == git_reader.THEIRS                                # read again
+    assert calls[-2][0][1:] == git_reader.THEIRS                             # read again
 
 
 @pytest.mark.parametrize("how", ["named from the home", "git's own", "git's own, in another folder", "by the environment"])
@@ -175,7 +180,7 @@ def test_a_folder_of_another_account_is_asked_where_the_person_said_so(base, mon
     said = looked(folder, base / "home", _STATUS)[0]                         # nobody listed it
     assert said.code == 128 and "dubious ownership" in said.stderr           # refused
     made.setting(base, "[safe]\n\tdirectory = ~/it\n", "empty.conf")         # listed
-    here = made.tried(folder, "-c", f"safe.directory={folder}", "status").returncode  # what this git makes of an option
+    here = made.tried(folder, "-c", f"safe.directory={form(folder)}", "status").returncode  # what this git makes of it
     assert looked(folder, base / "home", _STATUS)[0].code == here            # the same
     assert here == 0 or made.version() < (2, 38)                             # answered, by every git since
 
@@ -184,24 +189,18 @@ def test_no_variable_of_gits_goes_along_but_the_place_of_its_programs(base, monk
     """What the app was started with: none of git's variables reaches a folder that somebody else made, whatever it is
     for; everything else does."""
     # Catches: a list of what is held back that a later git's variable is not on.
-    folder, git = made.plain(base / "it"), GitReader()                       # an ordinary repository; one reader
+    folder, calls = made.plain(base / "it"), []                              # an ordinary repository; every call
+    git = reader(calls)                                                      # one reader
     looked(folder, base / "home", _LOCATE, git=git)                          # what goes along is read by now
-    given, real = [], git_reader._process.run                                # what a call is given; what runs it
-
-    async def run(argv, cwd, env, *bounds):
-        """The same, looked at."""
-        given.append(env)                                                    # its environment
-        return await real(argv, cwd, env, *bounds)                           # as it is
-
     programs = made.git(folder, "--exec-path")                               # where they are
     monkeypatch.setenv("GIT_EXEC_PATH", programs), monkeypatch.setenv("MADE_UP", "one")  # both stay
     for name in ("EXTERNAL_DIFF", "SSH_COMMAND", "ASKPASS", "PAGER", "EDITOR", "TRACE", "MADE_UP"):  # programs, a file,
         monkeypatch.setenv(f"GIT_{name}", str(base / "made-up"))             # one that nobody knows yet
-    monkeypatch.setattr(git_reader._process, "run", run)                     # in its place
     looked(folder, base / "home", *LINES, git=git)                           # everything asked there
-    there = {name: value for name, value in given[-1].items() if name.startswith("GIT_")}  # git's own
-    assert there == {"GIT_EXEC_PATH": programs, "GIT_CEILING_DIRECTORIES": str(base), "GIT_NO_LAZY_FETCH": "1",
+    given = calls[-1][1]                                                     # what the last one was given
+    there = {name: value for name, value in given.items() if name.startswith("GIT_")}  # git's own
+    assert there == {"GIT_EXEC_PATH": programs, "GIT_CEILING_DIRECTORIES": form(base), "GIT_NO_LAZY_FETCH": "1",
                      "GIT_ALLOW_PROTOCOL": "", "GIT_CONFIG_NOSYSTEM": "1", "GIT_ATTR_NOSYSTEM": "1",
-                     "GIT_CONFIG_GLOBAL": git_reader.NOWHERE, "GIT_CONFIG_SYSTEM": git_reader.NOWHERE}  # ours alone
-    assert (given[-1]["HOME"], given[-1]["XDG_CONFIG_HOME"]) == (git_reader.NOWHERE,) * 2 and given[-1]["MADE_UP"] == "one"
+                     "GIT_CONFIG_GLOBAL": git_reader.NO_PLACE, "GIT_CONFIG_SYSTEM": git_reader.NO_PLACE}  # ours alone
+    assert (given["HOME"], given["XDG_CONFIG_HOME"]) == (git_reader.NO_PLACE,) * 2 and given["MADE_UP"] == "one"
     assert not (base / "made-up").exists()                                   # no trace was written

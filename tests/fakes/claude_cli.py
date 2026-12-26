@@ -10,8 +10,9 @@ import json                                                                  # t
 from pathlib import Path                                                     # its place
 from typing import Mapping                                                   # the inline settings
 
-from ade.adapters.claude_cli import (EXECUTABLE, ClaudeCli, CliError, CliResult, CommandLine,  # the adapter
-                                     _line, _session)                        # and its two argument checks
+from ade.adapters.claude.cli import EXECUTABLE, SIGNED_OUT, ClaudeCli, _line, _session  # the adapter, its checks
+from ade.model.claude.options import Options                                 # what a session was started with
+from ade.model.command_line import CliError, CliResult, CommandLine          # a line; how it ended; its failure
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "agents-list-run-p.json"  # three entries of run P
 TESTED = "2.1.332 (Claude Code)"                                             # `version`'s line, unscripted
@@ -68,7 +69,7 @@ class FakeClaudeCli:
 
     async def run_launch(self, line: CommandLine) -> CliResult:
         """Record the line; only a launch line is accepted, as by the real adapter."""
-        if line.argv[:2] != (EXECUTABLE, "--bg"):                            # the real adapter's refusal
+        if line.argv[:2] not in ((EXECUTABLE, "--bg"), (EXECUTABLE, "respawn")):                            # the real adapter's refusal
             raise ValueError(f"not a launch line: {line.redacted()}")        # the same message
         return self._answer("run_launch", line)                              # scripted
 
@@ -78,7 +79,13 @@ class FakeClaudeCli:
         Scripted through `outcomes["resume"]` as the others are; a fourth item, an entry, is listed
         from the next read on (the background entry the resume gives: the same `sessionId`, or another one for a
         copy)."""
-        line = self.resume_argv(session_id, cwd, settings, name)             # the real line, checked as there
+        return await self.run_resume(self.resume_argv(session_id, cwd, settings, name))  # the real line, checked
+
+    async def run_resume(self, line: CommandLine) -> CliResult:
+        """Record a resume's line, as `resume`, and answer as `outcomes["resume"]` says; no other line is accepted."""
+        if line.argv[:2] != (EXECUTABLE, "--resume"):                        # the real adapter's refusal
+            raise ValueError(f"not a resume line: {line.redacted()}")        # the same message
+        cwd = line.cwd                                                       # the resume's folder
         self.calls.append(("resume", cwd))                                   # recorded with its folder
         self.lines.append(line)                                              # the exact line
         if cwd in self.untrusted:                                            # a folder Claude Code does not trust
@@ -94,6 +101,22 @@ class FakeClaudeCli:
                     name: str | None = None) -> CommandLine:
         """The real adapter's line of a resume, checked as there."""
         return self._builder.resume_argv(session_id, cwd, settings, name)    # built by the real code
+
+    def carry_argv(self, file: str, cwd: str, settings: Mapping[str, object], name: str | None = None,
+                   mode: str | None = None, effort: str | None = None, model: str | None = None,
+                   more: Options = ()) -> CommandLine:
+        """The real adapter's line of a conversation of another account, checked as there."""
+        return self._builder.carry_argv(file, cwd, settings, name, mode, effort, model, more)  # built by the real code
+
+    def go_on_argv(self, session_id: str, cwd: str, settings: Mapping[str, object] | None = None,
+                   name: str | None = None, mode: str | None = None, model: str | None = None,
+                   effort: str | None = None, more: Options = ()) -> CommandLine:
+        """The real adapter's line of the same conversation, checked as there."""
+        return self._builder.go_on_argv(session_id, cwd, settings, name, mode, model, effort, more)  # built by the real code
+
+    def restart_argv(self, session: str, cwd: str) -> CommandLine:
+        """The real adapter's line of a row that starts again."""
+        return self._builder.restart_argv(session, cwd)                      # built by the real code
 
     async def stop(self, session: str, cwd: str) -> CliResult:
         """`claude stop <id>`, recorded."""
@@ -135,6 +158,19 @@ class FakeClaudeCli:
         """The real adapter's line, `claude auth login`."""
         return self._builder.login_argv(cwd)                                 # built by the real code
 
+    def logout_argv(self, cwd: str) -> CommandLine:
+        """The real adapter's line, `claude auth logout`."""
+        return self._builder.logout_argv(cwd)                                # built by the real code
+
+    async def logout(self, cwd: str) -> CliResult:
+        """That line, recorded in `checks`; `outcomes["logout"]`: how it ended; done, nobody is signed in from
+        then on."""
+        self.checks.append(("logout", cwd))                                  # recorded with its folder
+        ran = self.outcomes.get("logout", CliResult(self.logout_argv(cwd), 0, "", ""))  # scripted, or done
+        if ran.code == 0:
+            self.outcomes.update(auth_status=SIGNED_OUT, login=False)        # as both checks say it
+        return ran
+
     async def installed_program(self) -> str | None:
         """`installed` as a test set it (None by default); nothing is run, nothing recorded."""
         return self.installed                                                # the settable text
@@ -144,6 +180,11 @@ class FakeClaudeCli:
         `outcomes["login"]`: True, False or None; unscripted, signed in."""
         self.checks.append(("login", cwd))                                   # recorded with its folder
         return self.outcomes.get("login", True)                              # never raises, as the real one
+
+    async def standing(self, cwd: str) -> tuple[bool | None, str | None]:
+        """`login`, scripted and recorded as it is, with `outcomes["folder"]`: the folder the answer names (None: not
+        said)."""
+        return await self.login(cwd), self.outcomes.get("folder")            # one check, as the real one's
 
     def _answer(self, name: str, line: CommandLine) -> CliResult:
         """Record the call and its line, then answer as scripted."""

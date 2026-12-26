@@ -25,5 +25,6 @@ def test_folders_answered_to_the_page_refused_at_the_control_endpoint(tmp_path):
                                                                            "args": {"typed": "~/"}})).json()
             return page, outside
     page, outside = asyncio.run(body())
-    assert page["ok"] is True and page["result"]["names"] == ["made-up-folder"] and page["result"]["said"] == "~"
-    assert outside == {"ok": False, "error": "folders: a person's command, refused at the control endpoint"}
+    assert page["ok"] is True and page["result"]["names"] == ["made-up-folder"]
+    assert page["result"]["said"] == "choose one of your folders, or ~ for all of your home"                # the rule's own words
+    assert outside == {"ok": False, "error": "folders: only the person does this, in HAIDES's window"}

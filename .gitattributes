@@ -1,0 +1,3 @@
+# Every file is checked out as it is written here, on every system: git changes no line end. A shell script with the
+# line ends of Windows does not run, and a package built there holds the same bytes as one built elsewhere.
+* -text

@@ -8,7 +8,7 @@ import asyncio                                                               # t
 from ade.usecases.commands.table import PAGE_CALLER, Caller, Via             # the page, and an outside caller
 from tests.usecases.rig import Rig, Sink, entry                              # the real wiring over the fakes
 
-CALLER = Caller(Via.CONTROL, "00000000-0000-4000-8000-0000000000ff", "made-up caller")  # an outside session
+CALLER = Caller(Via.CONTROL, None, "made-up caller")                 # the person's own terminal
 
 
 def calls(rig: Rig, *steps: "tuple[str, dict, Caller]") -> list:

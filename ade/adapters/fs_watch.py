@@ -21,12 +21,13 @@ import asyncio                                                               # t
 import json                                                                  # the helper's lines
 import os                                                                    # absolute roots
 from pathlib import Path                                                     # where the package lies
-from typing import AsyncIterator, Collection, Iterable, Sequence             # the stream, its inputs
+from typing import AsyncIterator, Callable, Collection, Iterable, Sequence   # the stream, its inputs; the host's start
 
 from watchfiles import Change                                                # added, modified, deleted
 
 from ade.adapters._process import Failed, Streamed, stream                   # the one streamed run
 from ade.adapters.self_exec import helper_argv                               # the helper's line, from source or packaged
+from ade.model.path_form import LINUX, inner                                 # whose paths; the one form of a path
 from ade.model.settings import WATCH_MAX_DIRS, WATCH_START_MAX_S             # the folder bound; the start's bound
 from ade.model.tree import ADDED, DELETED, MODIFIED, FsEvent                 # one change
 
@@ -60,9 +61,11 @@ def _filtered(events: Iterable[FsEvent], roots: Sequence[str], ignored: Collecti
     return tuple(sorted(kept, key=lambda event: (event.path, _ORDER[event.kind])))  # stable for the reader
 
 
-def _prepared(roots: Sequence[str], ignored: Collection[str]) -> tuple[list[str], list[tuple[str, ...]]]:
-    """The roots made absolute and the ignored folders split into segments (the fake uses it too)."""
-    return [os.path.abspath(root) for root in roots], [p for p in map(_parts, ignored) if p]  # as compared
+def _prepared(roots: Sequence[str], ignored: Collection[str],
+              host: str = LINUX) -> tuple[list[str], list[tuple[str, ...]]]:
+    """The roots made absolute, in the one form of `host`'s paths, and the ignored folders split into segments (the
+    fake uses it too)."""
+    return [inner(os.path.abspath(root), host) for root in roots], [p for p in map(_parts, ignored) if p]  # as compared
 
 
 def _answer(raw: bytes) -> object:
@@ -73,14 +76,15 @@ def _answer(raw: bytes) -> object:
         raise WatchUnavailable(f"the watcher printed something else: {raw[:_SHOWN]!r}") from error
 
 
-def _batch(raw: bytes, roots: Sequence[str], ignored: Collection[tuple[str, ...]]) -> tuple[FsEvent, ...]:
-    """One batch line, filtered and ordered; `WatchUnavailable` for the helper's `unavailable` line or a line of
-    another shape."""
+def _batch(raw: bytes, roots: Sequence[str], ignored: Collection[tuple[str, ...]],
+           host: str = LINUX) -> tuple[FsEvent, ...]:
+    """One batch line, its paths in the one form of `host`'s, filtered and ordered; `WatchUnavailable` for the helper's
+    `unavailable` line or a line of another shape."""
     value = _answer(raw)                                                     # parsed
     if isinstance(value, dict) and isinstance(value.get("unavailable"), str):  # it stopped, and says why
         raise WatchUnavailable(value["unavailable"])                         # in its words
     try:
-        return _filtered((FsEvent(_KINDS[Change(c)], p) for c, p in value), roots, ignored)  # ours
+        return _filtered((FsEvent(_KINDS[Change(c)], inner(p, host)) for c, p in value), roots, ignored)  # ours
     except (TypeError, ValueError, KeyError) as error:                       # not a list of [change, path]
         raise WatchUnavailable(f"the watcher printed something else: {raw[:_SHOWN]!r}") from error
 
@@ -89,9 +93,10 @@ class _Batches:
     """The stream `start` returns: each non-empty batch of the helper. Closing it, before or after its first batch,
     ends the helper (an async generator closed before its first step would never run its `finally`)."""
 
-    def __init__(self, child: Streamed, roots: list[str], ignored: list[tuple[str, ...]]):
+    def __init__(self, child: Streamed, roots: list[str], ignored: list[tuple[str, ...]], host: str = LINUX):
         """Ready: the helper said so."""
         self._child, self._roots, self._ignored, self._open = child, roots, ignored, True  # its helper, its filter
+        self._host = host                                                    # whose paths it says
 
     def __aiter__(self) -> "_Batches":
         """Itself."""
@@ -104,7 +109,7 @@ class _Batches:
                 raw = await self._child.line()                               # the next line, as it comes
                 if raw is None:                                              # it ended on its own
                     raise WatchUnavailable(f"the watcher ended by itself{_words(self._child)}")
-                batch = _batch(raw, self._roots, self._ignored)              # filtered
+                batch = _batch(raw, self._roots, self._ignored, self._host)  # filtered
             except WatchUnavailable:                                         # it stopped, or said something else
                 await self.aclose()                                          # ended before it is said
                 raise                                                        # as it came
@@ -131,9 +136,12 @@ def _words(child: Streamed) -> str:
 class FsWatch:
     """Watches folders recursively, through a helper process."""
 
-    def __init__(self, max_dirs: int = WATCH_MAX_DIRS, start_max_s: float = WATCH_START_MAX_S):
-        """The bounds: folders a watch takes, seconds a helper has to be ready (a test gives small ones)."""
+    def __init__(self, max_dirs: int = WATCH_MAX_DIRS, start_max_s: float = WATCH_START_MAX_S,
+                 start: Callable | None = None, host: str = LINUX):
+        """The bounds: folders a watch takes, seconds a helper has to be ready (a test gives small ones). `start`: the
+        host's own start of the helper (`adapters.hosted`; None: `_process.stream`); `host`: whose paths these are."""
         self._max_dirs, self._start_max_s = max_dirs, start_max_s            # the settings' bounds, by default
+        self._start, self._host = start or stream, host                      # how the helper starts; its paths
 
     async def start(self, roots: Sequence[str], ignored: Collection[str]) -> AsyncIterator[tuple[FsEvent, ...]]:
         """Start a helper on `roots` and wait for it to be ready, at most `start_max_s` by the loop's clock; then
@@ -141,12 +149,12 @@ class FsWatch:
         a folder named in `ignored` is filtered out of the events, not left unwatched. Raises `WatchUnavailable` when
         the watcher cannot start: no root, a tree over `max_dirs` folders, a helper that cannot start, is not ready
         in time, or ends early. Closing the stream (`aclose`) or cancelling the start ends the helper."""
-        absolute, segments = _prepared(roots, ignored)                       # as compared
+        absolute, segments = _prepared(roots, ignored, self._host)           # as compared
         if not absolute:                                                     # nothing to watch
             raise WatchUnavailable("no folder to watch")                     # stated
         argv = [*helper_argv("watch"), "--max-dirs", str(self._max_dirs), *absolute]  # `-m`, or the app itself
         try:
-            child = await stream(argv, _PACKAGE_PARENT, None)                # started, its lines read as they come
+            child = await self._start(argv, _PACKAGE_PARENT, None)           # started, its lines read as they come
         except OSError as error:                                             # the interpreter cannot start
             raise WatchUnavailable(f"the watcher's helper cannot start: {error}") from error
         try:
@@ -154,7 +162,7 @@ class FsWatch:
         except BaseException:                                                # refused, late, gone or cancelled
             await child.end()                                                # never left behind
             raise                                                            # as it came
-        return _Batches(child, absolute, segments)                           # watching from now on
+        return _Batches(child, absolute, segments, self._host)               # watching from now on
 
     async def _ready(self, child: Streamed, absolute: list[str]) -> None:
         """Wait for the helper's first line; `WatchUnavailable` unless it says it is ready."""

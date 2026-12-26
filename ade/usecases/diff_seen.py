@@ -6,8 +6,8 @@ The marks follow the selected row's sums while its Diff tab is in view in a visi
 push the rows again at once. They live in memory while the tab is in view and are kept in `diff_seen.json`
 (`adapters/diff_seen_store`), written when the tab stops being in view (a tab switch, another row, the window hidden),
 at the backend's end (`flush`), and at most once every `WRITE_EVERY_S` while in view: an agent editing files while
-the person watches the tab never writes at every poll. Marks of rows a whole read no longer lists are dropped at the
-next write. A file that cannot be read is said once in the log; every sum then counts as unseen.
+the person watches the tab never writes at every poll. Marks of rows a whole read of their source no longer lists are
+dropped at the next write. A file that cannot be read is said once in the log; every sum then counts as unseen.
 """
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ from ade.adapters.diff_seen_store import DiffSeenStore, DiffSeenStoreError   # `
 from ade.adapters.log import Log                                             # what could not be kept
 from ade.model import diff_seen as rules                                     # seen, in view, the marks after a push
 from ade.model.session import Row                                            # a session as listed
+from ade.model.source import source_of, stays                                # whose row; what a whole read drops
 from ade.usecases.view import ViewHub                                        # the shared view
 
 
@@ -35,7 +36,7 @@ class DiffSeen:
         self._in_view: str | None = None                                     # the row whose tab was in view, last push
         self._dirty = False                                                  # marks changed since the last write
         self._written_at: float | None = None                                # monotonic: the last write; None: never
-        self._listed: frozenset[str] | None = None                           # the rows of the last whole read
+        self._listed: dict[str, frozenset[str]] = {}                         # source id → its last whole read's rows
         self._writing = asyncio.Lock()                                       # one write at a time
         self._tasks: set[asyncio.Task] = set()                               # writes under way, kept until they end
 
@@ -58,18 +59,19 @@ class DiffSeen:
         self._dirty |= marks != self._marks                                  # written with the next write
         self._marks = marks                                                  # from now on
 
-    def apply(self, rows: Sequence[Row], whole: bool) -> list[Row]:
-        """`rows` as pushed, each with `counts_seen`: first the mark of the row in view follows its sums, then a write
-        when the tab stopped being in view or one is due while in view. `whole` False (a read that failed or
-        misshaped) keeps the last whole read's list: no mark is dropped after such a read."""
+    def apply(self, rows: Sequence[Row], read: str | None) -> list[Row]:
+        """`rows` as pushed, every source's, each with `counts_seen`: first the mark of the row in view follows its
+        sums, then a write when the tab stopped being in view or one is due while in view. `read` is the source this
+        push follows a whole read of, or None (a read that failed or misshaped, no read at all): each source's last
+        whole read is kept, and no mark of a row it says nothing of is dropped."""
         key = rules.in_view(self._hub.view, self._visible)                  # the row whose tab is in view, or None
         row = next((r for r in rows if r.key == key), None)                  # listed, with its sums
         if row is not None:                                                  # in view and listed
             marks = rules.after_push(self._marks, key, row.counts)           # its mark follows its sums
             self._dirty |= marks != self._marks                              # changed: to be written
             self._marks = marks                                              # from now on
-        if whole:                                                            # every entry was read
-            self._listed = frozenset(r.key for r in rows)                    # the others are dropped at a write
+        if read is not None:                                                 # every entry of it was read
+            self._listed[read] = frozenset(r.key for r in rows if source_of(r.key) == read)  # its others go
         left, self._in_view = self._in_view is not None and key != self._in_view, key  # out of view since last push
         if self._dirty and (left or (key is not None and self._due())):      # leaving the tab, or due while in it
             self._write_soon()                                               # off the push
@@ -96,10 +98,10 @@ class DiffSeen:
         task.add_done_callback(self._tasks.discard)                          # forgotten once it ended
 
     async def _save(self) -> None:
-        """Write every mark whole, those of rows the last whole read did not list dropped first. A write that fails
-        is logged; the marks stay in memory and are written at the next occasion."""
-        if self._listed is not None:                                         # a whole read was made
-            self._marks = rules.kept(self._marks, self._listed)              # rows no longer listed
+        """Write every mark whole, those of rows their source's last whole read did not list dropped first. A write that
+        fails is logged; the marks stay in memory and are written at the next occasion."""
+        known = {key for key in self._marks if stays(key, self._listed)}     # listed, or of a source not read whole
+        self._marks = rules.kept(self._marks, known)                         # rows no longer listed
         if self._store is None:                                              # nothing kept
             return                                                           # in memory only
         async with self._writing:                                            # one write at a time

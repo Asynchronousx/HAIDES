@@ -25,7 +25,7 @@ def test_the_page_turns_the_check_off_and_on_kept_and_pushed(tmp_path):
         return off, turned, on, back
     off, turned, on, back = asyncio.run(body())                              # one run
     assert off == {"ok": True, "result": {"name": "updates", "value": "off"}}  # as kept
-    assert turned[0] == "off" and turned[1]["updates"] == "off" and turned[1]["key_menu"] == "shown"  # whole
+    assert turned[0] == "off" and turned[1]["updates"] == "off" and turned[1]["notify"] == "all"  # whole
     assert on == {"ok": True, "result": {"name": "updates", "value": "on"}} and back == ("on", "on")
 
 
@@ -51,5 +51,5 @@ def test_an_outside_caller_is_refused_at_the_control_endpoint(tmp_path):
         answer = await rig.table.call("setting", {"name": "updates", "value": "off"}, CALLER)  # from outside
         return answer, rig.hub.state()["settings"]["values"]["updates"], rig.hub.state()["driving"]["outside"]
     answer, pushed, notice = asyncio.run(body())                             # one run
-    assert answer == {"ok": False, "error": "setting: a person's command, refused at the control endpoint"}
+    assert answer == {"ok": False, "error": "setting: only the person does this, in HAIDES's window: tell them what you need, and why"}
     assert pushed == "on" and notice is None                                 # nothing changed, nothing reached a handler

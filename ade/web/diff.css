@@ -3,14 +3,16 @@
   panel.css (index.html). Every colour is a role of the palette; a line's ground is `diff-added` or `diff-removed`.
 */
 
-/* The file pane, to the right of the centre. */
+/* The file pane, to the right of the centre: one line toward it, as the left bar has, and none at its other sides, so
+   that the line under its head stands as high as the one under the tabs. In the centre's place (js/layout) it has none,
+   as the centre has none. */
 #filepane {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-left: 1px solid var(--line);
 }
+#app[data-file-only] #filepane { border-left: 0; }
 
 /* Its column, its head over its body; its width (the page's rule, or the kept one) is settings.css's alone. */
 #filepane {
@@ -18,7 +20,7 @@
   flex-direction: column;
 }
 
-/* The head, 40 px: the blue file icon, the path (cut with …), `×` 28×28 dim; ruled underneath. */
+/* The head, 40 px: the blue file icon, the path (cut with …), `×` dim, a control as the others; ruled underneath. */
 .file-head {
   display: flex;
   align-items: center;
@@ -26,7 +28,7 @@
   flex: none;
   min-height: var(--tab);
   box-sizing: border-box;
-  padding: 0 var(--s6) 0 var(--s16);
+  padding: 0 var(--s8) 0 var(--s16);
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
 }
@@ -35,14 +37,20 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: var(--head);
-  min-height: var(--head);
+  min-width: var(--control);
+  min-height: var(--control);
   color: var(--dim);
   cursor: pointer;
   user-select: none;
 }
 
-/* The body: the lines inside a 12 16 margin, scrolled by the wheel with no bar; text in the syntax roles. */
+/* The switch of a file that cannot be formatted (js/filepane): there, fainter, lit by nothing. */
+.file-view.idle { opacity: 0.55; cursor: default; }
+#filepane .file-view.idle .icon { color: inherit; }
+
+/* The body: the lines inside a 12 16 margin, scrolled by the wheel with no bar; text in the syntax roles. It takes the
+   keys at a press (js/filepane) and marks nothing: the key menu then names the file's own key. */
+.file-body:focus { outline: none; }
 .file-body {
   flex: 1 1 auto;
   min-height: 0;
@@ -50,6 +58,13 @@
   scrollbar-width: none;
   padding: var(--s12) var(--s16);
 }
+
+/* A picture in the pane (js/picture): the pane's height, the picture as large as it is, or smaller to fit whole, from
+   the top left; its size in words under it, dim. */
+.file-picture { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s8); height: 100%; }
+.file-picture > img { flex: 0 1 auto; min-height: 0; max-width: 100%; object-fit: contain; object-position: 0 0; }
+.file-size { flex: none; color: var(--dim); }
+
 .syn-keyword { color: var(--syntax-keyword); }
 .syn-string { color: var(--syntax-string); }
 .syn-comment { color: var(--syntax-comment); }
@@ -157,9 +172,26 @@
 .dline.add { background: var(--diff-added); }
 .dline.del { background: var(--diff-removed); }
 .dline .gutter { color: var(--dim); }
+
+/* The numbers of an open file's lines (js/line_ref): at rest as any gutter, one small box round the digits under the
+   pointer anywhere on the gutter, with the keys on it, or on a range's first line until its second. The box reaches
+   4 px past the digits on each side and moves nothing. The numbers stay out of a selection of the text. */
+.file-lines .gutter { user-select: none; }
+.gutter[data-line] { cursor: pointer; }
+.gutter[data-line]:focus { outline: none; }
+.line-no {
+  margin: 0 calc(-1 * var(--s4));
+  padding: 0 var(--s4);
+  border-radius: var(--radius);
+}
+.gutter[data-line]:is(:hover, :focus, .marked) .line-no {
+  color: var(--text);
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
 .diff-more { color: var(--dim); }
 
-/* The heads, folded at first: the fold mark (Lucide's `chevron-right` folded, `chevron-down` open, dim, centred on
+/* The heads, folded at first: the fold mark (`chevron-right` folded, `chevron-down` open, dim, centred on
    the line) before the path, the control
    that opens the file beside the session at the end, in the same place on every head (the file's icon in a 24 px
    box). A focused head (a click, or Shift+Tab) is marked by its rule in the Diff tab's role, never the browser's ring. */
@@ -167,12 +199,10 @@
 .diff-head .ctl { flex: none; }
 .diff-head:focus { outline: none; border-bottom-color: var(--blue); }
 
-/* `… n more lines` under an unfolded file's first lines: a control in the Diff tab's role (the backend's own cut,
+/* `… n more lines` under an unfolded file's first lines: words that are pressed (accent.css; the backend's own cut,
    `.diff-more`, stays dim and is not pressed), the height of a line. */
 .diff-page {
   min-height: var(--dline);
-  color: var(--blue);
-  cursor: pointer;
   user-select: none;
 }
 

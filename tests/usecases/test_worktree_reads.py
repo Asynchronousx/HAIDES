@@ -5,6 +5,8 @@ Real wiring over the fakes (`tests/usecases/worktree_rig.py`); every expected va
 """
 import asyncio                                                               # the use cases are async
 
+import pytest                                                                # what git says of a worktree gone
+
 from ade.model.changes import Counts                                         # a row's `+n,-n`
 from tests.fakes.worktree_git import LIST, porcelain                         # the list, as git prints it
 from tests.usecases.changes_rig import (DIFF, NUMSTAT, REV_PARSE, STATUS, file_state, ordinary,  # C's lines
@@ -86,6 +88,36 @@ def test_a_pick_whose_folder_is_gone_falls_back_and_says_so_once(tmp_path):
         await rig.select(A)                                                  # A again
         assert rig.files()["notes"] == []                                    # said once
     asyncio.run(body())
+
+
+@pytest.mark.parametrize("git", ["lists it no more", "does not answer"])
+def test_a_picked_worktree_taken_away_while_it_is_shown_gives_way_to_the_session_s_own(tmp_path, git):
+    """At the next read of the list, Files and the Diff tab alike, with the open file closed; said once."""
+    # Catches: «the session's folder is gone», which is not true, and «not a git repository» over a repository, until
+    # another session was chosen and this one again; a list of worktrees git does not give, and Files rooted anew at
+    # every read.
+    async def body():
+        rig = WorktreeRig(tmp_path)
+        await rig.start()
+        await rig.pick(SIDE)
+        await rig.call("open-file", path="README.md")
+        rig.take_away(SIDE)
+        said = {"stdout": porcelain(TREES[0], TREES[2])} if git == "lists it no more" else {"stderr": "made-up", "code": 128}
+        rig.git.answer_in(MAIN, *LIST, **said)
+        await rig.tree.on_events(rig.row(A), ())                             # the watcher may be first
+        reads = []
+        for _ in range(3):
+            await rig.sessions.poll_once()
+            await rig.settle()
+            reads.append((rig.files()["root"], [note["message"] for note in rig.files()["notes"]
+                                                if "is gone" in note["message"]], len(rig.where(LIST))))
+        diff = rig.hub.state()["panels"]["diff"]
+        return reads, rig.hub.view.picks, rig.hub.view.file, [one["message"] for one in diff["notes"]], diff["label"]
+    reads, picks, file, notes, label = asyncio.run(body())
+    said = ["~/repo-side is gone: the session's own worktree is shown"]
+    assert [one[:2] for one in reads] == [(MAIN, said)] * 3 and reads[0][2] == reads[2][2]  # read again once
+    assert picks == () and file is None                                      # nothing of it is left
+    assert label == "no changes yet on main" and not [one for one in notes if "repository" in one]  # the Diff tab is its own
 
 
 def test_a_path_outside_the_picked_worktree_is_refused_as_outside_a_checkout(tmp_path):
@@ -178,6 +210,8 @@ def test_a_read_with_no_pick_makes_exactly_today_s_git_calls(tmp_path):
     async def body():
         rig = WorktreeRig(tmp_path)                                          # three worktrees
         await rig.start()                                                    # A selected
+        for _ in range(40):                                                  # read once more when its watcher runs
+            await asyncio.sleep(0)
         rig.git.calls.clear()                                                # from here on
         await rig.call("diff", session=A)                                    # the Diff tab, read
         assert rig.git.calls == [(MAIN, REV_PARSE[0], REV_PARSE[1:]), (MAIN, STATUS[0], STATUS[1:]),

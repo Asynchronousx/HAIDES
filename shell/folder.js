@@ -13,6 +13,9 @@ const { sameOrigin } = require('./guard');                                   // 
 const words = require('./words');                                            // the dialog's words
 
 const CHANNEL = 'ade-host:choose-folder';                                    // the same in preload.js
+/** A folder, and a new one may be made in the dialog: the second host's has that button only when it is asked for; the
+ * dialogs of the others have their own, and Electron passes the word on to the second host alone. */
+const ASKED = ['openDirectory', 'createDirectory'];                          // Electron's own names
 
 /**
  * Install the handler.
@@ -33,7 +36,7 @@ function install(o) {
     if (open) return { error: words.FOLDER_OPEN };                           // one at a time
     const at = typeof start === 'string' && path.isAbsolute(start) ? start : o.home;  // where it opens
     open = Promise.race([                                                    // the dialog, or the quit
-      Promise.resolve().then(() => o.dialog.showOpenDialog(o.window(), { defaultPath: at, properties: ['openDirectory'] })),
+      Promise.resolve().then(() => o.dialog.showOpenDialog(o.window(), { defaultPath: at, properties: ASKED })),
       new Promise((done) => { quit = () => done({ canceled: true, filePaths: [] }); }),  // a quit cancels it
     ]);
     try {

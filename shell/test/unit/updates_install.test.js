@@ -8,6 +8,7 @@ const test = require('node:test');                                           // 
 const assert = require('node:assert/strict');                               // exact comparisons
 const updates = require('../../updates');                                    // under test
 const words = require('../../words');                                        // the words said
+const { slashed } = require('./fakes');                                      // a path as a made-up disk writes it
 const { APPDIR, APPIMAGE, DOWNLOADED, ENTRY, INFO, fakeLibrary, rig, settle } = require('./update_fakes');
 
 const DEB = { APPIMAGE: '/home/made/Apps/Other.AppImage', APPDIR: '/tmp/.mount_OtherX' };  // inherited, not ours
@@ -16,7 +17,7 @@ const DEB = { APPIMAGE: '/home/made/Apps/Other.AppImage', APPDIR: '/tmp/.mount_O
 function debRig(over = {}) {
   const r = rig({ env: DEB, execPath: '/opt/HAIDES/ade', ...over });        // outside the inherited APPDIR
   r.o.resourcesPath = '/opt/HAIDES/resources';                               // the deb's
-  r.o.fsys.existsSync = (file) => file === '/opt/HAIDES/resources/app-update.yml';  // its feed
+  r.o.fsys.existsSync = (file) => slashed(file) === '/opt/HAIDES/resources/app-update.yml';  // its feed
   return r;                                                                  // for the check
 }
 
@@ -35,7 +36,7 @@ test('a system package: the release page opened once, page answered, nothing dow
   assert.deepEqual(await u.install(), { state: 'page', url: 'https://releases.example.org/ade' });
   await settle();                                                            // the opener's failure swallowed
   assert.deepEqual(opened, ['https://releases.example.org/ade']);            // once
-  assert.deepEqual(lib.calls, [['check', 'deb']]);                           // no download, no install
+  assert.deepEqual(lib.calls, [['check', 'common']]);                        // no download, no install
 });
 
 test('a release page that is http:, empty or under .invalid: error, the opener never called', async () => {
@@ -51,11 +52,12 @@ test('a release page that is http:, empty or under .invalid: error, the opener n
 });
 
 test('an AppImage whose file is gone or whose folder is not writable: the page path, before any download', async () => {
-  // Catches: a 150 MB download that can only fail at its end, or a rename that creates a file where none is.
+  // Catches: a 150 MB download that can only fail at its end, a rename that creates a file where none is, or a line that
+  // promises an install where the press opens a page.
   for (const over of [{ files: [`${APPDIR}/resources/app-update.yml`] }, { writable: false }]) {
     const { o, lib, opened } = rig(over);                                    // an AppImage that cannot be replaced
     const u = updates.create(o);                                             // one shell
-    await u.check();                                                         // available
+    assert.deepEqual(await u.check(), { state: 'available', version: '0.1.1', page: true });  // told before the press
     assert.deepEqual(await u.install(), { state: 'page', url: 'https://releases.example.org/ade' });
     assert.ok(!lib.calls.some(([name]) => name === 'download'), JSON.stringify(over));  // nothing downloaded
     assert.equal(opened.length, 1);                                          // the page

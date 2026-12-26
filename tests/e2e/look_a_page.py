@@ -27,11 +27,13 @@ ACCENT = r"""(() => { const probe = document.createElement('i'); probe.style.col
     ['#sessions .row.selected', 'row-marker'], ['.open-row', 'open-row-marker'], ['#tabs', 'tabs-line'],
     ['#shell', 'shell-line'], ['.other-box', 'folder-box-line'], ['.prompt-box', 'prompt-box-line'],
     ['.rename-field', 'rename-line'], ['.diff-head', 'diff-head-line'], ['#sessions .row .dot', 'row-dot'],
-    ['#sessions .row .pin-mark', 'pin-mark'], ['.notice-line .dot', 'notice-dot'], ['#panel .dot', 'legend-dot'], ['#strip .strip-row .mark', 'strip-list-mark'],
+    ['#sessions .row .pin-mark', 'pin-mark'], ['#sessions .row .lead-mark', 'lead-mark'], ['.notice-line .dot', 'notice-dot'], ['#panel .dot', 'legend-dot'], ['#strip .strip-row .mark', 'strip-list-mark'],
     ['#strip .mark', 'strip-mark'], ['.pane-card-title', 'spinner'], ['#files .branch-icon', 'branch-icon'],
-    ['#files .folder-icon', 'folder-icon'], ['#artifacts .page .go', 'page-arrow'], ['.bar-divider .grip', 'divider-grip'],
+    ['#files .folder-icon', 'folder-icon'], ['.bar-divider .grip', 'divider-grip'],
     ['.bar-divider', 'divider-line'], ['.handle-line', 'handle-line'], ['#filepane', 'file-edge'],
-    ['.shell-grip', 'shell-grip'], ['.menu-grip', 'menu-grip'], ['.switcher', 'switcher-line'], ['.switcher .dot', 'row-dot']];
+    ['.shell-grip', 'shell-grip'], ['.switcher', 'switcher-line'], ['.switcher .dot', 'row-dot'],
+    ['.tab', 'word:tab'], ['.tab .cli-sign svg', 'tab-sign'], ['.section-head .label', 'word:section'], ['#files .branch > span', 'word:branch'],
+    ['#strip .entry', 'word:subagent'], ['#keymenu .key', 'word:key']];
   const name = (e) => { const ctl = e.closest('.ctl'), hit = NAMES.find(([sel]) => e.matches(sel));
     if (ctl && !e.matches('.ctl, .mark-lit')) return 'control:' + ctl.getAttribute('aria-label');  // a control's glyph
     return hit ? hit[1] : e.tagName.toLowerCase() + '.' + [...e.classList].join('.'); };
@@ -43,6 +45,7 @@ ACCENT = r"""(() => { const probe = document.createElement('i'); probe.style.col
       || LINES.some(([c, st, w]) => has(s[c]) && s[st] !== 'none' && parseFloat(s[w]) > 0); };
   const out = [];
   for (const e of document.querySelectorAll('body *')) { if (!e.getClientRects().length) continue;
+    if (e.matches('.ctl') && [...e.children].some((c) => c.matches('.icon'))) continue;  // counted by its drawing
     const s = getComputedStyle(e), up = e.parentElement ? getComputedStyle(e.parentElement) : null;
     if (own(s, up)) out.push(name(e));
     for (const pseudo of ['::before', '::after']) { const p = getComputedStyle(e, pseudo);

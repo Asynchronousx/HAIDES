@@ -3,8 +3,9 @@
 // While `state.view.subagent` names one, the Session tab carries the class `agent`: the terminal and its note are
 // hidden (never closed: the pty stays attached and `main` brings it back), and the subagent's prompts, text, tool
 // calls and results are drawn read-only, read again every two seconds while shown so that a running one grows. With
-// no subagent the strip is hidden and keeps its room, empty (files.css), so that a subagent's start or end never
-// resizes the terminal. Marks, words and order are the backend's (`◐`, `✓`, `ended`).
+// no subagent the strip is hidden and has no room; the session's first one brings its room, which stays, empty or not
+// (`data-kept`, files.css), until another session is in front: a session's terminal changes its size for its subagents
+// once at most. Marks, words and order are the backend's (`◐`, `✓`, `ended`).
 // The strip is ONE line (207 entries once filled the pane): `main`, then as
 // many entries as the line's width holds, then «… n more» as its last entry when some do not fit, which opens the
 // list of the others (`js/strip_more`). The shown subagent is always on the line. The page measures only its own room.
@@ -15,20 +16,26 @@
 // with no bar and no «… n more», so that an item taller than the view is read to its end. A re-read that brings the
 // same items leaves every element as it is (an item is the one at its place: the list is append-only, with no id);
 // the view follows the end only when it stood at the end.
+// A screen reader is given a group of buttons, each subagent with its mark in a word and the shown one told apart; the
+// items as they stand, their signs left to the eye or said in a word.
+import { many, marked } from "./aloud.js";                           // a mark in a word; how many
 import { sendCommand } from "./api.js";                              // the one way out
+import { mute, write } from "./aria.js";                             // what a reader is told
+import * as paneKeys from "./pane_keys.js";                         // `main` pressed: the keys are its terminal's
 import * as panels from "./panels.js";                              // `show-subagent`, closing an open panel first
-import { span } from "./look.js";                                    // the look's small builders
+import { drawMark, span } from "./look.js";                          // the look's small builders
 import { changed, place } from "./same.js";                          // what was drawn; entries kept in the page
 import * as more from "./strip_more.js";                             // the list behind «… n more»
 
 const REREAD_MS = 2000;                                              // a shown subagent's transcript, read again
 const END_PX = 2;                                                    // within this of the bottom: at the end
-const NOTE = "read-only · a subagent of this session · its permission prompts appear in main";  // the view's last line
-const ELSEWHERE = " · it works in a worktree of its own";            // its view says so
+const NOTE = "Read-only: a subagent of this session. Its permission prompts appear in main.";  // the view's last line
+const ELSEWHERE = " It works in a worktree of its own.";            // its view says so
 const MORE = "\u0001more";                                           // the key of «… n more» (no agent has it)
 const parts = { strip: null, line: null, more: null, tab: null, view: null, items: null, note: null, problem: null };
 const shown = { key: "", count: -1, timer: 0, said: [] };            // which subagent's items are drawn, what each says
 const entries = new Map();                                           // agent (`""` for `main`) → its entry, kept
+let roomOf = null;                                                   // the session whose room is kept
 let listed = [];                                                     // the pushed entries, for the list behind
 let pressed = null;                                                  // the entry's agent under the pointer at its down
 
@@ -41,13 +48,14 @@ export function mount(el) {
   parts.tab = el.parentElement;                                      // `#session-tab`: the terminal's place
   parts.line = document.createElement("div");                        // the one line of entries
   parts.line.className = "strip-line";                               // clips what does not fit (files.css)
+  write(parts.line, { role: "group", "aria-label": "Subagents" });   // whose they are
   parts.more = span("more", "");                                     // «… n more», the line's last entry
-  parts.more.setAttribute("role", "button");                         // read as a button
+  write(parts.more, { role: "button", "aria-haspopup": "dialog", "aria-expanded": false });  // it opens a list
   parts.more.dataset.agent = MORE;                                   // pressed by key, as an entry
   parts.more.hidden = true;                                          // until some do not fit
   el.append(parts.line);                                             // the strip holds its line
-  el.hidden = true;                                                  // no subagent yet: its room kept, empty
-  more.mount(el, (agent) => pick(agent));                            // the list opens above the strip
+  el.hidden = true;                                                  // no subagent yet: no room
+  more.mount(el, (agent) => pick(agent), (open) => write(parts.more, { "aria-expanded": open }));  // above the strip
   mountView(el);                                                     // a subagent's items, in the terminal's place
   el.addEventListener("pointerdown", (ev) => { pressed = ev.button === 0 ? agentAt(ev) : null; });  // by key
   el.addEventListener("pointerup", (ev) => {                         // the same entry under it: a press
@@ -65,9 +73,11 @@ export function mount(el) {
 function mountView(el) {
   parts.view = document.createElement("div");                        // the subagent's items
   parts.view.className = "agent-view";                               // at the terminal's margin
+  write(parts.view, { role: "group" });                              // named by the one it shows
   parts.view.hidden = true;                                          // until one is shown
   parts.items = document.createElement("div");                       // the items: a text column
   parts.items.className = "items";                                   // fills the view, the browser scrolls it
+  write(parts.items, { role: "document", "aria-label": "Transcript" });  // the browser makes it a stop of Tab then
   parts.problem = span("problem");                                   // a transcript that could not be read
   parts.note = span("agent-note");                                   // read-only, and why
   parts.view.append(parts.items, parts.problem, parts.note);         // top to bottom
@@ -82,18 +92,31 @@ export function render(state) {
   const agent = state.view.subagent;                                 // the one shown, or null for `main`
   listed = state.panels.strip;                                       // as pushed, in the backend's order
   if (!changed("strip", { listed, agent, selected: state.view.selected })) return;  // drawn already
+  keepRoom(state.view.selected, listed.length > 0 || Boolean(agent));  // from its first subagent on
   const kept = listed.length || agent ? [entry("main", "", !agent, null),  // `main` first
     ...listed.map((e) => entry(label(e), e.mark, e.agent === agent, e.agent))] : [];  // none: no entry
   place(parts.line, kept.length ? [...kept, parts.more] : []);       // «… n more» last
   for (const key of [...entries.keys()]) if (!entries.get(key).isConnected) entries.delete(key);  // gone
-  if (parts.strip.hidden !== !kept.length) parts.strip.hidden = !kept.length;  // empty: its room kept, nothing drawn
+  if (parts.strip.hidden !== !kept.length) parts.strip.hidden = !kept.length;  // empty: nothing drawn
   fit();                                                             // as many as the line holds
   parts.tab.classList.toggle("agent", Boolean(agent));               // the terminal hidden, not closed
   parts.view.hidden = !agent;                                        // the items in its place
   const sub = listed.find((e) => e.agent === agent);                 // the shown one's entry
   parts.note.textContent = NOTE + (sub && sub.elsewhere ? ELSEWHERE : "");  // what the view is
+  write(parts.view, { "aria-label": sub ? label(sub) : null });      // whose items they are
   const key = agent ? `${state.view.selected}\n${agent}` : "";       // the session and the subagent
   if (key !== shown.key) show(key, state.view.selected, agent);      // another one, or none
+}
+
+/**
+ * The strip's room: kept from the first subagent of the session in front until another session is.
+ * @param {string|null} session the selected row's key
+ * @param {boolean} some it has a subagent now
+ */
+function keepRoom(session, some) {
+  const kept = some || (session === roomOf && parts.strip.hasAttribute("data-kept"));  // had one since it is in front
+  roomOf = session;                                                  // whose the room is
+  if (parts.strip.hasAttribute("data-kept") !== kept) parts.strip.toggleAttribute("data-kept", kept);  // once
 }
 
 /**
@@ -115,6 +138,7 @@ function fit() {
   all.forEach((el) => show1(el, kept.has(el)));                      // the others hidden
   show1(parts.more, kept.size < all.length);                         // the hint, when some do not fit
   set(parts.more, `… ${all.length - kept.size} more`);               // how many
+  write(parts.more, { "aria-label": `${many(all.length - kept.size, "more subagent")}` });  // in words
   more.render(hiddenOf(all, kept));                                  // the list behind it
 }
 
@@ -236,11 +260,22 @@ function draw(items) {
  */
 function fill(el, it) {
   el.className = `item ${it.kind}`;                                  // styled by kind (files.css)
-  if (it.kind === "prompt") el.replaceChildren(span("lead", "> "), span("text", it.text));
+  if (it.kind === "prompt") el.replaceChildren(sign("> ", "prompt"), span("text", it.text));
   else if (it.kind === "tool") el.replaceChildren(span("dot", "● "), span("tool", it.name || "tool"), span("text", `(${it.text})`));
-  else if (it.kind === "result") el.replaceChildren(span("lead", "  ⎿  "), span("text", it.text));
+  else if (it.kind === "result") el.replaceChildren(sign("  ⎿  ", "result"), span("text", it.text));
   else el.replaceChildren(span("dot", "● "), span("text", it.text)); // the subagent's own words
+  for (const dot of el.querySelectorAll(":scope > .dot")) mute(dot);  // the eye's alone
   return el;                                                         // placed in the column
+}
+
+/**
+ * The dim sign an item starts with, said in a word: what the text after it is.
+ * @param {string} drawn the sign
+ * @param {string} word its word
+ * @returns {HTMLElement} the sign
+ */
+function sign(drawn, word) {
+  return write(span("lead", drawn), { role: "img", "aria-label": word });  // read as the word
 }
 
 /**
@@ -266,19 +301,18 @@ function entry(words, mark, on, agent) {
   let el = entries.get(key);                                         // kept since the last push
   if (!el) {                                                         // a new one
     el = document.createElement("span");                             // 26 px, padding 0 10
-    el.setAttribute("role", "button");                               // read as a button
+    write(el, { role: "button" });                                   // read as a button
     el.dataset.agent = key;                                          // read by the listener and the harness
     el.append(span("words"), span("mark"));                          // the label; the mark
     entries.set(key, el);                                            // kept
   }
   const cls = `entry${on ? " on" : ""}`;                             // inverse while shown
   if (el.className !== cls) el.className = cls;                      // when it changed
+  write(el, { "aria-label": marked(words, mark), "aria-current": on ? true : null });  // the shown one, told apart
   const [label, sign] = el.children;                                 // its two parts
   const text = mark ? `${words} ` : words;                           // a space before a mark
   if (label.textContent !== text) label.textContent = text;          // the label
-  const signCls = `mark${mark === "◐" ? " running alive" : ""}`;     // the accent, breathing, while running
-  if (sign.className !== signCls) sign.className = signCls;          // its colour
-  if (sign.textContent !== mark) sign.textContent = mark;            // the mark, or nothing for `main`
+  drawMark(sign, mark);                                              // or nothing for `main`
   if (sign.hidden !== !mark) sign.hidden = !mark;                   // `main` has none
   return el;                                                         // placed in the strip
 }
@@ -295,10 +329,12 @@ function agentAt(ev) {
 }
 
 /**
- * Show a subagent, or `main`.
+ * Show a subagent, or `main`, whose terminal has the keys then.
  * @param {string|null} agent the subagent's id, null for `main`
  */
 async function pick(agent) {
-  const answer = await panels.showSubagent(agent ? { agent } : {});  // left out: `main`
+  const answered = panels.showSubagent(agent ? { agent } : {});      // left out: `main`
+  if (!agent) paneKeys.toFront(answered);                            // what is typed next is meant for it
+  const answer = await answered;
   if (!answer.ok) parts.problem.textContent = answer.error;          // a refusal is said
 }

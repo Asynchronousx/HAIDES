@@ -4,7 +4,7 @@ signal that cannot be refused»). The guard has no rule on signals
 
 `os.kill` and the stronger names appear elsewhere in `ade/` for the app's own children (`launcher.py`,
 `adapters/pty_bridge.py`, `adapters/_process.py`, `adapters/_watch_helper.py`): those are not scanned here, except
-for `os.kill` itself, which the app calls in three places only, and a pidfd's signal, in one (`ade
+for `os.kill` itself, which the app calls in four places only, and a pidfd's signal, in one (`ade
 --stop` ends the app's own backend with a SIGTERM, after its two proofs, `adapters/backend_end.py`).
 """
 import re                                                                    # the names, as written
@@ -49,12 +49,14 @@ def calls(pattern: "re.Pattern[str]") -> "list[tuple[str, str]]":
     return found                                                             # read by the test
 
 
-def test_os_kill_is_called_in_three_places_of_the_app_only():
+def test_os_kill_is_called_in_four_places_of_the_app_only():
     # Catches: a new `os.kill` anywhere in the app, outside the one adapter that may hang up another program's
-    # process, the command-line client's liveness probe (signal 0, which sends nothing), and `ade --stop`'s end of
-    # the app's own backend on a system with no pidfd.
+    # process, the client's look at whether the backend still runs (signal 0, which sends nothing), `--stop`'s end of
+    # the app's own backend on a system with no pidfd, and the end of what a line of the app's own had started for its
+    # answer, once that line had to be ended itself (`_process._gone`; `test_cli_lines` holds whom it reaches).
     found = calls(OS_KILL)                                                   # every `os.kill`
-    assert [f for f, _ in found] == [END, "ade/adapters/process_end.py", "ade/cli/ade.py"], found  # the three places
+    assert [f for f, _ in found] == ["ade/adapters/_process.py", END, "ade/adapters/liveness.py",
+                                     "ade/adapters/process_end.py"], found   # the four
     assert found[2][1] == "os.kill(pid, 0)", found                           # the probe: signal 0, nothing sent
 
 

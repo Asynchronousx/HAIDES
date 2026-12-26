@@ -127,8 +127,9 @@ def test_the_tree_starts_while_the_transcript_read_waits(tmp_path):
     assert ("transcripts", "end", B) in events                               # then it ended
 
 
-def test_a_pick_after_a_pick_gets_its_files_while_the_first_transcript_read_is_held(tmp_path):
-    # Catches (H9b, C5, G1): one lock over the whole re-root, so B's tree waits for A's transcript read.
+def test_a_pick_after_a_pick_gets_its_panels_while_the_first_transcript_read_is_held(tmp_path):
+    # Catches (H9b, C5, G1): one lock over the whole re-root, so B's tree waits for A's transcript read; or B's
+    # strip and artifacts that wait for it, seconds when A's record is a gigabyte.
     async def body():
         rig, pushes, tasks = setup(tmp_path)                                 # three rows
         await rooted(rig, tasks, C)                                          # C's panels
@@ -136,15 +137,18 @@ def test_a_pick_after_a_pick_gets_its_files_while_the_first_transcript_read_is_h
         await select(rig, A)                                                 # a pick
         await rig.settle()                                                   # held in A's read
         await select(rig, B)                                                 # a pick after it
-        await rig.settle()
-        during = (files(rig), list(pending(rig)), rig.hub.view.selected)     # A's read still held
+        for _ in range(500):                                                 # B's own read: a worker thread's
+            if not pending(rig):
+                break
+            await asyncio.sleep(0.01)                                        # five seconds at most
+        during = (files(rig), list(pending(rig)), rig.hub.view.selected, holding(rig.hub.state(), B))  # A held
         gate.set()                                                           # A's read ends
         await drain(tasks)
         return during, pending(rig), holding(rig.hub.state(), B)
-    (tree, waiting, selected), after, held = asyncio.run(body())
+    (tree, waiting, selected, had), after, held = asyncio.run(body())
     assert selected == B and tree is not None and tree["root"] == "/home/user/project-2"  # B's tree meanwhile
-    assert waiting == TRANSCRIPT_NAMES                                        # B's transcript names still pending
-    assert after == [] and held == list(PANELS)                              # then B's four panels, no name
+    assert waiting == [] and had == list(PANELS)                             # B's four panels, nothing awaited
+    assert after == [] and held == list(PANELS)                              # A's end changes nothing of it
 
 
 def test_a_follower_that_raises_leaves_no_name(tmp_path):

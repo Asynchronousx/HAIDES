@@ -14,16 +14,21 @@
 // addon clears it, a new size empties the GPU's canvas) and draws again only at the next animation frame, so the
 // frame painted in between showed the terminal empty, a blank frame at every new grid (a resize of the window, the
 // shell drawer, a new zoom). One more private call of the same xterm draws every row at once.
+// A cell is a whole number of the screen's pixels: 7 px wide at 100 %, 7.5 at 200 %. When the window comes onto a
+// screen of another scale xterm measures its cells again and keeps the number of columns, which then run out of the box
+// (or leave a band free): the grid is fitted again there, on the word xterm gives itself (private, as above), with the
+// new cells already measured.
 import { WebglAddon } from "../vendor/addon-webgl.mjs";              // the GPU renderer, as the tarball ships it
 
 /**
  * Draw the open widget with the GPU when the browser gives WebGL2; otherwise, or once the context is lost, with
- * xterm's own renderer, refitted.
+ * xterm's own renderer, refitted. With either one the grid is fitted again on a screen of another scale.
  * @param {object} term the open widget (`Terminal`, after `open`)
  * @param {function(): void} refit fits the grid to its box again and tells the pty its size
  */
 export function useGpu(term, refit) {
   term.onResize(() => drawNow(term));                                // after xterm's own handlers: the new grid drawn now
+  term._core._coreBrowserService.onDprChange(() => refit());         // a screen of another scale: cells of another size
   let addon = null;                                                  // the addon, once made
   try {
     addon = new WebglAddon();                                        // nothing drawn yet

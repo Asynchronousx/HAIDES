@@ -11,7 +11,7 @@ from ade.model.view import pick_worktree                                     # a
 from ade.usecases.commands.table import PAGE_CALLER, Caller, Via             # who asks
 from tests.usecases.shell_rig import KEYS, ShellRig, Sink                    # the rig with its shells
 
-OUTSIDE = Caller(Via.CONTROL, "made-up-caller")                              # an outside caller
+OUTSIDE = Caller(Via.CONTROL, None, "made-up-caller")                 # a script of the person\'s
 FULL = "shell: two shells run for this session already: ✕ or `exit` in one of them, then open another"
 BOUND = "shell: 12 shells run already: `exit` in one, or hide its session, to free one"  # the frozen words
 

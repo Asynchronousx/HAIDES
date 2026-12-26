@@ -56,5 +56,5 @@ def test_an_outside_caller_is_refused_at_the_control_endpoint(tmp_path):
         answer = await rig.table.call("setting", {"name": "start", "value": "session_alone"}, CALLER)  # from outside
         return answer, rig.hub.state()["settings"]["values"]["start"], rig.hub.state()["driving"]["outside"]
     answer, pushed, notice = asyncio.run(body())                             # one run
-    assert answer == {"ok": False, "error": "setting: a person's command, refused at the control endpoint"}
+    assert answer == {"ok": False, "error": "setting: only the person does this, in HAIDES's window: tell them what you need, and why"}
     assert pushed == "start_screen" and notice is None                       # nothing changed, nothing reached a handler

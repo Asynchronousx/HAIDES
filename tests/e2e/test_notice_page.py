@@ -56,7 +56,7 @@ def test_another_sessions_event_is_named_in_one_line_centred_at_the_top(tmp_path
     # that are not the row's.
     assert abs(one["box"][0] + one["box"][2] / 2 - seen["width"] / 2) <= 1, one["box"]
     assert (one["n"], one["dot_cls"], one["dot"], one["name"], one["words"], one["words_cls"]) == (
-        3, "dot orange", "●", "made-up first", "needs you", "dim")
+        3, "dot orange", "●", "made-up first", "needs you", "orange")  # as on its row
     assert one["name"] == seen["first_row"]["name"] and one["dot_cls"] == seen["first_row"]["dot_cls"]
     # Catches: a dot made from the event's kind instead of the row (the ended turn's dot is the list's own: the ready
     # one, its turn ended while another row was in the pane), or «finished» written where the line says «ready».

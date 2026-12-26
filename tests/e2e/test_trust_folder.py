@@ -1,4 +1,4 @@
-"""A folder Claude Code does not trust, from the new-session panel, in headless Chrome at 1440×900 on the fake app with
+"""A folder Claude Code does not trust, from New session's line «or resume one», in headless Chrome at 1440×900 on the fake app with
 the scenes `agents_row` and `trust_folder`: a press on a past conversation of `GARDEN` is refused in Claude Code's own
 words and the act «trust this folder and open it» is drawn under the rows; a press on it closes the panel once the
 pane runs the resume's line and shows Claude Code's question (the stand-in's), the keys then in the terminal and the
@@ -23,7 +23,7 @@ from tests.fakes.scenes.trust_folder import QUESTION, REFUSED_WORDS, RESUMED  # 
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
 ROWS = "#panel .panel-resume .history-row"                                   # the past conversations
 OFFER = "#panel .resume-trust"                                               # the act under them
-SAID = "(e => e ? e.textContent : null)(document.querySelector('#panel .problem'))"  # the panel's line
+SAID = "(e => e ? e.textContent : null)(document.querySelector('#panel .new-words'))"  # the line under the box
 SHOWN = f"(e => !!e && !e.hidden)(document.querySelector({json.dumps(OFFER)}))"  # the act drawn
 IN_SIGHT = f"""(() => {{ const o = document.querySelector({json.dumps(OFFER)}).getBoundingClientRect();
   const p = document.getElementById('panel').getBoundingClientRect();
@@ -36,6 +36,7 @@ async def refused(person, nth: int) -> dict:
     page = person.page                                                       # page 1
     await page.eval(OPEN_NEW)                                                # `+`
     await until(page, f"document.querySelectorAll({json.dumps(ROWS)}).length === 2", 15.0)  # both conversations
+    await click(person, "#panel .resume-line"); await settle(0.3)            # in sight
     box = await page.eval(f"(r => [r.left + r.width / 2, r.top + r.height / 2])(document.querySelectorAll("
                           f"{json.dumps(ROWS)})[{nth - 1}].getBoundingClientRect())")  # where it is drawn
     await (await person.front(page)).mouse(box[0], box[1])                   # a real press on it

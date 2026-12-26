@@ -1,0 +1,4 @@
+/* What a person reads when one session is to lead the others: in Settings the words of a first press (js/settings_control). */
+/* A line of words alone in the menu of the session that leads stands whole. */
+.popup-menu.lead .popup-plain { white-space: normal; overflow-wrap: anywhere; }
+.settings-box-control > .settings-asked { padding-bottom: var(--s8); color: var(--text); text-wrap: pretty; }

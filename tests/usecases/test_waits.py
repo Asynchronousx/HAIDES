@@ -4,8 +4,11 @@ row's mark in `seen.json`, and drops it when the row stops being orange or its c
 gives every instant (its wall clock starts at 1,800,000,000 s); every expected value is written out here.
 """
 import asyncio                                                               # the use cases are async
+from dataclasses import replace                                              # a row of a CLI that says more
 
 from ade import launcher                                                     # a second backend over the same store
+from ade.model.claude.entry import row_from_entry                            # a row, from an entry
+from tests.fakes.source import FakeSource                                    # another CLI
 from tests.usecases.rig import Rig, entry                                    # the real wiring over the fakes
 from tests.usecases.test_seen import ANSWER, PROMPT, asks, jsonl, on_screen, polls, talk  # a question, a look
 
@@ -140,6 +143,26 @@ def test_a_read_that_is_not_whole_keeps_the_waits_a_whole_one_drops_a_row_gone(t
     kept, last = asyncio.run(body())
     assert kept == {WAITS: (T0, None), CALM: (T0, None)}                     # both kept
     assert last == {WAITS: (T0, None), "0000000d": (T0 + 10, None)}          # CALM's gone at the next write
+
+
+def test_a_cli_that_says_since_when_a_session_waits_is_believed(tmp_path):
+    # Catches: a session that has waited for two hours in another terminal read as one that begins to wait now; a wait
+    # that begins again whenever its CLI writes down another instant; one that begins in a moment still to come.
+    async def body():
+        rig, other = Rig(tmp_path, []), FakeSource("lists")                  # a CLI that lists its sessions itself
+        rig.backend.sources.add(other)
+        first, second = (replace(row_from_entry(approval(key)), waiting_since=T0 + off)
+                         for key, off in ((WAITS, -7200), (CALM, 60)))
+        other.rows = (first, second)
+        await rig.sessions.poll_once("lists/")
+        began, said = dict(rig.adapters.seen.waits), pushed(rig, f"lists/{WAITS}")
+        other.rows = (replace(first, waiting_since=T0 + 10), second)         # it waits still
+        await rig.clock.advance(60)
+        await rig.sessions.poll_once("lists/")
+        return began, said, rig.adapters.seen.waits, pushed(rig, f"lists/{WAITS}")
+    began, said, after, later = asyncio.run(body())
+    assert began == {f"lists/{WAITS}": (T0 - 7200, None), f"lists/{CALM}": (T0, None)} == after
+    assert said == ("2h", "2h", 2) == later
 
 
 def test_kept_across_a_new_seen_on_the_same_store(tmp_path):

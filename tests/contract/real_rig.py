@@ -1,13 +1,14 @@
 """The whole backend with the real git and the real disk: `launcher.build` over the fakes, except the two that a stranger's
-folder meets. Row A's session runs in a folder of the test's own; its conversation is made up (`tests/usecases/worked_rig`).
-Every git that the app starts is kept with its folder. Nothing is read or written outside the test's own folder.
+folder meets, as this host has them (`adapters/hosted`). Row A's session runs in a folder of the test's own; its
+conversation is made up (`tests/usecases/worked_rig`). Every git that the app starts is kept with its folder. Nothing is
+read or written outside the test's own folder.
 """
 from pathlib import Path                                                     # the made-up folders
 
 from ade import launcher                                                     # the real composition
-from ade.adapters import _process                                            # the real run of a program
-from ade.adapters.fs_reader import FsReader                                  # the real disk
+from ade.adapters import hosted                                              # the real run of a program, the real disk
 from ade.adapters.git_reader import GitReader                                # the real git
+from ade.model.worked_folders import SCRATCH_FOLDERS                         # the folders that are never offered
 from tests.contract import made_repos as made                                # which git this is
 from tests.fakes.app import fake_adapters                                    # a fake for everything else
 from tests.usecases.rig import entry                                         # made-up entries
@@ -18,21 +19,20 @@ from tests.usecases.worktree_rig import A                                    # t
 class RealRig(WorkedRig):
     """Row A in `home`. `ran` holds (folder, line) of every git, in order."""
 
-    def __init__(self, monkeypatch, root: Path, home: Path):
-        """The backend, nothing read yet. The test's folder may lie in a scratch folder: none is left out here."""
-        for module in ("ade.model.worked_folders", "ade.usecases.worked_folders"):  # where they are asked about
-            monkeypatch.setattr(f"{module}.TEMP_FOLDERS", ())                # so that what is made here is offered
+    def __init__(self, monkeypatch, root: Path, home: Path, disk=None):
+        """The backend, nothing read yet; `disk` in the place of this host's. The test's folder may lie in a scratch
+        folder: none is left out here."""
+        monkeypatch.setitem(SCRATCH_FOLDERS, hosted.name(), ())              # so that what is made here is offered
         adapters = fake_adapters(root / "app", home=root)                    # the app's own files, beside
+        adapters.host = hosted.name()                                        # whose paths these are
         self.ran: list[tuple[str, tuple[str, ...]]] = []                     # nothing yet
-        real = _process.run                                                  # what runs a program
 
         async def run(argv, cwd, env, timeout_s, max_bytes):
-            """The same, kept."""
+            """The host's own run, kept."""
             self.ran.append((cwd, tuple(argv)))                              # in order
-            return await real(argv, cwd, env, timeout_s, max_bytes)          # as it is
+            return await hosted.run()(argv, cwd, env, timeout_s, max_bytes)  # as it is
 
-        monkeypatch.setattr(_process, "run", run)                            # git alone is run by it: the rest is fakes
-        adapters.git, adapters.fs = GitReader(), FsReader()                  # the two real ones
+        adapters.git, adapters.fs = GitReader(run), disk or hosted.fs()      # the two real ones
         adapters.cli.entries = [entry(A, cwd=str(home))]                     # what the next list returns
         self.backend = b = launcher.build(adapters)                          # the real wiring
         self.hub, self.table, self.sessions, self.changes, self.tree = b.hub, b.table, b.sessions, b.changes, b.tree

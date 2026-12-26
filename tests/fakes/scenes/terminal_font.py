@@ -15,3 +15,4 @@ DUMP = (f"[/]\nlist=['{PROFILE}']\ndefault='{PROFILE}'\n\n"
 def prepare(adapters, root: Path) -> None:
     """The profiles' dump the start reads."""
     adapters.profiles.raw = DUMP                                             # what `dconf dump` would print
+    adapters.fonts.system = "Made-Up Mono"                                   # what `fc-match monospace` would name

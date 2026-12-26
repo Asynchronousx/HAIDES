@@ -1,0 +1,79 @@
+<!doctype html>
+<!-- The full notes: what HAIDES needs, reads, keeps and asks for, each sentence checked in the code. Always shown, never folded. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; media-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e0f">
+<title>HAIDES — yours, on your machine</title>
+<meta name="description" content="No account of its own, no telemetry, no conversation kept: what HAIDES reads, what it keeps and where, and the one request it makes.">
+<meta property="og:title" content="HAIDES — yours, on your machine">
+<meta property="og:description" content="No account of its own, no telemetry, no conversation kept: what HAIDES reads, what it keeps and where, and the one request it makes.">
+<meta property="og:url" content="https://asynchronousx.github.io/HAIDES/privacy.html">
+<meta property="og:image" content="https://asynchronousx.github.io/HAIDES/social-preview.png">
+<meta property="og:image:alt" content="«Every coding CLI, in one window.», the six CLIs by name, and the HAIDES window with a session of each in its list">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+
+<a class="skip" href="#top">Skip to the content</a>
+<header class="bar">
+  <a class="brand" href="index.html"><img src="mark.svg" alt="" width="26" height="26"><img class="b-word" src="wordmark.svg" alt="HAIDES" height="15"></a>
+  <nav aria-label="Site">
+    <a href="index.html#get">What you get</a>
+    <a href="index.html#clis">CLIs</a>
+    <a href="tour.html">Tour</a>
+    <a href="privacy.html" aria-current="page">Privacy</a>
+    <a href="https://github.com/Asynchronousx/HAIDES">GitHub</a>
+    <a class="nav-dl" href="index.html#download">Download</a>
+  </nav>
+</header>
+
+<main id="top">
+
+<section class="page-head">
+  <h1>Yours, on your machine</h1>
+  <p class="lead">Free and open source. No account of its own, no telemetry.</p>
+</section>
+<section class="notes-full" aria-label="The full notes">
+  <div class="trust" id="privacy">
+    <div><b>Your login stays yours</b><span>HAIDES runs your own, unmodified coding CLI and asks for no password, key or token. Signing in is the CLI's own login, typed in its terminal.</span></div>
+    <div><b>On your machine</b><span>A backend on the loopback address and its window. What it keeps stays in your own folders.</span></div>
+    <div><b>No telemetry, no account to make</b><span>HAIDES calls no model and sends nothing about you or your sessions anywhere. On its own it makes one request: a look for a newer release, which says nothing of you. «Updates» in Settings turns it off.</span></div>
+    <div><b>Keeps no conversation</b><span>What you type into a terminal and what it prints pass through HAIDES, which writes none of it to a file or its log. Of each session it keeps facts such as its name (which can be the first line of your first prompt), folder, ids and state, never the conversation. Of a session that has not begun yet it can keep the first prompt too, until it has.</span></div>
+  </div>
+    <div class="facts-lead"><b>In short</b><p>HAIDES runs on your machine and keeps what it needs there. It calls no model and
+      sends no telemetry. It keeps no copy of your conversations. On its own, it makes one request outside your machine: it looks for a newer release, and Settings turns that
+      off; an install you press downloads the new version. Your coding sessions, and the commands HAIDES runs to list
+      and check them, talk to their own service, as they do in any terminal.</p></div>
+    <h2>In detail</h2>
+    <p class="facts-note">First what holds for every coding CLI, then what is Claude Code's, then the other CLIs.</p>
+    <div class="facts">
+      <div><h3>What it needs</h3><p>HAIDES runs your own coding CLIs, so at least one of them must be installed and <strong>signed in with your own account</strong>; HAIDES has no account of its own. Claude Code is looked for at every start (<code>claude --version</code>, <code>claude auth status</code>); when it is missing, too old or signed out, the window says so with the one command that fixes it. Codex, OpenCode, Antigravity, Pi and Deep Agents Code are offered when they are on this computer, and nothing of them runs until you add them.</p></div>
+      <div><h3>Signing in</h3><p>HAIDES has no login form and asks for no password, key or token. Signing in is the CLI's own login, typed into that terminal: what you type and what it prints pass through HAIDES on the way, as through any terminal, and are never written to a file or the log. HAIDES never opens the file where a CLI keeps its login.</p></div>
+      <div><h3>What it reads about your Claude Code account</h3><p>From <code>claude auth status</code> it reads whether you are signed in, how, until when, your plan, and the account's address (and, to be sure you are signed out, whether another way to sign in is named). The plan and the address stay in memory and go to no file and no log; the address is shown only when you ask for it.</p></div>
+      <div><h3>Claude Code's settings</h3><p>HAIDES writes none of Claude Code's settings files: the two settings of its own go on <code>claude</code>'s command line (the colour theme of the window's palette, and background sessions that edit their folder in place), and <a href="https://github.com/Asynchronousx/HAIDES/blob/main/docs/sessions.md"><code>docs/sessions.md</code></a> lists every <code>claude</code> command it runs.</p></div>
+      <div><h3>What it keeps, and where</h3><p>What it keeps is yours alone: the settings, the key map and imported palettes; the layout, what it remembers of your sessions and its log. On Linux in <code>~/.config/haides</code> and <code>~/.local/share/haides</code>, on macOS in <code>~/Library/Application Support/haides</code>, on Windows in <code>%LOCALAPPDATA%\haides</code>. The log holds events, the command lines run (a prompt in one is replaced by a mark), folder paths, session names and short error messages from a CLI and the system; never what you type, a terminal's output, your prompts or a file's content (<a href="https://github.com/Asynchronousx/HAIDES/blob/main/docs/sessions.md"><code>docs/sessions.md</code></a> lists each file).</p></div>
+      <div><h3>Claude Code's session records</h3><p>To show each session's state, its changes and its history, HAIDES asks Claude Code (<code>claude agents</code>), reads git in the session's folder, and reads Claude Code's own session records on your disk. It never writes those records, but for one case: a session that you move to another account of Claude Code stays one conversation, and its record gets a second name in that account's folder, with the file copies a rewind puts back and its task list; both accounts can then read it. HAIDES keeps of the records only what <a href="https://github.com/Asynchronousx/HAIDES/blob/main/docs/sessions.md"><code>docs/sessions.md</code></a> lists (a session's name, folder, ids, times, state and marks), not the conversation.</p></div>
+      <div><h3>Your environment</h3><p>Like any terminal, it gives the programs it starts your environment, completed by your login shell's: a key you keep in an environment variable reaches your CLI as it would from your own terminal, and HAIDES writes it to no file and no log.</p></div>
+      <div><h3>The one request it makes on its own</h3><p>The one request HAIDES's code makes outside your machine on its own is the check for a newer release: a GET to the releases feed, once each time the window's page loads, and once when you switch the check on; the setting «Updates» (Settings) switches it off; it downloads nothing unless you press install. The request carries no name, no number of this installation and nothing of your sessions. The feed is one small file of the latest release in <a href="https://github.com/Asynchronousx/HAIDES">the repository that <code>product.json</code> names</a>. An AppImage that installs downloads the file the feed names from the same place and checks it against the feed's checksum; every other package downloads nothing and opens the latest release's page. Electron's spell-checker, which would download a dictionary, is switched off. The commands it runs of a CLI, such as <code>claude auth status</code>, make that CLI's own requests, as they would from your terminal.</p></div>
+      <div><h3>Codex, OpenCode, Antigravity, Pi, Deep Agents Code and any other CLI</h3><p>Each session is the CLI's own program in a terminal that HAIDES keeps, and says its state, its id and its name through it; git says what it changed. Beside it run the few commands that the CLI's file names: whether you are signed in, which models you have, its own server where it has one. The first line of your first prompt, 80 characters at most, is the session's name, and is kept as that; the whole prompt is kept only while the session has not begun, so that closing HAIDES does not lose it. Of Codex HAIDES reads one file more, the list of its session names. It opens a conversation of theirs for three things: to know whether a turn of OpenCode failed, to give the session that leads the others its answers, and to go on with it on another account. It keeps no copy. Their sessions go on in that CLI's own server after the window; Pi and Deep Agents Code have none that outlives it, and a session of theirs ends with the window. On Windows HAIDES does not start Codex's server: while it does not run, a session of Codex ends with the window, says so on its row, and comes back where it was at the next start. <a href="https://github.com/Asynchronousx/HAIDES/blob/main/docs/sessions.md"><code>docs/sessions.md</code></a> lists every command, and <a href="https://github.com/Asynchronousx/HAIDES/blob/main/docs/your-cli.md"><code>docs/your-cli.md</code></a> says how another CLI joins.</p></div>
+    </div>
+  <p class="name-note">HAIDES is the ancient Greek spelling of Hades, long read as «the unseen one»: it keeps watch
+    over the sessions you can't see.</p>
+</section>
+</main>
+
+<footer>
+  <nav aria-label="Foot">
+    <a href="index.html">HAIDES</a><a href="tour.html">Tour</a><a href="calm.html">Calm</a><a href="privacy.html">Privacy</a><a href="https://github.com/Asynchronousx/HAIDES/blob/main/docs/guide.md">Guide</a><a href="https://github.com/Asynchronousx/HAIDES/blob/main/docs/install.md">Install</a><a href="https://github.com/Asynchronousx/HAIDES/blob/main/docs/your-cli.md">Your CLI</a><a href="https://github.com/Asynchronousx/HAIDES">GitHub</a><a href="https://github.com/Asynchronousx/HAIDES/blob/main/LICENSE">AGPL-3.0</a>
+  </nav>
+  <p>HAIDES is independent: <a href="https://github.com/Asynchronousx/HAIDES#trade-marks">not affiliated with the makers of the CLIs it runs</a>. Antigravity is a trademark of Google LLC.</p>
+</footer>
+</body>
+</html>

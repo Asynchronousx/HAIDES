@@ -1,0 +1,71 @@
+/*
+  The signs of the coding CLIs, and what stands in the window only where it runs more than one of them or more than one
+  account. Linked after the sheets of the regions it adds to.
+*/
+
+/* A CLI's sign (js/cli_sign): one box of 14 px with a drawing as large as it holds (cells.css), or a capital
+   letter for a CLI that nobody drew a sign for. The colour of the state is the dot's alone, so a sign is the dim words'
+   grey wherever it stands and in every state: no accent, no glow, no motion. It is no control: the pointer goes through
+   it to what it stands in. */
+.cli-sign {
+  flex: none;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--s14);
+  height: var(--s14);
+  color: var(--dim);
+  pointer-events: none;
+}
+.cli-sign.letter { font-size: 1em; font-weight: 500; line-height: var(--s14); }
+
+/* On a session's row, in the list and in the switcher (js/row_marks), while the rows have signs (js/sources
+   `signed`): at the row's left, 16 px, in the middle of its two lines, dim and still; in a group made by hand after
+   the thin line. */
+.row .line > .cli-sign { position: absolute; top: calc(50% - var(--s8)); left: var(--s12); width: var(--s16);
+  height: var(--s16); line-height: var(--s16); }
+#sessions .row.in-group .line > .cli-sign { left: calc(var(--s12) + var(--s14)); }
+
+/* A session's number in the sign's place, with «numbers» in Settings: the words' own type, dim, from the row's left, as
+   wide as it is. */
+.cli-sign.number { justify-content: flex-start; font-variant-numeric: tabular-nums; }
+.row .line > .cli-sign.number { width: auto; white-space: nowrap; }
+
+/* Where the names of a list begin (`--names`), and with them all that stands on their edge: the second lines, the agent
+   view's row, «… n more», what the filter offers, «newest first». Under the first letter of the heading while nothing
+   stands at their left (style.css); after the signs' column with a sign on the rows, or on the headings of the list by
+   CLI. */
+:is(#sessions, .switcher):has(.list-body .cli-sign) { --names: calc(var(--s12) + var(--s28)); }
+
+/* Whose the session in front is (js/whose), in the line over it: dim words, 34 px before the first control (the line's
+   own gap and 14); in a full line one gap after the tabs, the spacer giving back its second. The
+   short form is the sign and one word, cut after 12 letters. A panel's title stands without it. */
+#whose {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-right: var(--s14);
+  color: var(--dim);
+  white-space: pre;
+}
+.spacer + #whose { margin-left: calc(-1 * var(--s20)); }
+#whose .cli-sign { margin-right: var(--s8); }
+#whose.short .whose-word { max-width: 12ch; overflow: hidden; text-overflow: ellipsis; }
+#whose.bare .whose-word { display: none; }
+#whose.bare .cli-sign { margin-right: 0; }
+/* Where the session can go on with another account it is pressed (js/change_account): the hand; under
+   the pointer it answers as all that is pressed (accent.css). */
+#whose.opens { cursor: pointer; }
+#whose.opens .cli-sign { color: inherit; }
+#whose[hidden], #pane.panel-open #whose { display: none; }
+
+/* In Help's legend (js/panel_help): one of each CLI there is, in the names' column. */
+.help-name:has(> .cli-sign) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s8); min-height: var(--line-height); }
+
+/* In New session (js/panel_with): before the chosen account's name and in each account's box, at the
+   menus' size; in the chosen box it takes the words' colour. Beside the name of an account nobody is signed in on, a
+   dim «signed out». */
+.choice-btn .cli-sign { margin-right: calc(var(--s8) - 1px); }
+.choice-btn.chosen .cli-sign { color: inherit; }
+.choice-dim { margin-left: var(--s10); color: var(--dim); font-weight: var(--weight); }

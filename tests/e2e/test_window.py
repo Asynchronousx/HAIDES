@@ -117,9 +117,9 @@ def test_window_against_the_fake_app(tmp_path, request):
             app.send_signal(signal.SIGTERM)                                  # the fake app ends
             assert await asyncio.wait_for(app.wait(), 10) == 0               # cleanly
     seen = asyncio.run(body())                                               # one run
-    assert seen["rows"] == [["00000003", "1. made-up text 3 ● project-1 · working"],
-                            ["00000002", "2. made-up text 2 ● project-1"],
-                            ["00000001", "3. made-up text 1 ● project-1"]]  # their states, as listed: at rest, no words
+    assert seen["rows"] == [["00000003", "made-up text 3 ● project-1 working"],
+                            ["00000002", "made-up text 2 ● project-1"],
+                            ["00000001", "made-up text 1 ● project-1"]]  # their states, as listed: at rest, no words
     assert seen["focus_in_list"] is True                                     # the reserved chord put the focus there
     assert seen["attached"] == "00000002"                                    # the clicked row's terminal
     assert "hello" in seen["echo"]                                           # typed keys came back

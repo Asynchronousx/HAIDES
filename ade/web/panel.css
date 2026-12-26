@@ -1,6 +1,6 @@
 /*
-  A panel's styles, in the centre's place: the column, the field heads and rules, a field row, the first prompt, the
-  model's and the effort's rows, the buttons and the dim line. Linked after centre.css (index.html).
+  A panel's styles, in the centre's place: the column, the field heads and rules, a prompt's box, the buttons, what is
+  chosen and what the pointer is on. New session's own are panel_new.css. Linked after centre.css (index.html).
 */
 
 /* A panel takes the centre: one centred column, at most 600 px wide, its blocks separated by thin lines. */
@@ -11,132 +11,10 @@
   overflow: auto;
   scrollbar-width: none;
 }
-.panel-new {
-  display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr);
-  column-gap: var(--s16);
-  width: 100%;
-  max-width: var(--column);
-}
-.panel-new > * { grid-column: 1 / -1; }
 .field-head { display: flex; gap: var(--s12); min-height: var(--control); padding: 0 var(--s12); color: var(--dim); }
 .field-head label { flex: 1 1 auto; }
 .rule { margin: var(--s16) 0; border-top: 1px solid var(--line); }
 .rule.rule-last { margin-bottom: var(--s12); }
-
-/* The folder table: at most six 32 px rows, clipped, `… n more` under them (js/scroll).
-   Its height follows the number of its rows, never its position: the bound sits on the
-   list's region, six rows plus the hint's line, so js/scroll gives all the rows and no hint up to six, six rows beside
-   the hint above that, and the hint's room to the rows at the end; the blocks under it never move. The hint's line is
-   `.list-more`'s height in style.css: its min-height (`--hint`) and its top padding (`--s2`). */
-.panel-new .folders {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  max-height: calc(var(--field) * 6 + var(--hint) + var(--s2));
-}
-.folders .list-body { flex: 0 1 auto; }
-
-/* A field row of a panel's table: 32 px, 12 px at the sides; the chosen one drawn by the panels' one rule (below). */
-.folders .folder {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--s12);
-  min-height: var(--field);
-  padding: 0 var(--s12);
-  box-sizing: border-box;
-  border-radius: var(--radius);
-  cursor: pointer;
-}
-.folder .path { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.folder .count { color: var(--dim); }
-.other-folder, .first-prompt { font: inherit; color: var(--text); background: transparent; border: 0; outline: none; }
-.other-folder::placeholder, .first-prompt::placeholder { color: var(--dim); }
-
-/* «Another folder» (a block of its own): the field, 32 px, in a
-   box of the prompt box's rules (40 px, a 1 px line in the dim colour, the corner, 12 px at the sides) right under
-   its head, as the prompt's box is, the browse icon inside it at the right; while it is chosen the box's line takes
-   the text colour (no inverse block). */
-.other-box {
-  display: flex;
-  align-items: center;
-  gap: var(--s8);
-  min-height: var(--tab);
-  padding: 0 var(--s12);
-  box-sizing: border-box;
-  border: 1px solid var(--dim);
-  border-radius: var(--radius);
-}
-.other-box.chosen { border-color: var(--text); }
-.other-folder { flex: 1 1 0; min-width: 0; min-height: var(--field); padding: 0; box-sizing: border-box; cursor: text; }
-
-/* The suggestion: an element under the field, the same font and no padding, holding the typed
-   text (transparent: it only takes its room) then the rest, dim; scrolled as the field's own text (js/folder_complete).
-   The field sits over it, its ground transparent. */
-.other-field { position: relative; display: flex; flex: 1 1 0; min-width: 0; }
-.other-field .other-folder { position: relative; }
-.other-ghost {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  overflow: hidden;
-  white-space: pre;
-  color: var(--dim);
-  pointer-events: none;
-}
-.other-ghost .ghost-typed { color: transparent; }
-.other-ghost > span { flex: none; }
-
-/* The folder dialog's words under the field: «choosing a folder…» while it is open, or why it did not
-   answer; none takes no room. */
-.folder-note { padding: var(--s4) var(--s12) 0; color: var(--dim); }
-.folder-note:empty { display: none; }
-
-/* The list Tab opens (never while typing; js/folder_list): at most eight 24 px rows, clipped
-   (js/scroll), the highlighted one drawn by the panels' one chosen rule (below). It lies over what is under the field (with
-   fifteen folders it pushed the buttons past the pane): the panel's element takes no height and the box hangs 4 px
-   under the dim line, on the window's ground, framed as the strip's list is (1 px `line`, the corner), its frame 1 px
-   outside the column so that the names keep their place.
-   The dim line is a line of its own right under the field's box, 24 px with 12 px sides as a field
-   head, always there (empty, it keeps its height: nothing moves when it fills); it keeps one line (js/folder_complete
-   cuts a long folder in its middle). */
-.folder-list { position: relative; height: 0; }
-.folder-list-box {
-  position: absolute;
-  top: var(--s4);
-  left: -1px;
-  right: -1px;
-  z-index: 10;
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--ground);
-}
-.folder-said { display: flex; align-items: center; min-height: var(--control); padding: 0 var(--s12); color: var(--dim);
-  white-space: nowrap; overflow: hidden; }
-/* The completion list keeps its height whatever its position, as the folder table does: its bound
-   is eight 24 px rows plus the hint's line (`.list-more` in style.css: `--hint` and `--s2` above). */
-.folder-names {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  max-height: calc(var(--control) * 8 + var(--hint) + var(--s2));
-}
-.folder-names .list-body { flex: 0 1 auto; }
-.folder-name {
-  display: flex;
-  align-items: center;
-  flex: none;
-  min-height: var(--control);
-  padding: 0 var(--s12);
-  border-radius: var(--radius);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.folder-name.cut { color: var(--dim); cursor: default; }
 
 /* The first prompt: a box shaped like Claude Code's prompt, `>` then one line that grows with Shift+Enter. */
 .prompt-box {
@@ -159,56 +37,31 @@
   resize: none;
   field-sizing: content;
 }
-.panel-new > .problem { padding: var(--s4) var(--s12) 0; }
+.first-prompt { font: inherit; color: var(--text); background: transparent; border: 0; outline: none; }
+.first-prompt::placeholder { color: var(--dim); }
 
-/* The choice of a model and an effort under the prompt's box (js/panel_choice): the row «Model and effort», then
-   its two rows `Model` and `Effort`, each a 40 px line, its word dim at the left, its values at the right, drawn with
-   the measures of the settings panel's `Corners` (settings.css, `.settings-line` and `.settings-btn`, restated here: a
-   sheet styles its own region): padding 0 12, gap 12; a value at least 76 wide and 28 high, padding 0 10, a 1 px
-   `line` and the corner; the chosen one by the panels' one rule (below), none greyed. The
-   row that has the keys says so by its word in the text colour. */
-.choice-line {
-  display: flex;
-  align-items: center;
-  gap: var(--s12);
-  min-height: var(--tab);
-  padding: 0 var(--s12);
-  box-sizing: border-box;
-  outline: none;
-}
-.choice-word { flex: 1 1 auto; color: var(--dim); }
-.choice-line:focus .choice-word { color: var(--text); }
-.choice-end { display: flex; align-items: center; gap: var(--s12); }
-.choice-btn {
+/* A button in a frame, one look wherever it stands: 28 px high, its words 12 px from its frame, the page's one line and
+   corner; a choice of a line at least 76 wide, a step down or up square. (The «add» of the CLIs' row and the «undo» of the
+   line at the foot have the same in a lower line, 24 high.) */
+.choice-btn, .settings-btn, .settings-step, .ctl.pane-card-control, .ctl.resume-trust {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
-  min-width: var(--choice);
+  min-width: var(--head);
   min-height: var(--head);
-  padding: 0 var(--s10);
+  padding: 0 var(--s12);
   box-sizing: border-box;
   border: 1px solid var(--line);
   border-radius: var(--radius);
+  color: var(--text);
   white-space: nowrap;
   cursor: pointer;
   user-select: none;
 }
-/* The row «Model and effort»: its value («Auto», or `opus · auto`) in the text colour and strong, then Lucide's
-   chevron, dim (right folded, down open); a press opens it. Under it while folded and both are auto, one dim line, 12
-   px in. Opened, the two rows under it, their words 16 px further in; their values may narrow so that the six of
-   `Effort` end where the five of `Model` end, at the column's edge. */
-.choice-fold { cursor: pointer; }
-.choice-value { color: var(--text); font-weight: var(--weight-strong); }
-.choice-fold .icon { color: var(--dim); }
-.choice-note { padding: 0 var(--s12) var(--s8); color: var(--dim); }
-.choice-note[hidden], .choice-line[hidden] { display: none; }
-.choice-inner .choice-word { padding-left: var(--s16); }
-.choice-inner .choice-end { min-width: 0; }
-.choice-inner .choice-btn { flex: 0 1 auto; width: var(--choice); min-width: min-content; }
-
-/* A panel's buttons: `↵ start` filled in the text colour, `esc cancel` dim, side by side. */
-.panel-new > .act { grid-column: auto; align-self: baseline; }
+.choice-btn, .settings-btn { min-width: var(--choice); }
+.settings-step { padding: 0; }
+.settings-step > .icon { --sign: var(--s12); }  /* as large as a sign of the words' own type */
 .act {
   display: inline-flex;
   align-items: center;
@@ -219,57 +72,38 @@
   user-select: none;
 }
 .act.start { margin-left: var(--s12); padding: 0 var(--s12); background: var(--text); color: var(--ground); border-radius: var(--radius); }
-.act.cancel { color: var(--dim); }
-/* The command line on a row of its own under the buttons, at the column's width (with the model and the
-   effort it does not fit beside them), 24 px with 12 px sides as the dim line under «Another folder»,
-   one line always (js/panel_new cuts the folder's middle to fit). */
-.panel-new > .launch-line {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  min-height: var(--control);
-  padding: 0 var(--s12);
-  overflow: hidden;
-  white-space: nowrap;
-  color: var(--dim);
-}
-
-/* The chosen value, one look for every panel (chosen on pictures): a
-   chosen row of a list (a folder of the table, a name of the completion list, a palette, a family, a hidden session)
-   takes the raised ground and a 2 px marker in `text` at its left (an inset shadow: nothing moves), rounded with the
-   row, its words in `text` (a note in `dim` stays dim), its weight unchanged; a chosen button (Corners, Coloured
-   labels, Edge peek, Notifications, Model, Effort) takes the raised ground, a `text` line and the strong weight. The
-   help panel has no chosen value. With «Coloured labels» on, an inverse block, as the session rows'
-   (style.css). */
-.folders .folder.chosen, .folder-name.on, .settings-row.chosen, #panel .history-row.chosen {
+/* The words of one that is not filled stand where a line's begin; its ground reaches 12 px further, as a button's. */
+.act:is(.cancel, .anyway) { margin-inline: calc(-1 * var(--s12)); padding: 0 var(--s12); border-radius: var(--radius);
+  color: var(--dim); }
+/* The chosen value, one look for every panel (chosen on pictures): a chosen row of a list (a folder, a palette, a family, a hidden session, a folder that the list's filter offers, a
+   worktree) takes the raised ground and a 2 px marker in `text` at its left (an inset shadow: nothing moves), rounded
+   with the row, its words in `text` (a note in `dim` stays dim), its weight unchanged; a chosen button (Corners, Edge
+   peek, Notifications, Model, Effort) takes the raised ground, a `text` line and the strong weight. The help panel has
+   no chosen value. */
+.folder-name.on, .settings-row.chosen, .model-line.chosen,
+#panel :is(.history-row, .agents-row, .elsewhere-row).chosen, #files :is(.wt-row, .wt-name).on,
+#sessions :is(.filter-hidden, .filter-folder, .filter-folders-more).chosen {
   background: var(--raised);
   box-shadow: inset 2px 0 0 var(--text);
   color: var(--text);
 }
-.folders .folder.chosen .count { color: var(--text); }
 .settings-btn.chosen, .choice-btn.chosen {
   background: var(--raised);
   border-color: var(--text);
   color: var(--text);
   font-weight: var(--weight-strong);
 }
-:root[data-colours="coloured"] :is(.folders .folder.chosen, .folder-name.on, .settings-row.chosen, #panel .history-row.chosen,
-  .settings-btn.chosen, .choice-btn.chosen) {
-  background: var(--text);
-  border-color: var(--line);
-  box-shadow: none;
-  color: var(--ground);
-  font-weight: var(--weight);
-}
-:root[data-colours="coloured"] :is(.folders .folder.chosen, .settings-row.chosen, #panel .history-row.chosen)
-  :is(.count, .settings-sub, .name, .where, .history-sub, .ctl) { color: var(--ground); }
 
-/* The pointer: a row or a button of a panel under it, and a row of the Files head's worktree list, takes the
-   raised ground; nothing else changes (no colour, no weight, no move, no motion). A chosen value keeps its look,
-   `↵ start` keeps its fill (the panel's one action), a line that cannot be pressed (a refusal, a folder the list cut,
-   the help's lines) takes nothing. */
-:is(.folders .folder, .folder-name:not(.cut), .settings-row:not(.problem), .settings-import, .settings-pick, .settings-btn,
-  .settings-step, .choice-btn, #panel .history-row, #panel .act.cancel, #files .wt-row):hover:not(.chosen):not(.on) {
+/* The pointer: a row or a button of a panel under it (a fold, a link, a card's control too), and a row of the Files
+   head's worktree list, of the subagent strip's list and of the Diff, takes the raised ground, and so does a button in
+   a frame; a row's name and its sign answer too, by the rule for all that is pressed (accent.css). A chosen value keeps
+   its look, `↵ start` answers in its own fill (the panel's one action, accent.css), a line that cannot be pressed (a
+   refusal, a folder the list cut, the help's lines) takes nothing. */
+:is(.resume-line, .folder-name:not(.cut), .settings-row:not(.problem), .settings-import, .settings-pick, .settings-btn,
+  .settings-step, .settings-fold, .settings-account, .choice-btn, .choice-fold, .help-about,
+  #panel :is(.history-row, .agents-row, .elsewhere-row), .hidden-undo, #panel .act:is(.cancel, .anyway),
+  .ctl.resume-trust, .ctl.pane-card-control, #files .wt-row, #files .wt-name, #strip .strip-row,
+  .diff-head, .diff-entry:not(.listed:not([title])), .diff-listed-line, .diff-page, .diff-other):hover:not(.chosen):not(.on) {
   background: var(--raised);
 }
 
@@ -296,39 +130,20 @@
   font-weight: var(--weight-strong); }
 #panel .agents-what { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
 #panel .agents-open { grid-column: 2; grid-row: 1 / span 2; color: var(--dim); white-space: nowrap; }
-#panel .agents-row:hover { background: var(--raised); }
-#panel .agents-row.chosen { background: var(--raised); box-shadow: inset 2px 0 0 var(--text); }
-:root[data-colours="coloured"] #panel .agents-row.chosen { background: var(--text); box-shadow: none; }
-:root[data-colours="coloured"] #panel .agents-row.chosen * { color: var(--ground); }
 #panel .agents-said { padding: var(--s4) var(--s12) 0; color: var(--dim); }
 #panel .agents-said:empty { display: none; }
 
-/* The row held in sight. With the panel's content longer than its box, the block (its rule, the row, the press's
-   words) stays at the box's bottom edge over what scrolls under it, on the panel's own ground, so the row is seen as
-   soon as the panel opens; shorter, it stands under the last section, as before. A sticky box stops at the panel's
-   padding: it is let 16 px further down, into that padding, and fills it with its own, so that nothing shows under it
-   (its negative margin keeps the page's height). A panel that holds the block keeps the block's height free at its
-   foot when it brings an element into view (a scroll padding), so that a row the keys choose is never under it; the
-   history and the settings panels hold no such block and are not touched. */
-#panel .panel-agents {
-  position: sticky;
-  bottom: calc(-1 * var(--s16));
-  margin-bottom: calc(-1 * var(--s16));
-  padding-bottom: var(--s16);
-  box-sizing: border-box;
-  background: var(--ground);
-}
-#panel:has(> .panel-agents) {
-  scroll-padding-bottom: calc(var(--s16) * 3 + 1px + var(--line-height) * 2 + var(--s6) * 2);
-}
+/* Help's line of the session that leads: its sign on the middle of its words, as the CLIs' (clis.css). */
+.help-lead .help-name { display: flex; align-items: center; min-height: var(--line-height); }
 
-/* The trust act under the past conversations (`js/panel_resume`): a worded control, drawn as a card's. */
+/* The trust act under the past conversations (`js/panel_resume`): a button in a frame. */
 .ctl.resume-trust {
   justify-self: start;
   margin-top: var(--s8);
-  min-height: 0;
-  padding: 0 var(--s8);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  color: var(--text);
 }
+
+/* Help's keys (js/panel_help): four short groups, each its name, in the strong weight, over its lines, 12 px from the
+   group before; the names on the lines' own left edge. */
+.help-group { margin-top: var(--s12); }
+.help-group-name { display: flex; align-items: center; min-height: var(--control); padding: 0 var(--s12);
+  color: var(--text); font-weight: var(--weight-strong); }

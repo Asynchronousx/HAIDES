@@ -136,16 +136,17 @@ async def placed(page, key: str) -> dict:
 async def pushes(person) -> dict:
     """The session list one turn from its top, then two pushes; the Files tree ten turns down, then drawn anew."""
     page, seen = person.page, {}                                             # the page; what was found
-    await page.viewport(1440, 900)                                           # the session list overflows here too
+    await page.viewport(1440, 876)                                           # the session list overflows here too, by
+                                                                             # more than one turn
     await turn(page, SESSIONS, -100000)                                      # its top
     place = (await turn(page, SESSIONS, TURN))["top"]                        # one turn down
     n = (await page.eval(PUSHES))["n"]                                       # pushes so far
-    await page.eval(COMMAND.format("keys-switch", "{on: true}"))             # a push that draws nothing in the bar
+    await page.eval(COMMAND.format("edge-peek", "{value: 'off'}"))           # a push that draws nothing in the bar
     await until(page, f"window.__pushes.n > {n}")                            # it came
     seen["sessions"] = [place]                                               # before, then five reads over a second
     for _ in range(5):
         seen["sessions"].append((await read(page, SESSIONS))["top"]); await asyncio.sleep(0.2)
-    await page.eval(COMMAND.format("keys-switch", "{on: false}"))            # back
+    await page.eval(COMMAND.format("edge-peek", "{value: 'on'}"))            # back
     await page.eval(COMMAND.format("select", f'{{session: "{MANY}", now: true}}'))  # the long tree again
     await until(page, f"document.querySelectorAll('{FILES} > .list-body > *').length === 501", 30)
     await turn(page, FILES, -100000)                                         # its top

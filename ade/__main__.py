@@ -11,12 +11,19 @@ sent):
 - `haides --shell`: the backend as the child of a shell, in the foreground; `ade/shell_mode.py`.
 `haides` alone keeps its behaviour: a window asked of the running backend, or a backend started with its window here.
 
+`haides --help` (`-h`, `help`) and `haides --version` answer from source and packaged alike (`ade/cli/help.py`).
+
+`haides --check-cli <cli> …` runs a coding CLI as the app would and says what the app can do with it, line by line
+(`ade/cli/check_cli.py`, which reads the rest of the line itself). It asks no backend and starts none, and works in the
+packaged app as from source: there `haides` is on the PATH of the app's own shells.
+
 `ade --helper <name> …` runs one of the app's helpers (`adapters/self_exec.HELPERS`) by its own `main`: the
 line the packaged app starts a helper with, accepted from source too; an unknown name is refused, exit code 2. In
 the packaged app (`self_exec.is_packaged`) `--no-window`, `--stop` and `--autostart` serve the run from source only
 and are refused in one line, and no argument at all prints the usage line (exit code 2): its backend is started by
-its own window, as `--shell`. `--shell`, `--helper` and `<command> …` work as from source. Packaged, the library
-path the bootloader changed is put back first, before anything runs (`env.clean_library_path`).
+its own window, as `--shell`. `--shell`, `--helper`, `--check-cli` and `<command> …` work as from source. Packaged, the
+library path the bootloader changed is put back first, before anything runs (`env.clean_library_path`). A part this host
+has no way for yet is refused in one line, by name (`adapters/refusal`), exit code 1.
 """
 from __future__ import annotations
 
@@ -26,24 +33,28 @@ from typing import Sequence                                                  # t
 
 from ade import launcher                                                     # the composition root
 from ade import shell_mode                                                   # `--shell`: a shell's child
-from ade.adapters import backend_start                                       # whether this process leads its session
 from ade.adapters import hosted                                              # the host's halves, chosen in one place
 from ade.adapters import self_exec                                           # packaged or not; the helpers
-from ade.adapters.autostart import AutostartRefused                        # the login entry's refusal
+from ade.adapters.autostart import AutostartRefused                          # the desktop's autostart entry, refused
 from ade.adapters.backend_end import END_S                                   # `--stop`'s bound
-from ade.adapters.backend_start import BackendStart                          # `--no-window`'s detached start
+from ade.adapters.callers import session_variables                           # which session asks, if one does
 from ade.adapters.clock import Clock                                         # the bound of a wait
 from ade.adapters.control_file import ControlFile, ControlInfo               # whether a backend runs
-from ade.adapters.env import Env, clean_library_path                         # its control file; the library path
-from ade.adapters.log import FILE_NAME as LOG_FILE                         # the log's name, never written twice
+from ade.adapters.env import Env                                             # its control file's folder
+from ade.adapters.log import FILE_NAME as LOG_FILE                           # the log's name, never written twice
+from ade.adapters.refusal import Refused                                     # a part with no way on this host
 from ade.cli import ade as client                                            # `ade <command> …`
+from ade.cli import help as told                                             # `--help`, `--version`
+from ade.cli import check_cli                                                # `--check-cli`: what a coding CLI can do
+from ade.model.start_lines import ended_line                                 # what `--stop` says at its end
+from ade.model.state import LostState                                        # a session that stopped with the backend
 
 FLAGS = {"--no-window": (), "--stop": (), "--autostart": ("on", "off", "status"), "--shell": ()}  # flag → its words
 START_WAIT_S, PAUSE_S = 30.0, 0.1                                            # a backend's start, at most; a pause
 SOURCE_ONLY = ("--no-window", "--stop", "--autostart")                       # refused in the packaged app
 EXIT_USAGE = 2                                                               # a line `ade` cannot read
-USAGE = ("usage: haides --shell | haides --helper <name> [<argument>…] | haides <command> [<argument>…] (the packaged app "
-         "starts its backend from its own window)")                          # the packaged app with no argument
+USAGE = ("usage: haides --shell | haides --helper <name> [<argument>…] | haides --check-cli <cli> [<argument>…] | "
+         "haides <command> [<argument>…] | haides --help (the packaged app starts its backend from its own window)")  # with no argument
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -52,14 +63,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     start holds the runtime folder, that one is waited for and asked). A flag of `FLAGS` as the first argument is
     this module's. A part that is not built yet is said, not hidden. `--helper` and the packaged app's rules: the
     module's docstring."""
-    clean_library_path()                                                     # packaged: the parent's library path
-    return _main(list(sys.argv[1:] if argv is None else argv), self_exec.is_packaged())  # without the program's name
+    try:
+        hosted.clean_library_path()                                          # packaged: the parent's library path
+        return _main(list(sys.argv[1:] if argv is None else argv), self_exec.is_packaged())  # without the program's name
+    except Refused as error:                                                 # a part this host has no way for yet
+        print(f"haides: {error}", file=sys.stderr)                           # by its name
+        return client.EXIT_REFUSED                                           # 1
 
 
 def _main(args: list[str], packaged: bool) -> int:
     """`main` with whether the app is packaged given (read once, in `self_exec`)."""
+    said = told.asked(args[0], packaged) if args else None                   # the help, or the version
+    if said is not None:
+        return said                                                          # no backend asked, none started
     if args and args[0] == self_exec.HELPER_FLAG:                            # one of the app's helpers
         return _helper(args[1:])                                             # never through `_flag`: it takes any word
+    if args and args[0] == check_cli.FLAG:                                   # what the app can do with a coding CLI
+        return check_cli.main(args[1:])                                      # nor this one: it takes any CLI
     if packaged and (not args or args[0] in SOURCE_ONLY):                    # the run from source only
         return _not_packaged(args[0] if args else None)                      # said, nothing done
     try:
@@ -73,7 +93,7 @@ def _main(args: list[str], packaged: bool) -> int:
         code = launcher.run(launcher.build())                                # a backend, with its window, here
         return _window_of_another() if code == launcher.ANOTHER_RUNS else code  # lost the claim: the other's
     except NotImplementedError as error:                                     # a part not built yet
-        print(f"haides: not built yet: {error}", file=sys.stderr)               # which one, and whose it is
+        print(f"haides: not built yet: {error}", file=sys.stderr)            # which one, and whose it is
         return 1                                                             # not a clean end
 
 
@@ -83,7 +103,7 @@ def _helper(rest: list[str]) -> int:
     try:
         run = self_exec.helper_main(rest[0] if rest else "")                 # its `main`, imported now
     except self_exec.UnknownHelper as error:                                 # not one of the closed tuple
-        print(f"haides: --helper: {error}", file=sys.stderr)                    # said
+        print(f"haides: --helper: {error}", file=sys.stderr)                 # said
         return EXIT_USAGE                                                    # nothing run
     try:
         return run(rest[1:])                                                 # the helper's whole life
@@ -125,14 +145,14 @@ def _running(env: Env) -> ControlInfo | None:
     except client.NoBackend:                                                 # none runs
         return None                                                          # start one
     except client.StaleBackend as error:                                     # a file left behind
-        print(f"haides: {error}; a new backend starts", file=sys.stderr)        # reported, never the token
+        print(f"haides: {error}; a new backend starts", file=sys.stderr)     # reported, never the token
         return None                                                          # start one
 
 
 def _ask_for_window(info: ControlInfo) -> int:
     """`open-window` sent to the running backend, which opens the browser itself on a fresh one-time code; one line
     says so with the port (never an address, the token or a code), or why not."""
-    answer = client.send(info, "open-window", {}, hosted.env().caller_session_id())  # the table's command
+    answer = client.send(info, "open-window", {}, session_variables(hosted.env()))  # the table's command
     if answer.get("ok") is not True:                                         # refused, or no window could open
         print(f"haides: the running backend opened no window: {answer.get('error')}", file=sys.stderr)  # its words
         return client.EXIT_REFUSED                                           # not done
@@ -155,7 +175,7 @@ def _no_window() -> int:
     """`ade --no-window`. In a process that leads its own session (the one this flag starts, or one a service
     manager started), serve here with no window. Elsewhere: a backend that runs is said and kept; else the backend
     is started apart and waited for (bounded) until it answers, then one line says how to open and end it."""
-    if backend_start.leads_its_session():                                    # nothing to detach from
+    if hosted.leads_its_session():                                           # nothing to detach from
         adapters = launcher.real_adapters()                                  # the real ones
         adapters.window = False                                              # no window until `ade` asks
         code = launcher.run(launcher.build(adapters))                        # served until a signal
@@ -163,7 +183,7 @@ def _no_window() -> int:
     env = hosted.env()                                                       # the runtime folder's
     running = _running(env)                                                  # one backend per person
     if running is None:                                                      # none: start one apart
-        started = BackendStart().start()                                     # its own session, no terminal
+        started = hosted.backend_start().start()                             # its own session, no terminal
         running = asyncio.run(_reached(ControlFile(env), started))           # its control file, answering
         if running is None:                                                  # never reachable
             return _not_reached(env, started.poll())                         # said
@@ -212,36 +232,53 @@ def _stop() -> int:
     try:
         info = client.find_backend(control)                                  # a backend that runs and answers
     except (client.NoBackend, client.StaleBackend) as error:                 # none
-        print(f"haides: {error}; nothing was stopped", file=sys.stderr)         # said, never the token
+        print(f"haides: {error}; nothing was stopped", file=sys.stderr)      # said, never the token
         return client.EXIT_NO_BACKEND                                        # 2
+    lost: list[LostState] = []                                               # the sessions that end with it
+
+    def proven() -> bool:
+        """The first proof, asked before anything is sent; those sessions with it, while there is somebody to ask."""
+        lost[:] = _would_lose(info, env)
+        return _answers_token(info, env)
     try:
-        ended = asyncio.run(hosted.backend_end(Clock()).end(info.pid, lambda: _answers_token(info, env), control))  # 3 steps
+        ended = asyncio.run(hosted.backend_end(Clock()).end(info.pid, proven, control))  # in three steps
     except (ValueError, OSError) as error:                                   # refused before anything was sent
-        print(f"haides: {error}", file=sys.stderr)                              # its words
+        print(f"haides: {error}", file=sys.stderr)                           # its words
         return client.EXIT_REFUSED                                           # 1
     if not ended:                                                            # past the bound
         print(f"haides: the backend was asked to end and is still ending after {END_S:.0f} s (its process or its "
               "control file is still there)", file=sys.stderr)               # said
         return client.EXIT_REFUSED                                           # 1
-    print("haides's backend has ended; the sessions keep running.", flush=True)  # one line
+    client.in_utf8()                                                         # a session's name may hold any letter
+    print(ended_line(lost), flush=True)                                      # one line
     return client.EXIT_OK                                                    # 0
+
+
+def _would_lose(info: ControlInfo, env: Env) -> list[LostState]:
+    """The sessions that end with the backend and lose something by it, as it tells its pages; none from one that does not
+    say. Nothing is asked of a person: whoever types `--stop` means it."""
+    try:
+        state = client.send(info, "state", {}, session_variables(env)).get("result")  # read now
+    except client.StaleBackend:                                              # it answered a moment ago
+        return []
+    return state.get("closing", []) if isinstance(state, dict) else []
 
 
 def _answers_token(info: ControlInfo, env: Env) -> bool:
     """The first proof: the backend at the control file's address answers `commands` with the file's token."""
     try:
-        return client.send(info, "commands", {}, env.caller_session_id()).get("ok") is True  # the table's answer
+        return client.send(info, "commands", {}, session_variables(env)).get("ok") is True  # the table's answer
     except client.StaleBackend:                                              # nothing answered
         return False                                                         # not proven
 
 
 def _autostart(word: str) -> int:
     """`ade --autostart on|off|status`: the entry written, removed or reported, in one line; a refusal in words."""
-    entry = hosted.autostart(hosted.env())                                   # the host's entry
+    entry = hosted.autostart(hosted.env())                                   # under `$XDG_CONFIG_HOME/autostart`
     try:
         said = asyncio.run(entry.on()) if word == "on" else entry.off() if word == "off" else entry.said()
     except AutostartRefused as error:                                        # refused, nothing changed
-        print(f"haides: {error}", file=sys.stderr)                              # its words
+        print(f"haides: {error}", file=sys.stderr)                           # its words
         return client.EXIT_REFUSED                                           # 1
     print(said, flush=True)                                                  # one line
     return client.EXIT_OK                                                    # 0

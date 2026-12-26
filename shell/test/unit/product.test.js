@@ -4,6 +4,7 @@ const test = require('node:test');                                           // 
 const assert = require('node:assert/strict');                               // exact comparisons
 const path = require('node:path');                                           // the file's place
 const { FIELDS, productFile, readProduct } = require('../../product');       // under test
+const { slashed } = require('./fakes');                                      // a path in one writing on every system
 
 const WHOLE = { name: 'Made', slug: 'made', appId: 'a.b', homepage: 'h', maintainer: 'm', repository: '', copyright: '' };
 const from = (data) => ({ packaged: false, read: () => JSON.stringify(data) });  // a file of the check's own
@@ -11,7 +12,7 @@ const from = (data) => ({ packaged: false, read: () => JSON.stringify(data) }); 
 test('from source the file is the repository root\'s; packaged, the resources\'', () => {
   // Catches: a packaged app that reads a file beside its code instead of its resources (or the other way round).
   assert.equal(productFile({ packaged: false }), path.resolve(__dirname, '..', '..', '..', 'product.json'));
-  assert.equal(productFile({ packaged: true, resourcesPath: '/opt/x/resources' }), '/opt/x/resources/product.json');
+  assert.equal(slashed(productFile({ packaged: true, resourcesPath: '/opt/x/resources' })), '/opt/x/resources/product.json');
 });
 
 test('the repository\'s own file reads: a name and the slug the backend uses', () => {

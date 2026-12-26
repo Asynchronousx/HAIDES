@@ -3,16 +3,17 @@ folder that somebody else made. The list of harmless settings (`ade.model.git_se
 may name a program for an occasion that never comes here, and git may be run in it all the same. A feature that brings
 such an occasion fails here first, and is told why. Nothing is run: the lines are looked at."""
 import asyncio                                                               # the reader is async
+import os                                                                    # what is there
 
 import pytest                                                                # parametrised cases
 
 from ade.adapters import _process, git_reader                                # what runs a program; pinned here
-from ade.adapters.git_reader import NOWHERE                                  # a path that is never there
+from ade.adapters.git_reader import NO_PLACE                                 # a path that is never there
 from ade.model.git_settings import CARRIED                                   # pinned as well
 from ade.usecases._asked import UNOPENED                                     # pinned as well
 
 SUBCOMMANDS = {"status", "diff", "show", "rev-parse", "merge-base", "worktree list"}  # each reads this disk, no more
-OPTIONS = ("--no-optional-locks", "-c", "core.fsmonitor=", "-c", "core.hooksPath=/dev/null",
+OPTIONS = ("--no-optional-locks", "-c", "core.fsmonitor=", "-c", f"core.hooksPath={git_reader.NOWHERE}",
            "-c", "safe.bareRepository=explicit")                             # what every line begins with
 GIVEN = {"GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": ""}                 # and what every environment says
 UNWRITTEN = ("-c", "diff.autoRefreshIndex=false")                            # and what follows in somebody else's folder
@@ -25,8 +26,8 @@ WHY = ("a folder counts as harmless although its settings name a program in `sub
        "`core.hooksPath` or `core.fsmonitor`, since every call gives both a value of its own. With what changed here one of "
        "them may be started. Show what the new line starts (tests/contract/test_git_idle.py), take each setting that it "
        "reads off the list (ade/model/git_settings.py), and only then change this test")  # said when one fails
-APART = {"HOME": NOWHERE, "XDG_CONFIG_HOME": NOWHERE, "GIT_CONFIG_NOSYSTEM": "1", "GIT_ATTR_NOSYSTEM": "1",
-         "GIT_CONFIG_GLOBAL": NOWHERE, "GIT_CONFIG_SYSTEM": NOWHERE}         # and what one says in somebody else's folder
+APART = {"HOME": NO_PLACE, "XDG_CONFIG_HOME": NO_PLACE, "GIT_CONFIG_NOSYSTEM": "1", "GIT_ATTR_NOSYSTEM": "1",
+         "GIT_CONFIG_GLOBAL": NO_PLACE, "GIT_CONFIG_SYSTEM": NO_PLACE}         # and what one says in somebody else's folder
 ALONG = ("core.excludesfile", "core.autocrlf", "core.eol", "core.symlinks", "core.checkstat", "core.trustctime",
          "core.precomposeunicode", "core.longpaths", "safe.directory")       # what of the person's goes there
 THEIRS = ("a program that a person set up for all their repositories is not for the files of a folder that somebody else "
@@ -84,7 +85,8 @@ def test_nothing_of_the_persons_goes_into_somebody_elses_folder_but_a_short_list
     monkeypatch.setenv("GIT_MADE_UP", "one"), monkeypatch.setenv("GIT_EXEC_PATH", "/made/up")  # the app has both
     (read, there), (argv, env) = lines_of(monkeypatch, lambda git: git.run_apart("/made/up", "/made", "status"))
     assert read[:4] == ("git", "config", "--null", "--get-regexp") and len(read) == 5, THEIRS  # it reads, no more
-    assert there["GIT_DIR"] == NOWHERE, WHOSE                                # in no repository
+    assert there["GIT_DIR"] == NO_PLACE, WHOSE                               # in no repository
+    assert not os.path.lexists(NO_PLACE) and os.path.isabs(NO_PLACE)         # which is nowhere, on every host
     assert CARRIED == ALONG and all(key.replace(".", "\\.") in read[4] for key in ALONG), THEIRS  # these, by name
     assert {name: env.get(name) for name in APART} == APART, THEIRS          # nothing is found
     assert "GIT_MADE_UP" not in env and env["GIT_EXEC_PATH"] == "/made/up", THEIRS  # nor handed on

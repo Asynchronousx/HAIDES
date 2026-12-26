@@ -26,6 +26,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace                                   # a claim; a record changed
 from typing import Protocol, Sequence                                        # the policy's shape; read-only inputs
 
+from ade.model.path_form import LINUX, same                                  # whether two folders are one
 from ade.model.record import Record, continued                               # the record; the same row's match
 from ade.model.session import Row                                            # what a read gives
 
@@ -35,10 +36,12 @@ CLAIM_S = 60.0                                                               # a
 @dataclass(frozen=True)
 class LaunchClaim:
     """A launch that listed no new row: its folder, until when (`Clock.monotonic`), and the keys listed when it
-    ended (a row new to them is the launch's)."""
+    ended (a row new to them is the launch's); `host`, whose paths these are."""
     cwd: str                                                                 # the launch's folder, resolved
     until: float                                                             # monotonic seconds; past it, no claim
     known: frozenset[str]                                                    # the keys listed when the launch ended
+    host: str = LINUX                                                        # how its folder compares with the list's
+    own_tree: bool = False                                                   # its session is to have a worktree
 
 
 @dataclass(frozen=True)
@@ -57,6 +60,12 @@ class Policy(Protocol):
         """`record` before this read's merge, `rows` as placed, the launches' claims, `now` the monotonic clock."""
 
 
+def all_listed(record: Record, rows: Sequence[Row], claims: Sequence[LaunchClaim], now: float) -> frozenset[str]:
+    """The claim policy of a source that lists nothing started outside the app (`Capabilities.elsewhere` not declared):
+    whatever it lists is the app's own."""
+    return frozenset(row.key for row in rows if not row.recorded)            # all of them, each read
+
+
 def same_row(record: Record, rows: Sequence[Row]) -> frozenset[str]:
     """The keys of listed rows that carry a new conversation of an own row (a `/clear`, a `/branch`): the rows
     `model.record.continued` names (an OPEN entry this read no longer lists, last listed background under the same
@@ -72,9 +81,15 @@ def launch_claimed(claims: Sequence[LaunchClaim], rows: Sequence[Row], now: floa
     for claim in claims:                                                     # each launch that found none
         if now > claim.until:                                                # its time is up
             continue                                                         # it claims nothing
-        out |= {row.key for row in rows if row.kind == "background" and row.cwd == claim.cwd and not row.recorded
-                and row.key not in claim.known}                              # new in its folder since it ended
+        out |= {row.key for row in rows if row.kind == "background" and same(row.cwd, claim.cwd, claim.host)
+                and not row.recorded and row.key not in claim.known}         # new in its folder since it ended
     return frozenset(out)                                                    # the launches' rows
+
+
+def baseline(rows: Sequence[Row]) -> tuple[frozenset[str], frozenset[str]]:
+    """A whole read as an agent view's baseline: every listed row's key, and the keys of those with no process."""
+    listed = [row for row in rows if not row.recorded]                       # what Claude Code listed
+    return frozenset(r.key for r in listed), frozenset(r.key for r in listed if r.pid is None)  # all; stopped
 
 
 def view_claimed(view: ViewClaim, record: Record, rows: Sequence[Row], now: float) -> frozenset[str]:

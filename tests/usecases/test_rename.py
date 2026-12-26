@@ -37,6 +37,19 @@ def test_a_rename_is_the_row_s_name_the_pane_s_line_and_an_empty_label_gives_cla
     assert ok_back and name_back == "made-up text 0000000b" and label_back is None and fed == []
 
 
+def test_every_command_finds_a_session_by_the_name_that_the_person_gave_it(tmp_path):
+    # Catches: a name that the list shows and no command knows.
+    async def body():
+        rig = await three(tmp_path)
+        await rig.table.call("rename", {"session": MID, "label": "my parser"}, PAGE_CALLER)
+        found = []
+        for name in ("my parser", "made-up text 0000000b"):                  # the new one, and the one underneath
+            await rig.table.call("select", {"session": TOP}, PAGE_CALLER)
+            found.append((await rig.table.call("select", {"session": name}, PAGE_CALLER))["ok"] and rig.hub.view.selected)
+        return found
+    assert asyncio.run(body()) == [MID, MID]
+
+
 def test_a_label_out_of_bounds_is_refused_in_words_and_nothing_changes(tmp_path):
     # Catches: a label of another row's id or name, or one `claude` reads as an option, accepted.
     async def body():
@@ -72,9 +85,9 @@ async def woken(rig, key: str) -> list:
     return resumed(rig)                                                      # what ran
 
 
-def test_a_wake_passes_the_label_as_name_and_an_unlabelled_one_passes_none(tmp_path):
-    # Catches: a woken session that loses its label to Claude Code's name, or a `--name` passed with no
-    # label (another name than the conversation's own).
+def test_a_wake_passes_the_label_as_name_and_an_unlabelled_one_its_own(tmp_path):
+    # Catches: a woken session that loses its label to Claude Code's name, or one without a label that wakes under
+    # another name than the conversation's own.
     async def body():
         named = await restarted(tmp_path / "a", before(), after())           # L asleep
         named.adapters.process_end.cli = named.cli
@@ -89,7 +102,8 @@ def test_a_wake_passes_the_label_as_name_and_an_unlabelled_one_passes_none(tmp_p
     labelled, unlabelled = asyncio.run(body())
     assert labelled == [(["claude", "--resume", SID_L, "--bg", "--name", "asleep one", "--settings", DARK],
                          "/home/user/project-9")]
-    assert unlabelled == [(["claude", "--resume", SID_L, "--bg", "--settings", DARK], "/home/user/project-9")]
+    assert unlabelled == [(["claude", "--resume", SID_L, "--bg", "--name", "made-up text 0000000c", "--settings", DARK],
+                           "/home/user/project-9")]
 
 
 def test_a_bring_of_a_labelled_row_passes_its_label_as_name(tmp_path):

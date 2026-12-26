@@ -12,16 +12,19 @@ reader's entries together, each in its group (`notices.py` prints the groups in 
   states and no text (the wheel carries none);
 - `frozen`: the frozen backend's own parts (PyInstaller, its hooks, CPython, the C libraries beside them), named with
   their versions; their texts are read from the build image, not here;
+- `console`: the two files of a terminal's library that one system's list brings (`CONSOLE`, a package whose own code is
+  not carried), with their own project's licence text (`packaging/licences/microsoft-terminal-LICENSE.txt`); none in
+  another list;
 - `shell`: the desktop window's production packages, from `shell/package-lock.json` (its `license` field); a package
   that ships no licence file (`NO_FILE`, the licence its lock states) gets the MIT terms taken from a vendored MIT
   text, with no copyright line (none was read for it);
 - `electron`: Electron and the Chromium it embeds, whose own two files ship beside the executable;
 - `page`: the terminal widget vendored in `ade/web/vendor` (its table in `VENDOR.md`, its `LICENSE-*` files) and the
-  icons (Lucide: the first comment of `ade/web/js/lucide.js`, read whole);
+  icons (Lucide: the first comment of `ade/web/js/line_signs.js`, read whole);
 - `palette`: the source the `dark` palette names in `ade/model/palette.py`, with that source's own licence text
   (`packaging/licences/vscode-LICENSE.txt`, a copy kept in the tree);
 - `wordmark`: the typeface the wordmark's letters are drawn from, with its own licence text
-  (`packaging/licences/tenor-sans-OFL.txt`); no font file is distributed.
+  (`packaging/licences/tenor-sans-OFL.txt`); no package holds its file, the website does (`site/fonts/`).
 No network, no clock, no randomness.
 """
 import importlib.metadata                                                    # installed packages, by their metadata
@@ -35,10 +38,14 @@ from typing import NamedTuple                                                # e
 REPO = Path(__file__).resolve().parents[1]                                   # the repository's root
 REQUIREMENTS = REPO / "packaging" / "requirements.txt"                       # the frozen backend's pins
 BUILD_ONLY = ("altgraph", "packaging", "pyinstaller", "pyinstaller-hooks-contrib", "setuptools")  # never shipped
+BUILD_ONLY_ELSEWHERE = ("macholib", "pefile", "pywin32-ctypes")              # the freezer's own on two other systems
+CONSOLE = "pywinpty"                                                         # carried for two files of it alone:
+CONSOLE_FILES = ("conpty.dll", "OpenConsole.exe")                            # Microsoft's, in its folder `winpty`
 LICENCE_NAME = re.compile(r"^(LICEN[CS]E|COPYING|NOTICE)", re.IGNORECASE)    # the files copied, by base name
 PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s\\;]+)", re.MULTILINE)  # `name==version` at a line's start
 VENDORED = re.compile(r"^\| `(@xterm/[\w-]+)` \| ([\w.-]+) \| ([\w.-]+) \|", re.MULTILINE)  # VENDOR.md's table rows
 NOT_HERE = "licence text: see the package's own file"                        # a part whose text is not read here
+BESIDE = "beside the executable in each package"                             # where Electron's two files lie
 NO_FILE = {"lazy-val": "MIT"}                                                # no licence file → the lock's licence
 LICENCES = REPO / "packaging" / "licences"                                   # licence texts kept in the tree
 _SBOM = importlib.util.spec_from_file_location("haides_notices_sbom", Path(__file__).with_name("notices_sbom.py"))
@@ -129,12 +136,37 @@ def python_entries(site: "Path | None", pinned: "dict[str, str]") -> "list[Entry
     the crates its wheel's SBOMs list (group `crates`)."""
     by_name = installed(site)                                                # what is installed
     entries = []                                                             # one per pin
-    for name in sorted(n for n in pinned if n not in BUILD_ONLY):            # the runtime closure
-        dist = by_name.get(name)                                             # installed, or not
+    for name in sorted(n for n in pinned if n not in BUILD_ONLY + BUILD_ONLY_ELSEWHERE):  # the runtime closure
+        dist, whole = by_name.get(name), name != CONSOLE                     # installed, or not; its own code carried
         entries.append(Entry("python", name, dist.version if dist else "", _stated_licence(dist) if dist else "",
-                             _texts(dist) if dist else ()))                  # as installed
-        entries += [Entry("crates", *crate[:3], (), crate.note) for crate in (sbom.entries(dist) if dist else [])]
+                             _texts(dist) if dist else (),                   # as installed
+                             "" if whole else f"none of its own code: {' and '.join(CONSOLE_FILES)} alone"))
+        entries += [Entry("crates", *crate[:3], (), crate.note) for crate in (sbom.entries(dist) if dist and whole else [])]
     return entries                                                           # by name
+
+
+def stated_version(data: bytes) -> str:
+    """The `FileVersion` a program or a library of that system states of itself (text of two bytes a letter, ended by
+    a zero, after the name filled to four bytes); "" when it states none."""
+    name = "FileVersion".encode("utf-16-le") + b"\0\0"                       # as the resource writes it
+    at = data.find(name)                                                     # its first place
+    if at < 0:                                                               # no such resource
+        return ""                                                            # nothing said
+    words = data[at + len(name):at + len(name) + 80].decode("utf-16-le", "ignore").lstrip("\0")  # past the filling
+    return words.split("\0", 1)[0]                                           # up to its end
+
+
+def console_entries(site: "Path | None", pinned: "dict[str, str]", licence: str) -> "list[Entry]":
+    """The two files a list with `CONSOLE` brings, at the version the installed library states, with `licence` (their
+    project's LICENSE, whole); [] for a list without it."""
+    if CONSOLE not in pinned:                                                # most systems
+        return []                                                            # nothing carried
+    dist = installed(site).get(CONSOLE)                                      # the package, or absent
+    file = Path(str(dist.locate_file(f"winpty/{CONSOLE_FILES[0]}"))) if dist else None  # the library
+    version = stated_version(file.read_bytes()) if file and file.is_file() else ""  # as it says itself
+    return [Entry("console", " and ".join(CONSOLE_FILES), version, "MIT",    # the project's own licence
+                  (LicenceText("LICENSE (microsoft/terminal)", lf(licence)),),
+                  f"as the wheel of {CONSOLE} {pinned[CONSOLE]} carries them, in the frozen backend's _internal folder")]
 
 
 def frozen_entries(pinned: "dict[str, str]", containerfile: str) -> "list[Entry]":
@@ -176,16 +208,17 @@ def shell_entries(lock: dict, mit: str) -> "list[Entry]":
     return entries                                                           # sorted again by render
 
 
-def electron_entry(lock: dict) -> Entry:
-    """Electron, by the version the shell's lock pins, with the Chromium it embeds; its two files named."""
+def electron_entry(lock: dict, place: str = BESIDE) -> Entry:
+    """Electron, by the version the shell's lock pins, with the Chromium it embeds; its two files named, and where in a
+    package they lie (`place`)."""
     version = lock.get("packages", {}).get("node_modules/electron", {}).get("version", "")  # the pinned one
     return Entry("electron", "electron", version, "see its own files", (),
-                 "LICENSE.electron.txt and LICENSES.chromium.html, beside the executable in each package")
+                 f"LICENSE.electron.txt and LICENSES.chromium.html, {place}")
 
 
 def page_entries(vendor: Path, lucide: str) -> "list[Entry]":
     """The terminal widget's three packages (VENDOR.md's table, each `LICENSE-<name>` beside it) and Lucide's icons
-    (the first comment of lucide.js, its version from the words after it)."""
+    (the first comment of line_signs.js, its version from the words after it)."""
     entries = []                                                             # the four
     for name, version, licence in VENDORED.findall((vendor / "VENDOR.md").read_text(encoding="utf-8")):  # the table
         file = vendor / f"LICENSE-{name.rsplit('/', 1)[-1]}"                 # `LICENSE-xterm`, …
@@ -210,22 +243,25 @@ def palette_entry(palette: str, licence: str) -> Entry:
 
 def wordmark_entry(ofl: str) -> Entry:
     """The typeface the wordmark's letters are drawn from, with its own licence text, `ofl` (its OFL.txt, whole); no
-    font file is distributed."""
+    package holds the font's file, the website does."""
     return Entry("wordmark", "Tenor Sans", "", "SIL Open Font License 1.1",       # as its OFL.txt names it
                  (LicenceText("OFL.txt (Tenor Sans)", lf(ofl)),),            # the font's own text, whole
-                 "the wordmark's letters are outlines drawn from it; no font file is distributed")
+                 "the wordmark's letters are outlines drawn from it; no package holds the font's file, "
+                 "the website serves it")
 
 
-def gather(site: "Path | None" = None, requirements: Path = REQUIREMENTS) -> "list[Entry]":
-    """Every entry, from the repository's own files and the installed packages (`site`, or the interpreter's)."""
+def gather(site: "Path | None" = None, requirements: Path = REQUIREMENTS, place: str = BESIDE) -> "list[Entry]":
+    """Every entry, from the repository's own files and the installed packages (`site`, or the interpreter's); `place`
+    says where in a package Electron's two files lie."""
     pinned = pins(requirements.read_text(encoding="utf-8"))                  # the frozen backend's pins
     lock = json.loads((REPO / "shell" / "package-lock.json").read_text(encoding="utf-8"))  # the shell's
     vendor = REPO / "ade" / "web" / "vendor"                                 # the terminal widget
     mit = (vendor / "LICENSE-xterm").read_text(encoding="utf-8")             # a vendored MIT text, for its terms
     return [*python_entries(site, pinned),                                   # the backend's libraries, their crates
             *frozen_entries(pinned, (REPO / "packaging" / "Containerfile").read_text(encoding="utf-8")),
-            *shell_entries(lock, mit), electron_entry(lock),                 # the desktop window's
-            *page_entries(vendor, (REPO / "ade" / "web" / "js" / "lucide.js").read_text(encoding="utf-8")),
+            *console_entries(site, pinned, (LICENCES / "microsoft-terminal-LICENSE.txt").read_text(encoding="utf-8")),
+            *shell_entries(lock, mit), electron_entry(lock, place),          # the desktop window's
+            *page_entries(vendor, (REPO / "ade" / "web" / "js" / "line_signs.js").read_text(encoding="utf-8")),
             palette_entry((REPO / "ade" / "model" / "palette.py").read_text(encoding="utf-8"),
                           (LICENCES / "vscode-LICENSE.txt").read_text(encoding="utf-8")),  # the palette's source
             wordmark_entry((LICENCES / "tenor-sans-OFL.txt").read_text(encoding="utf-8"))]  # the wordmark's letters

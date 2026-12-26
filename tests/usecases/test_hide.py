@@ -9,7 +9,7 @@ import asyncio                                                               # t
 
 import pytest                                                                # the failures of a stop
 
-from ade.adapters.claude_cli import CliError, CliResult, CommandLine         # a stop that cannot start
+from ade.model.command_line import CliError, CliResult, CommandLine          # a stop that cannot start
 from ade.model.record import HIDDEN, OPEN, Record                            # the states; the record
 from ade.usecases.commands.table import PAGE_CALLER, Caller, Via             # who calls
 from tests.usecases.rig import Rig, Sink, entry, interactive                 # the real wiring over the fakes
@@ -154,13 +154,13 @@ def test_hide_is_refused_while_the_row_s_wake_runs_and_a_pid_row_is_refused_in_w
         rig = await restarted(tmp_path, before(), after())                   # L asleep
         rig.adapters.process_end.cli = rig.cli
         rig.join()
-        gate, resume = asyncio.Event(), rig.cli.resume                       # the wake held at its resume
+        gate, resume = asyncio.Event(), rig.cli.run_resume                   # the wake held at its resume
 
-        async def held(session_id, cwd, settings):
+        async def held(line):
             """Held until the test lets it go."""
             await gate.wait()
-            return await resume(session_id, cwd, settings)
-        rig.cli.resume = held
+            return await resume(line)
+        rig.cli.run_resume = held
         await rig.table.call("select", {"session": L, "now": True}, PAGE_CALLER)  # the wake starts
         await rig.settle()
         during = await rig.table.call("hide", {"session": L}, PAGE_CALLER)
@@ -198,4 +198,4 @@ def test_hide_from_the_control_endpoint_inside_the_quiet_period_is_refused_as_a_
         page = rig.terminal.join(Sink())                                     # one page
         rig.terminal.report(page, "input", False)                            # the person pressed a key
         return await rig.table.call("hide", {"session": MID}, OUTSIDE), stops(rig)
-    assert asyncio.run(body()) == ({"ok": False, "error": "the person is typing: inside the quiet period"}, [])
+    assert asyncio.run(body()) == ({"ok": False, "error": "the person is at the keys of HAIDES now: try again in a few seconds"}, [])

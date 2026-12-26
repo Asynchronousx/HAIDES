@@ -1,9 +1,10 @@
-// The settings panel, in three groups named after what they change and one «More»: Look (`Theme` and `Font`, one row
-// each that opens its list in place; `Text size`, `Zoom`: `js/settings_look`), Alerts (notifications with the
-// browser's permission, Sound: `js/settings_alerts`), Start (`Open on`: three buttons, «start screen» first, the
-// person's setting `start`, built here), then «More» in a box of its own, closed at every opening, that opens a second
-// box with the rows set once (Corners … the keys switch, the import: `js/settings_more`); then the refusal's line,
-// the rule and the foot (the account is the top bar's, `js/account_menu`). Every row has one shape: its word
+// The settings panel, in groups named after what they change and one «More»: Look (`Theme` and `Font`, one row
+// each that opens its list in place; `Style`, `Text size`, `Zoom`: `js/settings_look`), Alerts (notifications with the
+// browser's permission, Sound: `js/settings_alerts`), Sessions (how their list looks: `js/settings_sessions`),
+// Remote typing and control (who leads the others: `js/settings_control`), Accounts (a line for each, what can be done about it, one more:
+// `js/settings_accounts`), then «More» in a box of its own, closed at every opening, that opens a second
+// box with the rows set once (Open on, Corners … the edge peek, the import: `js/settings_more`); then the refusal's
+// line, the rule and the foot. Every row has one shape: its word
 // at the left, its value or its buttons at the right; each value chosen drawn by the panels' one rule (panel.css).
 // Each choice sends its command at once.
 // It takes the centre pane like the new-session panel (which panel is open is local to the page). What it
@@ -13,23 +14,30 @@
 // Its small builders are `js/settings_builders`; each group module builds and draws its rows, handed `send`, the
 // values and the reads; this module keeps the panel's life, `send`, the keys, and assembles them.
 import { sendCommand } from "./api.js";                              // the one way out
+import { write } from "./aria.js";                                   // what a reader is told
 import { refused } from "./keymenu.js";                              // a refusal's words, the command named once
+import { giveBack, lend } from "./keys_here.js";                    // who had the keys gets them back
+import * as accounts from "./settings_accounts.js";                  // the accounts
 import * as alerts from "./settings_alerts.js";                      // notifications, Sound
-import * as lookGroup from "./settings_look.js";                     // Theme, Font, Text size, Zoom
+import * as control from "./settings_control.js";                    // who may lead the others
+import * as fontGone from "./settings_font_gone.js";                 // the font set is not installed
+import * as lookGroup from "./settings_look.js";                     // Theme, Style, Font, Text size, Zoom
 import * as more from "./settings_more.js";                          // «More» and the rows set once
-import { box as group, button, div, head, row, said } from "./settings_builders.js";  // its small builders
+import * as sessions from "./settings_sessions.js";                  // how the list of sessions looks
+import { box as group, button, div, head, said } from "./settings_builders.js";  // its small builders
 import { span } from "./look.js";                                    // the look's small builders
+import { tell } from "./told.js";                                    // the line a screen reader hears
 
 let region = null;                                                   // `#panel`, while this panel is open
 let parts = null;                                                    // the panel's elements
 let last = null;                                                     // the last pushed state
 let reads = {};                                                      // the answers of `themes`, `fonts`, `profiles`
-const START = [["start_screen", "start screen"], ["as_left", "as I left it"],  // `Open on`: values, words, in order
-  ["session_alone", "session alone"]];
 let kindAtOpen = null;                                               // the palette's kind when the panel opened
 
 document.addEventListener("ade:panel-shown", (event) => {            // another panel took the centre
-  if (region && event.detail !== null && event.detail !== "settings") region = parts = null;  // this one is gone
+  if (!region || event.detail === null || event.detail === "settings") return;  // not open, or this one
+  region = parts = null;                                             // this one is gone
+  accounts.close();                                                  // and what it had half done
 });
 
 /**
@@ -37,6 +45,7 @@ document.addEventListener("ade:panel-shown", (event) => {            // another 
  * @param {HTMLElement} el the `#panel` region
  */
 export function open(el) {
+  lend();                                                            // who has the keys gets them back
   region = el;                                                       // the panel's place
   reads = {};                                                        // asked again at each opening
   kindAtOpen = last ? last.settings.kind : null;                     // to say when a change of kind needs restarts
@@ -44,15 +53,15 @@ export function open(el) {
   region.replaceChildren(parts.box);                                 // drawn
   region.hidden = false;                                             // shown
   showTitle("settings", "Settings");                                 // it takes the centre and names it
-  parts.box.focus();                                                 // Esc closes it
+  parts.box.focus({ preventScroll: true }); region.scrollTop = 0;    // Esc closes it; from its top
   for (const name of ["themes", "fonts", "profiles"]) ask(name);     // the three reads
   draw();                                                            // what is known now
 }
 
 /**
- * Hide the panel and give the centre pane back. Its own Esc and buttons give the focus to the terminal; an action
- * that leaves for something else (`js/panels`) closes it without moving the focus.
- * @param {boolean} [focus] give the focus to the terminal (left out: yes)
+ * Hide the panel and give the centre pane back. Its own Esc and buttons give the keys back where they were as it opened;
+ * an action that leaves for something else (`js/panels`) closes it without moving them.
+ * @param {boolean} [focus] give the keys back (left out: yes)
  * @returns {boolean} whether it was open
  */
 export function close(focus = true) {
@@ -61,7 +70,8 @@ export function close(focus = true) {
   region.replaceChildren();                                          // nothing left behind
   showTitle(null, "");                                               // the centre comes back
   region = parts = null;                                             // closed
-  if (focus) document.dispatchEvent(new CustomEvent("ade:focus", { detail: "terminal" }));  // back to the session
+  accounts.close();                                                  // nothing of it goes on
+  if (focus) giveBack();                                             // where they were
   return true;                                                       // it was open
 }
 
@@ -92,17 +102,18 @@ function build() {
   const box = div("panel-settings");                                 // one centred column
   const problems = div("settings-problems");                         // a file the start could not use
   box.tabIndex = -1;                                                 // takes the keys (Esc)
+  write(box, { role: "group", "aria-labelledby": "pane-title" });    // named as the panel is
   box.addEventListener("keydown", onKey);                            // Esc closes
-  const openOn = row("Open on");                                     // the person's setting `start`
   const refusal = div("problem settings-said");                      // a refusal, as written
   const foot = div("settings-foot");                                 // `esc close` … the dim line
   foot.append(button("act cancel", "esc close", () => close()), span("spacer"),
-    span("dim", "applies at once · kept for the next start"));       // the panel's words
-  box.append(problems, head("Look"), group("look", ...lookGroup.build(send, () => last.settings.values, draw,
-    kindAtOpen)), head("Alerts"), group("alerts", ...alerts.build(send, draw)),  // the groups, in order
-    head("Start"), group("start", openOn.box), ...more.build(send, draw, () => ask("themes")),  // «More», closed
+    span("dim", "applies at once and is kept for the next start"));       // the panel's words
+  const look = fontGone.withLine(lookGroup.build(send, () => last.settings.values, draw, kindAtOpen));
+  box.append(problems, head("Look"), group("look", ...look.rows), head("Alerts"), group("alerts", ...alerts.build(send, draw)),  // the groups, in order
+    ...sessions.build(send), ...control.build(send), head("Accounts"), accounts.build(box),  // each account, one more
+    ...more.build(send, draw, () => ask("themes")),  // «More», closed
     refusal, div("rule rule-last"), foot);                           // the refusal's line; the foot
-  return { box, problems, openOn, said: refusal };                   // by name
+  return { box, problems, said: refusal, gone: look.el };                           // by name
 }
 
 /**
@@ -112,37 +123,44 @@ function draw() {
   if (!parts || !last) return;                                       // closed, or nothing pushed yet
   const values = last.settings.values;                               // as the backend checked them
   parts.problems.replaceChildren(...last.settings.problems.map((p) => said("", p.message)));  // while they last
-  lookGroup.draw(values, reads, last.settings.kind);                 // Theme, Font, Text size, Zoom
+  lookGroup.draw(values, reads, last.settings.kind);                 // Theme, Style, Font, Text size, Zoom
+  fontGone.draw(parts.gone, values.font, reads.fonts);               // under Font, while it is not there
   alerts.draw(values);                                               // notifications, Sound
-  parts.openOn.end.replaceChildren(...START.map(([value, word]) =>   // `Open on`, drawn as Corners is
-    button(`settings-btn${values.start === value ? " chosen" : ""}`, word,
-      () => send("setting", { name: "start", value }))));            // the person's setting, pushed back
-  more.draw(values, last.driving, reads.profiles);                   // «More» and what it holds
+  sessions.draw(values);                                             // how the list looks
+  control.draw(values);                                              // who may lead
+  accounts.draw();                                                   // each account, as pushed
+  more.draw(values, reads.profiles);                                 // «More» and what it holds
 }
 
 /**
  * Send one change; a refusal is said on the panel's line, an acceptance clears it (the push draws the rest).
- * @param {string} name `palette`, `font`, `size`, `zoom-in`, `zoom-out`, `corners`, `colours`, `edge-peek`, `setting` or
- *   `keys-switch`
+ * @param {string} name `palette`, `style`, `font`, `size`, `zoom-in`, `zoom-out`, `corners`, `edge-peek` or
+ *   `setting`
  * @param {object} args its arguments
+ * @returns {Promise<object>} the answer, for what a group says besides
  */
 function send(name, args) {
   const sent = name === "palette" ? sendCommand("palette", args) : name === "font" ? sendCommand("font", args)
     : name === "size" ? sendCommand("size", args) : name === "zoom-in" ? sendCommand("zoom-in", args)
       : name === "zoom-out" ? sendCommand("zoom-out", args) : name === "corners" ? sendCommand("corners", args)
-        : name === "colours" ? sendCommand("colours", args)          // «Coloured labels»
         : name === "edge-peek" ? sendCommand("edge-peek", args)      // the edge peek
-        : name === "setting" ? sendCommand("setting", args)          // the person's settings
-          : sendCommand("keys-switch", args);                        // literal names: the guard reads each
-  sent.then((answer) => { if (parts) parts.said.textContent = answer.ok ? "" : refused(name, answer.error); });  // once
+          : name === "style" ? sendCommand("style", args)            // how the signs are drawn
+            : sendCommand("setting", args);                          // literal names: the guard reads each
+  sent.then((answer) => {                                            // once
+    if (!parts) return;                                              // closed meanwhile
+    parts.said.textContent = answer.ok ? "" : refused(name, answer.error);  // on the panel's line
+    tell(parts.said.textContent);                                    // and heard
+  });
+  return sent;
 }
 
 /**
- * The panel's keys: Esc closes it; Enter in a field is that field's own.
+ * The panel's keys: Esc closes it, ↓ ↑ ↵ are the accounts'; Enter in a field is that field's own.
  * @param {KeyboardEvent} event the key
  */
 function onKey(event) {
   event.stopPropagation();                                           // the key map is not asked
+  if (accounts.key(event)) return;                                   // a walk, a name, a first press forgotten
   if (event.key === "Escape") { event.preventDefault(); close(); }   // `esc close`
 }
 

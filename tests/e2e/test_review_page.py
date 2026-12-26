@@ -36,7 +36,7 @@ OPEN_THEN_S = ("(async () => { const s = document.getElementById('sessions'); s.
                "const resting = t.session === '00000001' && t.kind !== 'attach'; key('Enter'); key('s'); return resting; })()")
 RECORD_SOCKETS = ("(() => { const W = window.WebSocket; window.__sockets = []; window.WebSocket = class extends W { "
                   "constructor(...a) { super(...a); window.__sockets.push(this); } }; })()")  # the page's sockets, kept
-TERM_OPEN = ("(() => window.__sockets !== undefined && document.documentElement.dataset.state === 'ready' && "
+TERM_OPEN = ("(() => window.__sockets !== undefined && document.documentElement?.dataset.state === 'ready' && "
              "window.__sockets.some((s) => s.url.endsWith('/term') && s.readyState === 1))()")  # back, its socket open
 CLOSE_TERM = "window.__sockets.find((s) => s.url.endsWith('/term')).close()"  # the terminal socket alone
 SELECT_3 = ("fetch('command', {method: 'POST', headers: {'Content-Type': 'application/json'}, "

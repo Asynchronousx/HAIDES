@@ -1,7 +1,7 @@
 """The edit mode's control on every row (the person's remark: «still missing the delete
 session button»), in headless Chrome on the fake app with the scene `waits`, the focus in the list: in the
 mode every row carries a trash after its dot (none outside it), its hint saying what it does; a first press on the
-control of a row that is NOT selected sends nothing, selects nothing and words that row `again to hide · esc`; a push
+control of a row that is NOT selected sends nothing, selects nothing and words that row `again to hide · esc cancel`; a push
 between the two presses does not cancel it; the second press sends `hide` for THAT row, which leaves the list. A
 first press is cancelled by Esc (which does nothing else), by a change of the selection, by a press elsewhere. No
 session is started.
@@ -108,8 +108,8 @@ def test_every_row_has_a_hide_control_in_the_edit_mode_pressed_twice(tmp_path, r
     assert len(selected) == 1 and all(c[2] == role["dim"] for c in seen["inside"] if c not in selected)
     # Catches: a first press that sends, selects, or is cancelled by a push; a second matched against the
     # selection (it would arm again instead of sending).
-    assert seen["once"] == [[], "waits · again to hide · esc", NEW] and seen["after_push"] == "waits · again to hide · esc"
+    assert seen["once"] == [[], "waits again to hide · esc cancel", NEW] and seen["after_push"] == "waits again to hide · esc cancel"
     assert seen["twice"] == [[["hide", {"session": FLIP}]], NEW]
     # Catches: Esc that also leaves the mode, a selection change or a press elsewhere that leaves the press armed.
-    assert seen["esc"] == ["waits · again to hide · esc", "waits", True]     # at rest: the folder alone
+    assert seen["esc"] == ["waits again to hide · esc cancel", "waits", True]     # at rest: the folder alone
     assert seen["moved"] == "waits" and seen["elsewhere"] == "waits" and seen["sent"] == []

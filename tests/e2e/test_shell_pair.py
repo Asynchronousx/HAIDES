@@ -130,11 +130,11 @@ def test_a_close_pressed_twice_ends_its_shell_and_the_other_takes_the_width(tmp_
     and the keys; a second press after the time arms again; the last one ended closes the drawer."""
     seen = run_pair(tmp_path, request, ("shell_pair",), close_checks)        # one run
     # catches a «✕» that ends at its first press, or arms without saying so
-    assert seen["armed"] == "again to end this shell · esc" and seen["armed_slots"] == "0,1"
+    assert seen["armed"] == "again to end this shell · esc cancel" and seen["armed_slots"] == "0,1"
     assert seen["one"] == "one" and seen["width"] > 0                        # catches a half left empty
     assert seen["focus"] == "first"                                          # catches the keys lost with the shell
     # catches a second press counted after the time (an end the person did not confirm)
-    assert seen["expired"] is True and seen["rearmed"] == "again to end this shell · esc"
+    assert seen["expired"] is True and seen["rearmed"] == "again to end this shell · esc cancel"
     assert seen["rearmed_slots"] == "0"
     assert seen["closed"] == "closed"                                        # catches a drawer left open on no shell
 

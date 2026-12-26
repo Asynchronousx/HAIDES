@@ -21,7 +21,7 @@ from tests.fakes.scenes.bring import BUSY, HERE, PID_ONLY                    # t
 
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
 WORDS = "bring it here"                                                      # the control
-ARMED = "again to end it there and continue it here · an answer it is still writing is lost · esc"
+ARMED = "again to end it there and continue it here: an answer it is still writing is lost · esc cancel"
 WHERE = """(() => { const a = document.activeElement; if (!a) return null; if (a.closest('#term')) return 'terminal';
   if (a.closest('#sessions')) return 'list'; if (a.closest('#panel')) return 'panel'; return a.id || a.tagName; })()"""
 CONTROL = """(() => { const c = document.querySelector('.pane-card-control');
@@ -115,6 +115,7 @@ async def checks(person, _app) -> dict:
     """The control's checks, then the pending `restart`'s."""
     seen = {}                                                                # what was found
     await unfolded(person)                                                   # the manager, the focus in the list
+    assert (await command(person.page, "widths", {"bar": 330}))["ok"]        # the count has its room (`NEUTRAL`)
     await control_checks(person, seen)                                       # the card's control
     await restart_checks(person, seen)                                       # the key map's own press, as before
     return seen                                                              # for the assertions
@@ -138,6 +139,6 @@ def test_the_cards_control_arms_and_cancels_and_sends_nothing(tmp_path, request)
     assert seen["time"] == {"control": words, "sent": []}                    # the five seconds
     # Catches: the pointer rule cancelling a pending restart (it cancels a pending bring only), or another key that
     # does not cancel it.
-    assert seen["restart_once"].endswith("r again to restart · esc")
+    assert seen["restart_once"].endswith("r again to restart · esc cancel")
     assert seen["restart_pointer"] == [seen["restart_once"], "list"]
-    assert not seen["restart_key"][0].endswith("again to restart · esc") and seen["restart_key"][1] == []
+    assert not seen["restart_key"][0].endswith("again to restart · esc cancel") and seen["restart_key"][1] == []

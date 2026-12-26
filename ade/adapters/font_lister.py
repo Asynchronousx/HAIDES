@@ -1,8 +1,11 @@
-"""The only module that runs `fc-list` (guard): the installed monospace families.
+"""The only module that runs `fc-list` and `fc-match` (guard): the installed monospace families, and the one the system
+draws where a program asks for «monospace».
 
 `fc-list` prints one line per font file, each the file's family names separated by commas, with `\\`, `-`, `:` and
 `,` inside a name escaped by a backslash (fontconfig's unparse). A missing `fc-list` is None (the panel offers a
-free-text field); one that fails, hangs or prints something unreadable is a `FontListError` with its raw output.
+free-text field); one that fails, hangs or prints something unreadable is a `FontListError` with its raw output. A font
+file of several weights (a variable one) carries no spacing, so that `fc-list` leaves it out: the system's own monospace
+is often such a one, and is added by the name `fc-match` gives it.
 """
 from __future__ import annotations
 
@@ -12,6 +15,7 @@ from ade.adapters import _process                                            # b
 
 EXECUTABLE = "fc-list"                                                       # found on the PATH, or absent
 ARGS = (":spacing=mono", "family")                                           # monospace families only
+MATCH = ("fc-match", "-f", "%{family}", "monospace")                         # the system's own, by its name
 _TIMEOUT_S, _MAX_BYTES = 10.0, 4 * 1024 * 1024                               # a font cache rebuild can take seconds
 
 
@@ -59,4 +63,16 @@ class FontLister:
             raise FontListError(str(failed), failed.raw) from failed         # typed, with the raw output
         if text is None:                                                     # no fc-list on this machine
             return None                                                      # the free-text field
-        return _sorted_unique(name for line in text.splitlines() for name in _names(line))  # [] only when none
+        listed = [name for line in text.splitlines() for name in _names(line)]  # each file's
+        system = await self.system_monospace()                               # listed by its spacing too, or not
+        return _sorted_unique([*listed, *([system] if system else [])])      # once; [] only when none
+
+    async def system_monospace(self) -> str | None:
+        """The family drawn where «monospace» is asked for; None when the machine does not say it: the list is as good
+        without it."""
+        try:
+            said = await _process.output_text(MATCH, _TIMEOUT_S, _MAX_BYTES)  # read-only
+        except _process.Failed:                                              # ran, and gave no name
+            return None
+        names = [name.strip() for name in (said or "").split(",") if name.strip()]  # not escaped here, unlike a list's
+        return names[0] if names else None                                   # its first name: the family's own

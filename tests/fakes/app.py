@@ -30,7 +30,7 @@ from ade import launcher                                                     # t
 from ade.adapters.clock import Clock                                         # the real clock: timers must run
 from ade.adapters.pty_bridge import Pty                                      # the real pty adapter
 from ade.adapters.control_file import ControlFile                            # no fake: the real class
-from ade.adapters import hosted                                              # no fake: the host's real reader
+from ade.adapters import hosted                                              # no fake: this host's reader of the owner
 from tests.fakes.browser import FakeBrowser                                  # opens nothing
 from tests.fakes.claude_cli import FakeClaudeCli                             # replays the fixture's list
 from tests.fakes.clock import FakeClock                                      # stands still
@@ -70,15 +70,25 @@ def fake_adapters(root: Path, on_open: Callable[[str], None] | None = None,
         new_pty=FakePty, store=FakeSettingsStore(), transcripts=FakeTranscriptReader(), git=FakeGitReader(),
         fs=FakeFsReader(str(root / "checkout")), watch=FakeFsWatch(), highlighter=FakeHighlighter(),
         fonts=FakeFontLister(), profiles=FakeTerminalProfiles(), control=ControlFile(env),
+        parents=importlib.import_module("tests.fakes.parents").FakeParents(),
         clients=importlib.import_module("tests.fakes.attach_clients").FakeAttachClients(),
         seen=importlib.import_module("tests.fakes.seen_store").FakeSeenStore(),  # `seen.json` in memory
         diff_seen=importlib.import_module("tests.fakes.diff_seen_store").FakeDiffSeenStore(),  # `diff_seen.json` too
         ready=importlib.import_module("tests.fakes.ready_store").FakeReadyStore(),  # `ready.json` too
+        first=importlib.import_module("tests.fakes.first_offer_file").FakeFirstOfferFile(),  # `first_offer.json` too
+        lead=importlib.import_module("tests.fakes.lead_file").FakeLeadFile(),  # `lead.json`
+        carry=importlib.import_module("tests.fakes.carry_file").FakeCarryFile(),  # `carry.json` too
+        lines=importlib.import_module("tests.fakes.lines_file").FakeLinesFile(),  # `lines.json` too
+        groups=importlib.import_module("tests.fakes.groups_file").FakeGroupsFile(),  # `groups.json` too
         record=importlib.import_module("tests.fakes.record_store").FakeRecordStore(),  # `record.json` in memory (302721)
+        added=importlib.import_module("tests.fakes.sources_store").FakeSourcesStore(),  # `sources.json` in memory
+        places=importlib.import_module("tests.fakes.sources_store").FakeSourcesStore(),  # `places.json`, the same
+        starts=importlib.import_module("tests.fakes.starts_store").FakeStartsStore(),  # `starts.json` in memory
+        accounts=importlib.import_module("tests.fakes.accounts").FakeAccounts(),  # one more account, nothing behind it
         dialog=importlib.import_module("tests.fakes.folder_dialog").FakeFolderDialog(),  # none here
         process_end=importlib.import_module("tests.fakes.process_end").FakeProcessEnd(),  # signals nothing
         claim=importlib.import_module("tests.fakes.own").all_but(),          # every row own but a scene's strangers
-        peer=hosted.peer(),                                                  # the real account check, the host's
+        peer=hosted.peer(),                                                  # the real account check, this host's
         default_app=FakeDefaultApp(on_opened),                               # opens nothing, keeps the paths
         forks=importlib.import_module("tests.fakes.fork_source").FakeForkSource())  # no job file unless a scene's
 
@@ -173,6 +183,8 @@ def main(argv: "list[str] | None" = None) -> int:
     try:
         for prepare in prepares:                                             # in the order given
             prepare(adapters, root)                                          # the scene's fakes
+        adapters.store.settings.setdefault("quick_commands", "always")       # the key menu always there, for the checks
+                                                                             # that read it (a person's: when asked)
         return launcher.run(launcher.build(adapters))                        # the real server, the real page
     finally:
         launcher.LAYER_PACKAGE = kept                                        # given back (a caller in this process)

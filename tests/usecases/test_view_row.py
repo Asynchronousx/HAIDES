@@ -262,8 +262,8 @@ def test_agent_view_close_is_a_persons_command(tmp_path):
         await shown(rig)                                                     # the view open
         answer = await close(rig, OUTSIDE)                                   # from the control endpoint
         return answer, place(rig), pane(rig)["kind"]
-    assert asyncio.run(body()) == ({"ok": False, "error": "agent-view-close: a person's command, refused at the "
-                                    "control endpoint"}, pushed(), "agents")  # refused; nothing changed
+    assert asyncio.run(body()) == ({"ok": False, "error": "agent-view-close: only the person does this, in "
+                                    "HAIDES's window: tell them what you need, and why"}, pushed(), "agents")  # refused; nothing changed
 
 
 async def held_by_a_launch(rig, folder: str) -> dict:

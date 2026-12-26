@@ -8,7 +8,7 @@ import dataclasses                                                           # a
 import pytest                                                                # tables of cases
 
 from ade.model import ready_mark                                             # under test
-from ade.model.session import row_from_entry                                 # a row as read
+from ade.model.claude.entry import row_from_entry                            # a row as read
 
 A, B, C, D = "0000000a", "0000000b", "0000000c", "0000000d"                  # four background rows
 WORKING = {"state": "working", "status": "busy"}                             # «working»
@@ -17,7 +17,7 @@ STATES = {"working": WORKING, "your turn": YOUR_TURN,                        # e
           "needs approval": {"state": "blocked", "status": "waiting", "waitingFor": "permission prompt"},
           "asks a question": {"state": "blocked", "status": "waiting", "waitingFor": "input needed"},
           "failed": {"state": "failed"}, "stopped": {"state": "stopped"},
-          "interrupted": {"state": "working", "status": "idle"}}           # «your turn»: nothing runs
+          "interrupted": {"state": "working", "status": "idle"}}           # «at rest»: nothing runs
 LIVE = {"kind": "attach", "session": A, "alive": True}                       # the pane: a live attach of A
 
 
@@ -42,8 +42,20 @@ def test_a_turn_that_ends_while_not_looked_at_is_ready_and_one_that_ends_in_sigh
     rows = [row(A), row(B)]                                                  # both ended their turn
     assert ready_mark.after_read(frozenset(), before, rows, None) == {A, B}
     assert ready_mark.after_read(frozenset(), before, rows, A) == {B}        # A in sight: never ready
-    # Catches: an interrupted session (`working`, `idle`, a pid: «your turn») left out: it stopped, nobody looked.
-    assert ready_mark.after_read(frozenset(), {A: "working"}, [row(A, "interrupted")], None) == {A}
+
+
+def test_one_at_rest_is_ready_once_its_conversation_says_that_the_turn_is_over():
+    # Catches: a mark by a guess on one stopped with Esc; none for a turn that is over but never listed as done; one
+    # that comes back after its person looked; or one that is lost at the word «done».
+    quiet, over = row(A, "interrupted"), dataclasses.replace(row(A, "interrupted"), turn_over=True)
+    for unsure in (quiet, dataclasses.replace(quiet, turn_over=False)):      # not known; cut short
+        assert ready_mark.after_read(frozenset(), {A: "working"}, [unsure], None) == frozenset()
+    assert ready_mark.after_read(frozenset(), {A: "working"}, [over], None) == {A}
+    assert ready_mark.after_read(frozenset({A}), {A: "at rest"}, [quiet], None) == {A}  # it stays
+    assert ready_mark.after_read(frozenset(), {A: "working"}, [over], A) == frozenset()  # in sight
+    assert ready_mark.words_of([over], {A: "working"}) == {A: "working"}     # its end is yet to be told
+    assert ready_mark.words_of([over], {A: "working"}, frozenset({A})) == {A: "at rest"}  # told, or seen: never again
+    assert ready_mark.words_of([over], {A: "your turn"}) == {A: "at rest"}   # it did not work
 
 
 def test_kept_while_its_turn_lasts_and_cleared_once_looked_at():

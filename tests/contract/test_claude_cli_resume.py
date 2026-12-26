@@ -7,8 +7,9 @@ import asyncio                                                               # t
 
 import pytest                                                                # parametrised cases
 
-from ade.adapters import claude_cli as cli_module                            # its bounds
-from ade.adapters.claude_cli import ClaudeCli, CliError                      # under test
+from ade.adapters.claude import cli as cli_module                            # its bounds
+from ade.adapters.claude.cli import ClaudeCli                                # under test
+from ade.model.command_line import CliError                                  # the typed failure
 from ade.model.settings import LAUNCH_SETTINGS                               # the inline launch settings
 from tests.contract.standins import calls                                    # what the stand-in received
 from tests.contract.test_claude_cli import DARK, LIGHT, claude, world        # noqa: F401 — the fixture and the stand-in

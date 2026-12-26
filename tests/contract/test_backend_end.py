@@ -1,8 +1,8 @@
 """The adapter that ends the app's own backend (`adapters/backend_end`): its command-line rule written out
 case by case, and its signal on processes this test started itself (a Python child that sleeps, the
 adapter told to expect its command line): through a pidfd, through `os.kill` on a system without one, a process that
-does not end within the bound, and every refusal before anything is sent. The live cases run the host's own class
-(`adapters/hosted`): on the second host its kqueue and the kernel's copy of the command line.
+does not end within the bound, and every refusal before anything is sent. The processes are real, so the half asked is
+the one of the host that runs the suite; `test_second_host.py` puts the second host's in its place.
 """
 import asyncio                                                               # the adapter is async
 import os                                                                    # the test's own pids; no pidfd
@@ -12,8 +12,8 @@ import sys                                                                   # t
 
 import pytest                                                                # the cases
 
-from ade.adapters import backend_end as module                               # under test
-from ade.adapters import hosted                                              # the host's own class, live
+from ade.adapters import backend_end as module                               # under test: the rule, the first host's half
+from ade.adapters import hosted                                              # this host's half
 from ade.adapters.clock import Clock                                         # the real clock: the bound is short
 from tests.desktop_rig import child_env, own_folders                         # the test's own folders
 from tests.fakes.control_file import FakeControlFile                         # a control file in memory
@@ -79,7 +79,7 @@ def child(own, program=SLEEP) -> subprocess.Popen:
 
 def end(pid, program=SLEEP, proof=lambda: True, control=None, end_s=module.END_S):
     """One call of the adapter, run to its end."""
-    ender = type(hosted.backend_end(Clock()))(Clock(), program, end_s)       # the host's class, the real clock
+    ender = hosted.half("backend_end")(Clock(), program, end_s)              # this host's; the real clock
     return asyncio.run(ender.end(pid, proof, control or FakeControlFile()))  # no file: nothing to wait for
 
 
@@ -151,6 +151,33 @@ def test_an_unanswered_token_or_another_program_is_refused_and_nothing_is_sent(o
         with pytest.raises(ValueError, match=f"process {proc.pid} is not haides's backend: nothing was sent"):
             end(proc.pid, program=("-m", "ade"))                             # another program
         assert proc.poll() is None                                           # still running: nothing was sent
+    finally:
+        proc.kill()                                                          # this test's own
+        proc.wait()                                                          # reaped
+
+
+@pytest.mark.parametrize("argv", [
+    ["/x/.venv/bin/python", "-m", "ade", "--shell"],                         # a window's, from source
+    ["/tmp/.mount_x/resources/backend/ade", "--shell"],                      # the packaged one's
+    ["/x/My", "Apps/x.app/Contents/Resources/backend/ade", "--shell"],       # as a list that loses the boundaries has it
+])
+def test_the_backend_of_a_window_is_refused_in_words_that_say_what_ends_it(argv):
+    # Catches: «is not haides's backend» said of the very backend of the app that is open: a person with the packaged app
+    # and a run from source types `haides --stop` and reads that their app is somebody else's.
+    assert module.is_backend(argv) is False                                  # it ends with its window, never before it
+    assert module.refused(4242, argv) == ("the backend runs in the app's window (process 4242); quit the app to end it: "
+                                          "nothing was sent")
+    assert module.refused(4242, argv[:-1]) == "process 4242 is not haides's backend: nothing was sent"  # by that word alone
+    assert "is not haides's backend" in module.refused(4242, [])             # nothing to read
+
+
+def test_the_backend_of_a_window_gets_no_signal(own):
+    # Catches: the words changed and the refusal lost with them.
+    proc = child(own, (*SLEEP, "--shell"))                                   # this test's own, started as a window starts its own
+    try:
+        with pytest.raises(ValueError, match="quit the app to end it: nothing was sent"):  # each half that reads the line
+            end(proc.pid, program=("-m", "ade"))                             # what a backend by itself runs
+        assert proc.poll() is None                                           # still running
     finally:
         proc.kill()                                                          # this test's own
         proc.wait()                                                          # reaped

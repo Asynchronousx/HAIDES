@@ -27,11 +27,11 @@ OLD = {                                                                      # e
     "hicolor/512x512/apps/haides.png": "cce026e148cdc0aebd8df06616ec8c0fbef9003c362d968d71ab864c4c86a920",
     "hicolor/64x64/apps/haides.png": "beed9229266d0bbbeb5af90812e18bc9e06604e7e9d1f50d47b2cc5eddd3e5b9",
     "hicolor/scalable/apps/haides.svg": "8c65bc40d34509a2a39141860322424db8773628ad2128047b23a0efb888344b",
-    "hicolor/symbolic/apps/haides-symbolic.svg": "b3f2ac076acb0edfecbf9228de39b70a708ab8839bfb7115405d7f689e02f664",
+    "hicolor/symbolic/apps/haides-symbolic.svg": "266d0135acffde91affe628526d6762b280f5d72efae61ac17f33006bca834f9",
     "src/haides-16.svg": "a5003d05826d85f7e7b297d9e38f95eb682f41f3330288865f9f673ba24b8bfd",
     "src/haides-24.svg": "4fd1f14e5bb2538a0c64cc54c95f3e1f0fd0ea71e71cfea2159deec1f785ec30",
     "src/haides-32.svg": "b592d1ce3c26b72baf4b49dd375119b43eea3420aa82c9aef88f5f6cb3ca9105",
-    "src/haides-symbolic.svg": "b3f2ac076acb0edfecbf9228de39b70a708ab8839bfb7115405d7f689e02f664",
+    "src/haides-symbolic.svg": "266d0135acffde91affe628526d6762b280f5d72efae61ac17f33006bca834f9",
     "src/haides.svg": "8c65bc40d34509a2a39141860322424db8773628ad2128047b23a0efb888344b",
 }
 OLD_FOLDERS = ("~/.config/ade", "~/.local/share/ade", "$XDG_RUNTIME_DIR/ade", "bin/ade")  # what a document must not name

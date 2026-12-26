@@ -22,12 +22,13 @@ control character: those are refused in words.
 """
 from __future__ import annotations
 
-import os                                                                    # the file's mode, replace, unlink
+import os                                                                    # the file's mode, unlink
 import sys                                                                   # the interpreter, as invoked
 import tempfile                                                              # the temporary name beside the entry
 from pathlib import Path                                                     # the entry, the folders
 
 from ade.adapters import _process                                            # the import check, bounded
+from ade.adapters._moved import moved                                        # over the old file
 from ade.adapters.backend_start import FOLDER                                # the folder that holds the package
 from ade.adapters.env import Env                                             # the folders and the two values
 from ade.model.session import shown_path                                     # a path as `~/…` under the home
@@ -241,7 +242,7 @@ def _write(path: Path, text: str) -> None:
             handle.flush()                                                   # out of Python's buffer
             os.fsync(handle.fileno())                                        # onto the disk
         os.chmod(temporary, FILE_MODE)                                       # the desktop reads it
-        os.replace(temporary, path)                                          # whole, on one file system
+        moved(temporary, path)                                               # whole, on one file system
     except BaseException:                                                    # anything went wrong
         _unlink(Path(temporary))                                             # no temporary file left behind
         raise                                                                # the cause, as raised

@@ -61,8 +61,8 @@ async def messages(person, _app) -> dict:
     await asyncio.sleep(2.5)                                                 # half its time
     await person.key("o")                                                    # M4: cleared, said again
     seen["m4"] = await gone(page, 8)                                         # «open» twice, each emptied after
-    await command(page, "setting", {"name": "key_menu", "value": "hidden"})  # M2: the menu hidden
-    await until(page, "window.__ade.state().settings.values.key_menu === 'hidden'")
+    await command(page, "setting", {"name": "quick_commands", "value": "asked"})  # M2: the menu hidden
+    await until(page, "window.__ade.state().settings.values.quick_commands === 'asked'")
     await asyncio.sleep(0.5); await page.eval("window.__words.length = 0, 1")  # from now on
     await say_with_d_twice(person)                                           # said with the menu hidden
     seen["m2_drawn"] = await until(page, SAID, 10.0)                         # the line alone drawn

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from pathlib import Path                                                     # the app's folder
 
-from ade.adapters.claude_cli import CliResult                                # a scripted answer
+from ade.model.command_line import CliResult                                 # a scripted answer
 from tests.fakes.claude_cli import FakeClaudeCli                             # replays a list
 
 FOLDER = "/home/user/rooms"                                                  # every row's folder

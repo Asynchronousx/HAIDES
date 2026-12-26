@@ -7,8 +7,9 @@ nothing. A bring refused so shows the act on its card. No `claude` runs; every i
 """
 import asyncio                                                               # one loop per test
 
+from ade.model.claude.trust import untrusted                                 # the one detection
 from ade.model.own import claimed                                            # the real claim rule
-from ade.model.trust import OFFER, untrusted                                 # the act's words; the one detection
+from ade.model.trust import OFFER                                            # the act's words
 from ade.usecases.commands.table import PAGE_CALLER                          # the page's caller
 from tests.fakes.claude_cli import UNTRUSTED                                 # Claude Code's refusal, as printed
 from tests.fakes.trust_pty import TrustPty                                    # the fake's trust dialog

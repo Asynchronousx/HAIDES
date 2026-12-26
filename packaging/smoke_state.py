@@ -11,11 +11,11 @@ closes the window and the end with nothing left (`ended`). Added here:
   status --json` run through it with the same environment, timed, and what they print is recorded; a program that does
   not start at all ends the run as SKIPPED (exit code 3), with that evidence.
 - `--expect-kind`: `claude-absent`, `claude-not-logged-in` or `claude-too-old`. The words expected are the app's own,
-  from `ade/model/supported.py` (`verdict`, loaded from its file, pure). `<resources>/backend/ade state` must answer,
+  from `ade/model/claude/supported.py` (`verdict`, pure). `<resources>/backend/ade state` must answer,
   polled, with `terminal.card.kind` that kind, the card's title and lines those words, and `rows_problem` of kind
   `claude` with the verdict's line; the page must draw the card's words and the list's bar must say the line. Signed
   out, the person icon must say `out` with its dot drawn, and the menu, opened by a press of the mouse on the icon,
-  must say «Not signed in» and «Sign in…» (`ade/web/js/account_menu.js`).
+  must say «Not signed in» and «sign in» (`ade/web/js/account_menu.js`).
 - `--shot`: one picture through the debugging port, `Page.captureScreenshot` on the page's target: it is the page as
   Chromium draws it (HAIDES's own top bar included, it is part of the page), not Electron's window around it. The
   headless platform's screen is 1×1 unless given a size, and the window never grows past it: `SCREEN` gives 1440×900
@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import argparse                                                              # the command line
 import base64                                                                # the picture's bytes
-import importlib.util                                                        # smoke_app.py and supported.py, by path
+import importlib.util                                                        # smoke_app.py, by path
 import json                                                                  # the page's and the backend's answers
 import os                                                                    # the user id, the PATH's separator
 import shutil                                                                # which programs exist
@@ -54,11 +54,12 @@ def _load(name: str, path: Path):
 
 
 APP = _load("smoke_app", HERE / "smoke_app.py")                              # the package smoke, reused as it is
-WORDS = _load("supported", REPO / "ade" / "model" / "supported.py")          # the app's own first-run words (pure)
+sys.path.insert(0, str(REPO))                                                # the app by its name: `-I` leaves it out
+from ade.model.claude import supported as WORDS                              # noqa: E402  its first-run words (pure)
 SmokeFailed = APP.SmokeFailed                                                # one failure type for both modules
 CLAUDE_S = 60.0                                                              # each `claude` of the pre-check, at most
-SIGNED_OUT = ("Not signed in", "Sign in…")                                   # the menu's words (account_menu.js:174)
-OUT_FIELDS = {"loggedIn": False, "authMethod": "none", "apiProvider": "firstParty"}  # claude_cli.SIGNED_OUT
+SIGNED_OUT = ("Not signed in", "sign in")                                    # the menu's words (account_menu.js:174)
+OUT_FIELDS = {"loggedIn": False, "authMethod": "none", "apiProvider": "firstParty"}  # claude/cli.SIGNED_OUT
 SCREEN = "--ozone-override-screen-size=1440,900"                             # the headless platform's screen is 1×1
 # without it, and the window takes the work area's size (window_state.js:141): a Chromium switch of that platform
 PROBE = """(() => {
@@ -207,7 +208,7 @@ def press(page: dict, selector: str) -> None:
 
 
 def signed_out_menu(page: dict) -> None:
-    """The person icon pressed: its menu says «Not signed in» and «Sign in…», read again after its fresh read."""
+    """The person icon pressed: its menu says «Not signed in» and «sign in», read again after its fresh read."""
     press(page, ".tb-account")                                               # the icon, pressed
     end, menu = time.monotonic() + APP.BOUND_S, None                         # bounded; the last words
     while time.monotonic() < end:                                            # not yet past it

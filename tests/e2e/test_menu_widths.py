@@ -5,7 +5,7 @@ installed line, no cell overlaps another and the keys stay centred on the menu (
 measures) or, where the menu is narrower than the keys and the cells need, the right cell stands at its own minimum
 (the grid's rule: «settings» never over the keys; measured on the window's row: on the axis at both); at 680×800
 (the narrowest a check already uses), with the focus in the session's terminal, the three cells' boxes do not overlap
-and the offered line's words are clipped while its bullet and its control are whole. The host window is the stand-in
+and the offered line's words are clipped while its control is whole. The host window is the stand-in
 of `tests/e2e/update_page.py`. No session is started.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_menu_widths.py [--shots DIR]
@@ -22,7 +22,7 @@ from tests.e2e.test_window import until                                      # a
 from tests.e2e.update_page import INSTALL, again, answer_install, checked, with_host  # the stand-in host
 
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
-WIDEST = "n new session • ↵ open • e file alone • f session alone • w waiting • ? help"  # a file open, someone waits
+WIDEST = "n new session ↵ open e file alone f session alone w waiting ? help"  # a file open, someone waits
 KEYS = "document.querySelector('#keymenu .menu-keys').innerText.replace(/\\s+/g, ' ').trim()"  # the keys' words
 CELLS = """(() => { const box = (s) => (e => e ? (r => [r.left, r.right])(e.getBoundingClientRect()) : null)(
   document.querySelector(s)); const m = document.getElementById('keymenu').getBoundingClientRect();
@@ -35,8 +35,8 @@ CELLS = """(() => { const box = (s) => (e => e ? (r => [r.left, r.right])(e.getB
   return {offset: Math.abs(Math.round(k.left + k.width / 2) - Math.round(m.left + m.width / 2)), rmin,
     cells: [left, box('#keymenu .menu-keys'), box('#keymenu .menu-right')],
     words: words && words.textContent, clipped: words ? words.scrollWidth > words.clientWidth : null,
-    bullet: whole('.update-line > .bullet'), control: whole('.update-install')}; })()"""  # the menu's cells as drawn
-OFFERED = {"state": "available", "version": "0.1.1"}                         # a newer version offered
+    control: whole('.update-install')}; })()"""  # the menu's cells as drawn
+OFFERED = {"state": "available", "version": "0.1.1", "page": True}           # a newer version offered, by the longer word
 
 
 async def widest(page) -> None:
@@ -79,7 +79,7 @@ async def checks(person, _app) -> dict:
     await until(page, f"(t => t.kind === 'attach' && t.alive && t.session === {json.dumps(key)} && !t.card)("
                       "window.__ade.state().terminal)", 20)                  # live
     await page.eval("(document.dispatchEvent(new CustomEvent('ade:focus', {detail: 'terminal'})), 1)")  # its keys
-    await until(page, f"{KEYS} === 'ctrl+q sessions • help'")                # the terminal's menu
+    await until(page, f"{KEYS} === 'ctrl+q quick commands help'")                # the terminal's menu
     await page.viewport(680, 800); await asyncio.sleep(0.6)                  # the narrow window
     await checked(page, OFFERED)                                             # offered
     seen["narrow"] = [await page.eval(KEYS), await page.eval(CELLS)]         # as drawn
@@ -104,6 +104,6 @@ def test_the_keys_stay_centred_and_the_line_clips_without_overlap(tmp_path, requ
     keys, narrow = seen["narrow"]                                            # 680×800, the focus in the terminal
     (l0, l1), (k0, k1), (r0, r1) = narrow["cells"]                           # the three boxes
     # Catches: a cell that overlaps another in a narrow window (a line that pushes, or a column with no minimum).
-    assert keys == "ctrl+q sessions • help" and l1 <= k0 + 0.5 and k1 <= r0 + 0.5, narrow
-    # Catches: the bullet or the control cut before the words, or words that wrap instead of clipping.
-    assert (narrow["words"], narrow["clipped"], narrow["bullet"], narrow["control"]) == ("0.1.1 is available", True, True, True)
+    assert keys == "ctrl+q quick commands help" and l1 <= k0 + 0.5 and k1 <= r0 + 0.5, narrow
+    # Catches: the control cut before the words, or words that wrap instead of clipping.
+    assert (narrow["words"], narrow["clipped"], narrow["control"]) == ("0.1.1 is available", True, True)

@@ -75,7 +75,7 @@ async def install(person, permission: str = "granted", present: bool = True) -> 
     end = time.monotonic() + 20                                              # bounded
     while time.monotonic() < end:                                            # until it is back
         try:
-            if await page.eval("window.__note !== undefined && document.documentElement.dataset.state === 'ready'"):
+            if await page.eval("window.__note !== undefined && document.documentElement?.dataset.state === 'ready'"):
                 await page.viewport(1440, 900)                               # the drawn window's size
                 return                                                       # back, with the stand-in
         except RuntimeError:                                                 # the old document is going
@@ -135,7 +135,7 @@ async def install_wait(person) -> None:
     while time.monotonic() < end:                                            # until it is back
         try:
             if await person.page.eval("window.__note !== undefined && window.__note.made.length === 0 && "
-                                      "document.documentElement.dataset.state === 'ready'"):
+                                      "document.documentElement?.dataset.state === 'ready'"):
                 return                                                       # back
         except RuntimeError:                                                 # going
             pass                                                             # asked again
@@ -150,8 +150,8 @@ def test_hidden_and_granted_shows_each_event_once_and_a_click_selects(tmp_path, 
     first, second = seen["events_two"]                                       # as the state gives them
     # Catches: a notification with other words than the backend's, or a tag that is not the event's number (two
     # open pages would show two bubbles, or a reload would take a new event as shown).
-    assert seen["one"] == [{"title": "made-up asks needs you", "body": "notices · needs approval", "tag": first["number"]}]
-    assert seen["two"][1] == {"title": "made-up ends finished", "body": "notices · your turn", "tag": second["number"]}
+    assert seen["one"] == [{"title": "made-up asks needs you", "body": "notices, needs approval", "tag": first["number"]}]
+    assert seen["two"][1] == {"title": "made-up ends finished", "body": "notices, your turn", "tag": second["number"]}
     assert (first["title"], first["key"], second["key"]) == ("made-up asks needs you", ASKS, ENDS)
     assert first["number"].endswith("-1") and second["number"].endswith("-2")  # numbered in order
     # Catches: a click that opens (wakes) the session, sends anything but the row, or leaves the window behind.
@@ -179,7 +179,7 @@ async def withheld(person, _app) -> dict:
     await page.eval("window.__note.set(false, true)")                        # back in front
     await command(page, "unfold")                                            # the key menu shown
     await until(page, "!document.getElementById('keymenu').hidden")          # unfolded
-    await click(person, ".menu-settings")                                    # the settings panel
+    await click(person, ".tb-settings")                                    # the settings panel
     seen["line"] = await until(page, f"(l => l && l.note && l)({LINE})")     # its line and note (Alerts: shown)
     await person.shot("notify-02-settings-line")
     await page.eval("([...document.querySelectorAll('.settings-line .settings-btn.chosen')].find((b) => b.innerText.trim() === 'all').scrollIntoView({block: 'center'}), 1)")  # in the panel's view, as a wheel would
@@ -206,8 +206,8 @@ def test_without_the_permission_the_line_says_so_once_and_the_settings_line_asks
     assert seen["no_event"] == "" and seen["said"] == MISSING and seen["writes"] == 1 and seen["made"] == 0
     # Catches: the line missing, out of its place (tests read those lines by place), the value not marked, or no
     # word of the missing permission.
-    assert seen["line"] == {"words": "Notifications off needs you all", "chosen": ["all"], "place": 4,  # the first
-                                                                             # line of Alerts, after Look's four
+    assert seen["line"] == {"words": "Notifications off needs you all", "chosen": ["all"], "place": 5,  # the first
+                                                                             # line of Alerts, after Look's five
                             "note": NOTE_DEFAULT}
     # Catches: a click on the chosen value that sends nothing, or that does not ask the browser (the one way to allow).
     assert seen["sent_setting"] == [["setting", {"name": "notify", "value": "all"}]] and seen["asked"] == ["default"]
@@ -227,7 +227,7 @@ async def absent(person, _app) -> dict:
     await page.eval("window.__note.set(false, true)")                        # in front
     await command(page, "unfold")                                            # the key menu shown
     await until(page, "!document.getElementById('keymenu').hidden")          # unfolded
-    await click(person, ".menu-settings")                                    # the settings panel
+    await click(person, ".tb-settings")                                    # the settings panel
     seen["line"] = await until(page, f"(l => l && l.note && l)({LINE})")     # its note
     seen["errors"] = await page.eval("window.__note.errors")                 # nothing thrown
     return seen                                                              # for the assertions

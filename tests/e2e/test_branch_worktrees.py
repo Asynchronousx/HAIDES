@@ -42,7 +42,7 @@ HINTS = """[(t => t && t.textContent)(document.querySelector('#files .branch-ico
   document.querySelector('#files .branch > span').title,
   (t => t && t.textContent)(document.querySelector('#files .folder-icon title'))]"""  # the icon's, the name's, folders'
 ICON_HINT = "Worktrees, and folders this session worked in: the list; right-click shows or hides the branch's name"
-NAME_HINT = "Branch: click or right-click to hide it"                        # the name's hint
+NAME_HINT = "Branch main: click or right-click to hide it"                   # the name's hint: whole, and what a press does
 FOLDERS_HINT = "Worktrees, and folders this session worked in: the list"     # the `folders` opener's: no right press
 NAME = "(n => n.hidden ? null : n.textContent)(document.querySelector('#files .branch > span'))"  # the branch's words
 CHIP = "(d => !!d && !d.hasAttribute('hidden'))(document.querySelector('#files .branch-icon .opener-dot'))"  # the dot

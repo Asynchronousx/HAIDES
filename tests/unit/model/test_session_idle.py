@@ -1,7 +1,8 @@
 """`model/session`: a session that is idle is not «working», one phrase for the person's turn, the dot's tone and the
 hover's first line. Claude Code lists a background session interrupted
-with Esc, or just woken, as `state: working, status: idle` with a `pid` (measured on 2026-11-20: the pair held for
-30 s); such a row reads «your turn». One table over (kind, state, status, pid, waitingFor, has_prompt, seen)
+with Esc, just woken, simply over, or between two rounds of a `/loop`, as `state: working, status: idle` with a `pid`
+(measured on 2026-11-20 and 2026-12-24); such a row reads «at rest», whatever its conversation
+says. One table over (kind, state, status, pid, waitingFor, has_prompt, seen)
 gives (group, words, orange, tone, hint); every expected value is written out here, never produced by the code.
 """
 import dataclasses                                                           # enrichment, as the use cases add it
@@ -9,6 +10,7 @@ import dataclasses                                                           # e
 import pytest                                                                # tables of cases
 
 from ade.model import session                                                # under test
+from ade.model.claude.entry import row_from_entry                            # a row, from an entry
 from ade.model.session import Group                                          # the groups
 
 NO = object()                                                                # a field left out of the entry
@@ -25,8 +27,8 @@ def row(kind="background", state="working", status="busy", pid=4242, waiting_for
                  "startedAt": 1794508000000, "sessionId": "00000000-0000-4000-8000-00000000000a",
                  "name": "made-up text a", "status": status, "state": state, "waitingFor": waiting_for}
     entry = {k: v for k, v in entry.items() if v is not NO and v is not None}  # the left-out fields absent
-    parsed = session.row_from_entry(entry)                                   # as read from the list
-    return dataclasses.replace(parsed, has_prompt=has_prompt, seen=seen)    # as judged
+    parsed = row_from_entry(entry)                                           # as read from the list
+    return dataclasses.replace(parsed, has_prompt=has_prompt, seen=seen)  # as judged
 
 
 NEEDS = Group.NEEDS_YOU                                                      # short names for the table
@@ -47,7 +49,10 @@ CASES = [  # (the row) → (group, words, orange, tone, hint)
     (row(state="done", status=NO, pid=NO),
      (Group.DONE, "your turn", False, "dim", "your turn: it finished")),
     (row(state="working", status="idle"),
-     (Group.DONE, "your turn", False, "dim", "your turn: nothing is running (interrupted, or just woken)")),
+     (Group.DONE, "at rest", False, "dim",
+      "at rest: nothing is running (interrupted, just woken, or it goes on by itself later)")),
+    (row(state="done", status="busy"),                                      # a command of its own still runs: over
+     (Group.DONE, "your turn", False, "dim", "your turn: it finished")),
     (row(state="blocked", status="idle", has_prompt=False),
      (Group.DONE, "waiting for your first prompt", False, "dim", "waiting for your first prompt")),
     (row(state="working", status="busy"),
@@ -105,3 +110,17 @@ def test_words_seen_is_gone():
     # Catches: the second phrase for the person's turn kept in the model (the person: «the difference between
     # waiting for your answer and your turn?»).
     assert not hasattr(session, "WORDS_SEEN")                                # one phrase: `WORDS_YOUR_TURN`
+
+
+def test_a_row_on_its_way_to_another_account_has_a_mark_of_its_own():
+    """Whatever was read of it: not at work, not asking."""
+    for state in ("working", "blocked", "done"):
+        assert session.tone_of(dataclasses.replace(row(state=state), moving=True)) == "moving"
+
+
+def test_one_that_runs_under_two_accounts_says_so_before_anything_else():
+    """Whatever it does here: which other one it runs under, and what to do."""
+    for state in ("working", "blocked", "done"):
+        found = session.state_words(dataclasses.replace(row(state=state), also="mine"))
+        assert found == session.Words("also runs under «mine»: stop one of them", True)
+        assert session.tone_of(dataclasses.replace(row(state=state), also="mine")) == "orange"

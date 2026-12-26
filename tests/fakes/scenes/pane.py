@@ -17,8 +17,8 @@ import asyncio                                                               # a
 import time                                                                  # the flipping row's second
 from pathlib import Path                                                     # the app's folder
 
-from ade.adapters.claude_cli import CliResult                                # a scripted answer
 from ade.adapters.pty_bridge import Pty                                      # the real pty, opened on a line
+from ade.model.command_line import CliResult                                 # a scripted answer
 from tests.fakes.app import CatPty                                           # `cat -v` for every other line
 from tests.fakes.claude_cli import FakeClaudeCli                             # replays a list
 

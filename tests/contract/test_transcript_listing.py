@@ -8,8 +8,8 @@ from pathlib import Path                                                     # f
 
 import pytest                                                                # both sides
 
+from ade.adapters.claude.transcript_reader import TranscriptReader           # under test
 from ade.adapters.env import Env                                             # a made-up environment
-from ade.adapters.transcript_reader import TranscriptReader                  # under test
 from tests.fakes.transcript_reader import FakeTranscriptReader               # the same contract, in memory
 
 LINE = b'{"type":"user","message":{"content":"made-up"}}\n'                  # one line

@@ -4,7 +4,10 @@
 // highlight in place; a line is made only when its folder enters the offer and dropped when it leaves (`prune`). The
 // line of the rest reads `chevron-right` `n more folders` folded and `chevron-down` `fewer folders` unfolded, in the
 // Files tree's own marks. The offer has no title: the panel's head names the sessions, a folder line names itself by its
-// icon and its count. Nothing here is drawn in the accent.
+// icon and its count. The lines «Working» and «Leading» are two of these with another icon and a hover that says what each
+// stands for. Heard, a folder's line says that it is one, its icon's part. Nothing here is drawn in the accent.
+import { write as tell } from "./aria.js";                           // what a reader is told
+import { NAME as LEAD, leadSign } from "./lead_sign.js";             // the one drawing that is not the family's
 import { icon, span } from "./look.js";                              // the look's small builders, the icons
 
 const kept = new Map();                                              // a folder's path → its line, while offered
@@ -13,7 +16,8 @@ const parts = {};                                                    // the line
 /**
  * One folder's line, kept by its path: its icon, its label (cut first), then dim ` · n sessions`, the highlight; a
  * press gives the path its line stands for at that press.
- * @param {object} folder `model.history_state.FolderOffer`
+ * @param {object} folder `model.history_state.FolderOffer`; a line of another kind adds its `icon` and its
+ *   `title`
  * @param {boolean} lit highlighted by the keys
  * @param {function(string): void} onPress told the folder's path at a press
  * @returns {HTMLElement} the line
@@ -25,7 +29,7 @@ export function line(folder, lit, onPress) {
     el.className = "filter-folder";                                  // highlighted below
     el.dataset.path = folder.path;                                   // its key; read by the press and the harness
     const name = span("name", "");                                   // cut with `…` when long
-    name.append(icon("folder"), document.createTextNode(""));        // the folder's icon first, then the label
+    name.append(drawing(folder.icon ?? "folder"), document.createTextNode(""));  // first
     el.append(name, span("where", ""));                              // the count, whole
     el.addEventListener("mousedown", (event) => event.preventDefault());  // the field keeps the keys
     el.addEventListener("click", () => onPress(el.dataset.path));    // shown alone
@@ -33,10 +37,22 @@ export function line(folder, lit, onPress) {
   }
   const [name, where] = el.children;                                 // its two parts
   write(name.lastChild, "data", folder.label);                       // the label, in place
+  write(el, "title", folder.title ?? "");                            // what it means, where its label does not say
   const n = folder.sessions;                                         // its rows drawn
-  write(where, "textContent", ` · ${n} ${n === 1 ? "session" : "sessions"}`);  // the count, in place
+  const count = `${n} ${n === 1 ? "session" : "sessions"}`;          // in words
+  write(where, "textContent", ` · ${count}`);                        // the count, in place
+  tell(el, { "aria-label": `${folder.icon ? "" : "folder "}${folder.label}, ${count}` });  // the icon, in words
   el.classList.toggle("chosen", lit);                                // the highlight follows its folder
   return el;                                                         // placed by the list
+}
+
+/**
+ * A line's icon: the family's, or the sign of the session that leads the others.
+ * @param {string} name as the offer has it
+ * @returns {SVGElement} the drawing
+ */
+export function drawing(name) {
+  return name === LEAD ? leadSign() : icon(name);
 }
 
 /**

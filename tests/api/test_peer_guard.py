@@ -12,12 +12,13 @@ import aiohttp                                                               # a
 from aiohttp.test_utils import TestServer                                    # an app served as built
 
 from ade import launcher                                                     # the real composition
-from ade.adapters import hosted                                              # the host's real reader
+from ade.adapters import hosted                                              # this host's reader, the real one
 from ade.adapters.peer import Owner                                          # the reader's answer
 from ade.api import shell_socket, term_socket                                # two socket routes
 from ade.api.access import new_code, same_account                            # the code; the account rule
 from ade.api.control import ROUTE                                            # `/control`
 from ade.api.server import COMMAND_ROUTE, STATE_ROUTE, build_app             # the page's routes; the bare app
+from ade.usecases.who_calls import WhoCalls                                  # who calls `/control`
 from tests.api.served import served                                          # the served backend
 from tests.fakes.app import fake_adapters                                    # the fakes
 from tests.fakes.peer import OWN_UID, FakePeerReader                         # the made-up reader
@@ -112,7 +113,7 @@ def test_an_app_whose_account_check_was_never_stored_refuses_everything(tmp_path
     async def body():
         backend = launcher.build(fake_adapters(tmp_path))                    # the real wiring, then
         app = build_app(backend.access, backend.table, backend.hub, backend.terminal, backend.adapters.clock,
-                        sessions=backend.sessions)                           # the same routes, no check stored
+                        who=WhoCalls(backend.sessions))                        # the same routes, no check stored
         server = TestServer(app, host="127.0.0.1")                           # a free port
         await server.start_server()                                          # serving
         backend.access.port = port = server.port                             # the Host check can pass
@@ -178,4 +179,4 @@ def test_the_rule_alone_and_the_reader_every_rig_runs():
     assert same_account(4343, 4242) is False                                 # another account
     assert same_account(None, 4242) is False                                 # unreadable, or no line shows it
     assert same_account(0, 4242) is False                                    # the administrator is another account
-    assert type(launcher.Adapters.__dataclass_fields__["peer"].default_factory()) is type(hosted.peer())  # the host's
+    assert type(launcher.Adapters.__dataclass_fields__["peer"].default_factory()) is hosted.half("peer")  # this host's

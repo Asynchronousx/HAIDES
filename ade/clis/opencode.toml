@@ -1,0 +1,120 @@
+# OpenCode, by Anomaly. Every line below was run with the versions named here; the format is described in
+# `ade/model/cli_description.py`. A line holds what follows the program: arguments, never text for a shell.
+name = "opencode"
+label = "OpenCode"
+program = "opencode"
+versions = ["2.6.6", "2.6.7"]
+
+# What stands for it in the window beside other CLIs: a drawing of this app's own, never its maker's logo.
+sign = "M5.4 2.2 4.3 2.7V6.1L2.2 7 4.3 7.9V11.3L5.4 11.8M8.6 2.2 9.7 2.7V6.1L11.8 7 9.7 7.9V11.3L8.6 11.8"
+
+# Where it stands among the CLIs a person can add.
+place = 2
+
+# It says so each time it waits for a person: an approval, a question.
+waits = true
+
+# What it sets for the commands of a session. An app that has the first was started from one: it hands none of them on.
+marks = ["OPENCODE_SESSION_ID", "OPENCODE", "OPENCODE_TERMINAL", "AGENT", "AI_AGENT", "NO_COLOR", "PAGER", "GIT_PAGER",
+         "GH_PAGER", "GIT_EDITOR", "GIT_SEQUENCE_EDITOR", "GIT_TERMINAL_PROMPT", "CARGO_TERM_PROGRESS_WHEN",
+         "DEBIAN_FRONTEND", "PIP_NO_INPUT", "PIP_PROGRESS_BAR"]
+
+# Its window title is «OpenCode» until a session has a name.
+title = "OC | {name}"
+
+# It takes the session's id from us, and creates the session when there is none by that id.
+[lines]
+start = ["--session", "{id}"]
+# One argument: a prompt that starts with a dash is still a prompt.
+prompt = ["--session", "{id}", "--prompt={prompt}"]
+resume = ["--session", "{id}"]
+# Escape twice, a moment apart, ends a turn and the command it runs, also at an approval and at a question: at rest
+# 0.15 s later. Once does nothing, nor do both in one write. Measured with 2.6.6 on 22 December 2026.
+interrupt = ["\u001b", "\u001b"]
+
+# Its sessions live here, and go on when their terminals close. The check prints an address, or «stopped»: exit 0 both
+# times. Every session goes through it: without it the terminal stays empty.
+[server]
+start = ["service", "start"]
+check = ["service", "status"]
+running = "http://"
+needed = true
+
+# `told`: those it makes itself, for `/new` in its terminal. It names the session at work there, one of ours or one of
+# these.
+[id]
+from = "ours"
+shape = "ses_{hex:24}"
+told = "ses_{word:26}"
+
+# Its server tells the messages of a session, the newest first. Measured with 2.6.6 on 24 December 2026.
+[answer]
+list = ["api", "get", "/api/session/{id}/message?limit={count}&order=desc"]
+at = "data"
+entry = "id"
+prompt = { type = "user" }
+prompt_text = "text"
+words = { type = "assistant" }
+words_text = "content.text"
+part = "text"
+ended = { type = "idle", outcome = "succeeded" }
+cut = { type = "idle", outcome = ["interrupted", "aborted", "cancelled"] }
+# Its terminal says `idle` for this one too, also when its service refuses the turn.
+failed = { type = "idle", outcome = "failed" }
+
+# One `<provider>/<model>` on each line, a server of one's own among them. `--standalone`: without it the line starts
+# the shared server where none runs, and that one would end with the app. Nothing on its own line gives a session a
+# model, so the session is made first, by its server, with the model in it; it takes a name it does not have as well and
+# says nothing. Measured with 2.6.7 on 25 December 2026.
+[models]
+list = ["models", "--standalone"]
+read = "lines"
+group = "/"
+before = ["api", "post", "/api/session", "--data", """{"id":"{id}","location":{"directory":"{folder}"},\
+          "model":{"providerID":"{provider}","id":"{bare}"}}"""]
+before_effort = ["api", "post", "/api/session", "--data", """{"id":"{id}","location":{"directory":"{folder}"},\
+                 "model":{"providerID":"{provider}","id":"{bare}","variant":"{effort}"}}"""]
+ready = ["api", "get", "/api/model?location[directory]={folder}"]
+# The server that `--standalone` starts for one question also watches files. Where Linux has no file watcher left (128
+# for each person, and many sessions at once take them) it stood still for good and never answered; with this it answers.
+# Measured with 2.6.7 on 25 December 2026.
+variables = { OPENCODE_DISABLE_FILEWATCHER = "true" }
+setup = "opencode auth login, or provider in its opencode.json"
+
+# Its settings for a folder, the person's first and the project's last: the last that names a model counts. In a folder
+# it has never seen, 2.6.7 sent the first prompt of its line to its maker's own free model 4 times of 9 instead of to
+# the one that is set; never with the session made first and the model named in it.
+[models.set]
+list = ["--standalone", "api", "get", "/api/config?location[directory]={folder}"]
+provider = "info.model.providerID"
+model = "info.model.model"
+effort = "info.model.variant"
+
+# An agent may have a model of its own there, and that one comes before the model of all (tried with 2.6.7 on 25 December
+# 2026: a session of the `build` agent had it). One that is set in an agent's Markdown file is not told by this line.
+[models.set.agent]
+agents = "info.agents"
+default = "info.default_agent"
+usual = "build"
+provider = "model.providerID"
+model = "model.model"
+effort = "model.variant"
+
+# No line says who is signed in: `auth list` does not answer without its server.
+[account]
+login = ["auth", "login"]
+# It asks which provider to sign out of, so a person answers it in the pane. Read in the help of 1.19.6, the version its
+# maker hands out, on 23 December 2026, not run.
+logout = ["auth", "logout"]
+logout_asks = true
+# `auth login` once more adds a sign-in, also for a provider that has one, and makes it the active one; `auth switch`
+# lists them and makes another one active, for every session of this home. Tried with 2.6.7 on 25 December 2026.
+login_adds = true
+choose = ["auth", "switch"]
+
+# Its maker's own line, shown to a person who does not have it and never run by the app. Read on 24 December 2026 at
+# that page, which gives no line for Windows: a file to
+# download.
+[install]
+page = "https://opencode.ai/docs/"
+unix = "curl -fsSL https://opencode.ai/v2/install | bash"

@@ -1,4 +1,4 @@
-// The bar's three lists, scrolled by the browser (the person found them laggy when `js/scroll.makeList` moved them
+// The bar's two lists, scrolled by the browser (the person found them laggy when `js/scroll.makeList` moved them
 // one whole row a notch by hiding rows, reading every row's box twice a notch). Here the rows scroll natively
 // (`.list-body`: `overflow-y: auto`, no bar of the browser's drawn, bar.css, and no thumb of js/scroll_bars)
 // by the browser's own distance; nothing snaps to rows. This module says `… n more`, keeps the place and brings a row
@@ -12,19 +12,25 @@
 // a size again. It survives a list grown for a moment at its end too (a selection's panels arrive a push after it, the
 // Files section hidden meanwhile), which the browser pulls up to its new end: that pull is noted and the place the
 // person left is given back once the room allows it. A push keeps the rows in view where they were, matched by key,
-// path or link (the Files tree makes a new element for each line at each draw, so the browser's anchoring is off).
+// path or link (the Files tree makes a new element for each line at each draw, so the browser's anchoring is off): it
+// holds on to the first of them the push leaves in the list, so a fold that takes the topmost ones away moves none of
+// the others; a caller that moved a row itself names the row to keep there before those (js/row_drag, which also
+// scrolls with `scrollTo`). The hint is for the eye: every row stays on the page, and a screen reader has them all.
+import { mute } from "./aria.js";                                    // the hint kept from a reader
 import { place } from "./same.js";                                 // rows placed without taking a kept one out
 
 /**
  * Turn a region into a list the browser scrolls.
  * @param {HTMLElement} el the region that holds the rows
- * @returns {{setRows: function(HTMLElement[]): void, reveal: function(number): void}} replace the rows; bring one into view
+ * @returns {{setRows: function(HTMLElement[], object=): void, reveal: function(number): void,
+ *   scrollTo: function(number): void}} replace the rows; bring one into view; go to an offset within the list
  */
 export function makeNativeList(el) {
   const body = document.createElement("div");                        // the rows, scrolled by the browser
   const more = document.createElement("div");                        // `… n more`, over the last line
   body.className = "list-body";                                      // scrolls natively (bar.css)
   more.className = "list-more";                                      // dim, on the ground
+  mute(more);                                                        // for the eye alone
   more.hidden = true;                                                // until a row is below the bottom edge
   el.append(body, more);                                             // in the region
   const list = { el, body, more, rows: [], tops: [], bottoms: [], height: -1, kept: 0, pulled: null, asked: false };
@@ -33,26 +39,30 @@ export function makeNativeList(el) {
   new MutationObserver(() => regained(list)).observe(el.closest("#bar") || document.body,  // a region shown or hidden
     { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "class"] });  // before a frame
   return {
-    setRows: (rows) => setRows(list, rows),                          // replace the rows
+    setRows: (rows, kept = null) => setRows(list, rows, kept),       // replace the rows
     reveal: (index) => reveal(list, index),                          // bring one into view
+    scrollTo: (top) => moveTo(list, top),                            // a row held at an edge of the list
   };
 }
 
 /**
  * Make `rows` the list's rows: kept rows stay in the page (`same.place`); when rows came, went or moved, the offsets
- * are read again and the first row in view is put back where it was (a list scrolled from its top only).
+ * are read again and the first row in view that is still there is put back where it was (a list scrolled from its top
+ * only).
  * @param {object} list the list's state
  * @param {HTMLElement[]} rows the new rows
+ * @param {?{row: HTMLElement, name: string, at: number}} kept the row to put back instead, and how far from the top
+ *   edge it stood: one the person has moved themselves; null: the first in view
  */
-function setRows(list, rows) {
+function setRows(list, rows, kept) {
   const at = list.pulled === null ? list.body.scrollTop : list.kept;  // the person's place
-  const anchor = at > 0.5 ? firstInView(list, at) : null;            // what they see there, when scrolled
+  const seen = at > 0.5 ? [...(kept ? [kept] : []), ...inView(list, at)] : [];  // what they see there, when scrolled
   const moved = place(list.body, rows);                              // inserted, moved and removed: only those
   list.rows = rows;                                                  // kept
   if (!moved) return ask(list);                                      // a row patched in place: its height, at a frame
   if (!size(list)) return;                                           // not laid out: read when it is (`resized`)
   measure(list);                                                     // the new rows' offsets, the class
-  if (anchor) hold(list, anchor);                                    // the rows in view where they were
+  hold(list, seen);                                                  // the rows in view where they were
   hint(list);                                                        // said at once
 }
 
@@ -120,9 +130,8 @@ function ask(list) {
 /**
  * Read the rows' offsets (in the rows' own coordinates: 0 at the first row's top) and decide `list-overflow` with the
  * class set, the arrangement its section gets when the list scrolls, as `js/scroll` decides it: set while the rows do
- * not fit beside the hint's line there (so a section keeps the size it had with `js/scroll`); a list as tall as its
- * rows up to a bound (Artifacts' cap, which the class raises by that line) while they do not fit under the bound. The
- * scroll place is kept through the measure.
+ * not fit beside the hint's line there (so a section keeps the size it had with `js/scroll`). The scroll place is
+ * kept through the measure.
  * @param {object} list the list's state
  */
 function measure(list) {
@@ -135,8 +144,7 @@ function measure(list) {
   list.tops = boxes.map((r) => r.top - origin);                      // where each starts
   list.bottoms = boxes.map((r) => r.bottom - origin);                // where each ends
   list.height = body.scrollHeight;                                   // the rows' height as read
-  const capped = getComputedStyle(body).maxHeight !== "none";        // as tall as its rows, up to a bound
-  const room = box.height - (capped ? 0 : line(list));               // beside the hint's line, or under the bound
+  const room = box.height - line(list);                              // beside the hint's line
   const over = rows.length > 0 && list.bottoms[rows.length - 1] > room + 0.5;  // the rows do not fit there
   el.classList.toggle("list-overflow", over);                        // its section's size (bar.css)
   if (body.scrollTop !== at) body.scrollTop = at;                    // a clamp under the class undone
@@ -151,9 +159,27 @@ function hint(list) {
   const v = view(list);                                              // the place, the room, the hint's line
   if (!v) return;                                                    // not laid out
   const from = v.top + v.h - v.line;                                 // the hint's top, in the rows' coordinates
-  const below = v.cut ? list.bottoms.filter((b) => b > from + 0.5).length : 0;  // under the hint or below it
+  const holds = (i) => Number(list.rows[i].dataset.holds ?? 1);      // a group's line stands for those not drawn
+  const below = v.cut ? list.bottoms.reduce((n, b, i) => (b > from + 0.5 ? n + holds(i) : n), 0) : 0;  // under the hint or below it
   set(list.more, "textContent", below ? `… ${below} more` : "");     // its words
   set(list.more, "hidden", below === 0);                             // drawn only while something is below
+  if (below) cover(list, list.bottoms.findIndex((b) => b > from + 0.5));  // no line of a row half under it
+}
+
+/**
+ * The hint's ground reaches up over the line that its upper edge would cut (`--covers`, bar.css): a row's second line,
+ * or all of the row where its first one is cut. The hint keeps its height, so nothing else moves.
+ * @param {object} list the list's state
+ * @param {number} index the first row that is not whole over the hint
+ */
+function cover(list, index) {
+  const row = list.rows[index], top = list.more.getBoundingClientRect().top;  // where the hint begins
+  const cut = [...row.children].map((el) => el.getBoundingClientRect())  // its lines, or the pieces of its one line
+    .filter((box) => box.top < top - 0.5 && box.bottom > top + 0.5);  // half over the edge
+  const line1 = row.firstElementChild, first = line1 ? line1.getBoundingClientRect().bottom : top;  // where it ends
+  const from = cut.length ? Math.min(...cut.map((box) => box.top)) : top;  // where the line that is cut begins
+  const whole = cut.length && first > top + 0.5 ? row.getBoundingClientRect().top : from;  // the first: all of the row
+  list.more.style.setProperty("--covers", `${Math.max(0, top - whole)}px`);  // drawn by the hint's own `::before`
 }
 
 /**
@@ -218,36 +244,41 @@ function view(list) {
 }
 
 /**
- * The first row in view at a place, by element and by name, with its top's distance from the list's top edge (cached
- * offsets).
+ * The rows in view at a place, top to bottom, each by element and by name, with its top's distance from the list's top
+ * edge (cached offsets).
  * @param {object} list the list's state
  * @param {number} top the scroll offset
- * @returns {{row: HTMLElement, name: string|null, at: number}|null} the anchor, or null
+ * @returns {{row: HTMLElement, name: string|null, at: number}[]} the rows, none when nothing is in view
  */
-function firstInView(list, top) {
-  const i = list.bottoms.findIndex((b) => b > top + 0.5);            // the first row not scrolled past
-  if (i < 0 || !list.rows[i]) return null;                           // nothing in view
-  return { row: list.rows[i], name: named(list.rows[i]), at: list.tops[i] - top };  // where it was
+function inView(list, top) {
+  const from = list.bottoms.findIndex((b) => b > top + 0.5);         // the first row not scrolled past
+  if (from < 0) return [];                                           // nothing in view
+  const past = list.tops.findIndex((t) => t >= top + list.body.clientHeight);  // the first row under the bottom edge
+  return list.rows.slice(from, past < 0 ? list.tops.length : Math.max(past, from + 1))  // between the two edges
+    .map((row, n) => ({ row, name: named(row), at: list.tops[from + n] - top }));  // where each was
 }
 
 /**
- * Put the anchor's row back at its distance from the top edge: the same element, else the row of the same name.
+ * Put the first of the rows seen that is still in the list back at its distance from the top edge: the same element,
+ * else the row of the same name. None left: the place stays as it is.
  * @param {object} list the list's state
- * @param {{row: HTMLElement, name: string|null, at: number}} anchor what was in view
+ * @param {{row: HTMLElement, name: string|null, at: number}[]} seen what was in view, top to bottom
  */
-function hold(list, anchor) {
-  let i = list.rows.indexOf(anchor.row);                             // kept by the list
-  if (i < 0 && anchor.name !== null) i = list.rows.findIndex((r) => named(r) === anchor.name);  // made anew
-  if (i >= 0) moveTo(list, Math.max(0, list.tops[i] - anchor.at));  // the same distance from the top edge
+function hold(list, seen) {
+  for (const { row, name, at } of seen) {                            // the topmost first
+    let i = list.rows.indexOf(row);                                  // kept by the list
+    if (i < 0 && name !== null) i = list.rows.findIndex((r) => named(r) === name);  // made anew
+    if (i >= 0) return moveTo(list, Math.max(0, list.tops[i] - at));  // the same distance from the top edge
+  }
 }
 
 /**
- * A row's name: the session's key, the tree line's path or the page's link (the three lists' own data).
+ * A row's name: the session's key, or the tree line's path (the two lists' own data).
  * @param {HTMLElement} row a row
  * @returns {string|null} the name, or null
  */
 function named(row) {
-  return row.dataset.key || row.dataset.path || row.dataset.url || null;  // read by the harness too
+  return row.dataset.key || row.dataset.path || null;                     // read by the harness too
 }
 
 /**

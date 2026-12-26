@@ -6,7 +6,8 @@ import json                                                                  # a
 from pathlib import Path                                                     # a made-up home
 
 from ade import launcher                                                     # the real wiring, over a home of a case's
-from ade.adapters.claude_cli import CliError, CliResult, CommandLine, ListShapeError  # failures as the adapter raises them
+from ade.model.command_line import (CliError, CliResult, CommandLine,        # failures as the adapter raises them
+                                    ListShapeError)
 from ade.model.view import select                                            # the selection
 from tests.fakes.app import fake_adapters                                    # a fake for every adapter
 from tests.usecases.rig import Rig, entry, interactive                       # the real wiring over the fakes
@@ -30,8 +31,8 @@ def test_poll_reads_the_list_from_home_and_pushes_rows_need_you_and_folders(tmp_
             ("0000000b", 2, "asks a question"), ("0000000a", 3, "")]  # at rest: no words
         assert state["need_you"] == 1 and state["rows_problem"] is None      # one orange row
         assert state["panels"]["folders"] == [  # the selected's first; shown as written (the rig's home is elsewhere)
-            {"path": "/home/user/project-1", "sessions": 1, "shown": "/home/user/project-1"},
-            {"path": "/home/user/project-2", "sessions": 2, "shown": "/home/user/project-2"}]
+            {"path": "/home/user/project-1", "shown": "/home/user/project-1"},
+            {"path": "/home/user/project-2", "shown": "/home/user/project-2"}]
     asyncio.run(body())
 
 
@@ -78,7 +79,7 @@ def test_rows_and_folders_are_shown_from_the_home_and_from_the_home_resolved(tmp
                  "/home/username/x": "/home/username/x", "/srv/elsewhere": "/srv/elsewhere"}  # cwd → as read
         assert {r["cwd"]: r["cwd_shown"] for r in state["rows"]} == shown    # each row, its real cwd kept
         folders = state["panels"]["folders"]                                 # the new-session panel's table
-        assert folders[0] == {"path": "/home/user/project-2", "sessions": 1, "shown": "~/project-2"}  # the selected's
+        assert folders[0] == {"path": "/home/user/project-2", "shown": "~/project-2"}  # the selected's
         assert {f["path"]: f["shown"] for f in folders} == shown             # the path sent, the form drawn
         assert asked == first and first[0] == "/home/user"                   # the home first; later polls ask nothing
         # Catches: a resolve per row per poll (the home, a folder under no home, or the checkout read again)

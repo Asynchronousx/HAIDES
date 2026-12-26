@@ -6,17 +6,24 @@ session running in another terminal too, the pane shows a small picture in a cor
 `ASK_EVERY_S` while that attach is open, and the timer stops with it. While another client exists the pane's note
 says so (`NOTE_ALSO_ATTACHED`; a click on it sends `redraw`), and the size is told again (`Terminal.retell`) when the
 person comes back to the pane: an input in the terminal after `RETURN_AFTER_S` without one, or a page's window turning
-visible. With no other client nothing is said and nothing is re-told by itself.
+visible. With no other client nothing is said and nothing is re-told by itself. A process list that could not be read
+whole is not «no other client»: what was said, and what a return does, stay as they were.
 
 Not seen (a known limit): a client that is not a `claude attach` process (agent view), or one attached by a part of a
-name; `redraw` still works. Without an adapter (`launcher.Adapters.clients` None) nothing is asked.
+name; `redraw` still works. Nor one that could be of another account's session of the same short id or name
+(`model.clients.ambiguous`): nothing is said rather than a thing that may be wrong. A session that the pane does not
+show by such a line has no client: it is neither asked about nor taken for another account's. Without an adapter
+(`launcher.Adapters.clients` None) nothing is asked.
 """
 from __future__ import annotations
 
 import asyncio                                                               # the first ask, as a task
+from typing import Callable, Iterable                                        # who gives the sessions listed
 
 from ade.adapters.attach_clients import AttachClients                        # the process list, read
 from ade.adapters.clock import Clock, Timer                                  # the ask's timer; the instant of a return
+from ade.model.clients import ambiguous                                      # whose client it is, when it can be told
+from ade.model.row import Row                                                # a session
 from ade.model.state import State                                            # a pushed tree
 from ade.usecases.terminal import Terminal                                   # the pane: its attach, its note, retell
 from ade.usecases.terminal_types import NOTE_ALSO_ATTACHED                   # the note, and what its click does
@@ -29,9 +36,13 @@ RETURN_AFTER_S = 5.0                                                         # a
 class Clients:
     """Follows the pane's live attach, asks who else attaches, says it, and tells the size again on a return."""
 
-    def __init__(self, adapter: AttachClients | None, terminal: Terminal, hub: ViewHub, clock: Clock):
-        """Nothing is asked until an attach opens; with no adapter, never."""
+    def __init__(self, adapter: AttachClients | None, terminal: Terminal, hub: ViewHub, clock: Clock,
+                 listed: Callable[[], Iterable[Row]] = tuple, by_line: Callable[[str], bool] = lambda key: True):
+        """Nothing is asked until an attach opens; with no adapter, never. `listed` gives every session listed now, of
+        every account and the app's own or not (`Sessions.rows`); left out: none but the pane's. `by_line` says whether
+        the session of a key is shown by an attach line (`Sources.by_line`); left out: every one is."""
         self._adapter, self._terminal, self._hub, self._clock = adapter, terminal, hub, clock  # collaborators
+        self._listed, self._by_line = listed, by_line                        # asked at each ask
         self._attach: tuple[str, int | None] | None = None                   # (row key, client pid) followed now
         self._timer: Timer | None = None                                     # the ask, every ASK_EVERY_S
         self._other = False                                                  # another client at the last ask
@@ -73,14 +84,17 @@ class Clients:
 
     async def _ask(self) -> None:
         """Ask who else attaches to the followed row; say it in the note while it lasts, and take back what was said
-        when nobody else does. An answer for an attach that changed meanwhile is dropped."""
+        when nobody else does, or when another account now lists a session that such a client could be of. An answer for
+        an attach that changed meanwhile is dropped; «not known» changes nothing."""
         attach = self._attach                                                # the attach asked about
         row = next((r for r in self._hub.state()["rows"] if attach and r["key"] == attach[0]), None)  # as listed
-        if row is None or not row["id"] or self._adapter is None:            # gone, or not a background row
+        if row is None or not row["id"] or self._adapter is None or not self._by_line(row["key"]):  # gone, or none
             return                                                           # nothing to ask
-        pids = await self._adapter.others(row["id"], row["name"], attach[1])  # the process list, bounded
-        if attach != self._attach:                                           # the pane moved meanwhile
-            return                                                           # dropped
+        there = [one for one in self._listed() if self._by_line(one.key)]    # all that an attach line could open
+        unsure = ambiguous(row["key"], row["id"], row["name"], there)        # whose it would be
+        pids = [] if unsure else await self._adapter.others(row["id"], row["name"], attach[1])  # None: not known
+        if attach != self._attach or pids is None:                           # the pane moved meanwhile, or nobody knows
+            return                                                           # dropped: as at the last ask
         self._other = bool(pids)                                             # what a return does now
         note = self._hub.state()["terminal"]["note"]                         # what the pane says now
         if pids and note is None:                                            # nothing else is said there

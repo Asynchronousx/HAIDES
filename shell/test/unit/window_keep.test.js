@@ -82,6 +82,16 @@ test('the close writes at once, the window read at that moment: maximised, then 
   assert.equal(b.writes(), 1);                                               // the going's alone
 });
 
+test('a close that is held back is not the going: the window stays, and is kept on', () => {
+  // Catches: a window whose size is no longer remembered once its person has kept it open.
+  const r = rig();                                                           // kept
+  r.win.prependOnceListener('close', (event) => event.preventDefault());     // asked about first
+  r.win.close();
+  assert.deepEqual([r.win.isDestroyed(), r.writes()], [false, 0]);           // nothing written
+  r.win.bounds = { x: 0, y: 0, width: 1100, height: 720 }; r.win.emit('resize'); r.clock.advance(1000);
+  assert.equal(r.file().width, 1100);
+});
+
 test('after the going nothing else is kept, and `look` refuses', () => {
   // Catches: a leave-full-screen sent while the window closes overwriting what the going wrote.
   const { win, clock, keeper, file } = rig();                                // kept
@@ -109,6 +119,34 @@ test('look: good values kept and written within the wait; a bad colour, a bad ba
   assert.equal(keeper.look({ ground: '#101010', accent: '#202020', dim: '#303030', bar: 36 }), true);  // no mark
   assert.deepEqual(keeper.state().mark, { x: 10, y: 20, size: 64 });         // none given: the kept one stays
   assert.equal(keeper.look('not an object'), false);                         // nothing usable
+});
+
+test('look: the name\'s colour is kept and written; a wrong one is refused, and none given changes nothing', () => {
+  // Catches: the name in another palette's colour on the next start, or an older page's look refused for a colour it
+  // never says.
+  const { keeper, clock, file } = rig();                                     // kept from the defaults
+  const colours = { ground: '#101010', accent: '#202020', dim: '#303030', bar: 36 }; // what every look has
+  assert.equal(keeper.look({ ...colours, text: '#E0E0E0' }), true);          // the palette's
+  clock.advance(500);                                                        // written
+  assert.equal(file().text, '#e0e0e0');                                      // for the next start
+  for (const bad of ['white', '', null, '#e0e0e0ff']) {
+    assert.equal(keeper.look({ ...colours, text: bad }), false, String(bad)); // no colour
+  }
+  assert.equal(keeper.look(colours), true);                                  // none given
+  assert.equal(keeper.state().text, '#e0e0e0');                              // as it was, each time
+});
+
+test('look: how the signs are drawn is kept and written; a word that is none is refused, and none given changes nothing', () => {
+  // Catches: a start screen in the other style than the window's, or an older page's look refused for a word it never says.
+  const { keeper, clock, file } = rig();                                     // kept from the defaults
+  const colours = { ground: '#101010', accent: '#202020', dim: '#303030', bar: 36 };  // what every look has
+  assert.equal(keeper.state().style, 'retro');                               // a first start's
+  assert.equal(keeper.look({ ...colours, style: 'minimal' }), true);         // the person's choice
+  clock.advance(500);                                                        // written
+  assert.equal(file().style, 'minimal');                                     // for the next start
+  for (const bad of ['Minimal', '', null, 1]) assert.equal(keeper.look({ ...colours, style: bad }), false, String(bad));
+  assert.equal(keeper.look(colours), true);                                  // none given
+  assert.equal(keeper.state().style, 'minimal');                             // as it was, each time
 });
 
 test('look: a mark with its viewport is kept, then stays through a look without a mark and a look with a refused one', () => {

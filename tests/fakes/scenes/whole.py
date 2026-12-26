@@ -60,5 +60,5 @@ def prepare(adapters, root: Path) -> None:
     diff.prepare(adapters, root)                                             # the look's rows; the guide on that disk
     for scene in (settings, control, highlighter):                           # each changes its own fakes only
         scene.prepare(adapters, root)                                        # in turn
-    _pages_and_subagents(adapters.transcripts)                               # the Artifacts list and the strip
+    _pages_and_subagents(adapters.transcripts)                               # the pages and the strip
     _ahead(adapters.git)                                                     # the branch beside Files

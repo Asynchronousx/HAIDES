@@ -4,14 +4,14 @@ process, no task and no file descriptor. The refusals are checked on the fake to
 import asyncio                                                               # the pty is read through the loop
 import os                                                                    # the descriptor table
 import re                                                                    # reading the child's reports
+import signal                                                                # what the keys of a terminal send
 import sys                                                                   # the Python child
 
 import pytest                                                                # parametrised sides
 
 from ade.adapters import pty_bridge as pty_module                            # its grace, patched per test
 from ade.adapters.pty_bridge import Pty, PtyClosed                           # under test
-from tests.contract.standins import gone, wait_until
-from tests.desktop_rig import open_descriptors                               # `/proc/self/fd`, or `/dev/fd`                         # a reaped process
+from tests.contract.standins import gone, wait_until                         # a reaped process
 from tests.fakes.pty_bridge import FakePty                                   # the same refusals
 
 ENV = {"PATH": "/usr/bin:/bin", "TERM": "xterm-256color", "LANG": "C"}       # a small made-up environment
@@ -25,7 +25,7 @@ SIZE_CHILD = (                                                               # r
 
 def open_fds() -> set[str]:
     """This process's open descriptors."""
-    return open_descriptors()                                                # one entry per descriptor
+    return set(os.listdir("/dev/fd"))                                        # one entry per descriptor, on every POSIX host
 
 
 class Seen:
@@ -94,6 +94,77 @@ def test_a_resize_reaches_the_program_and_bad_sizes_are_ignored():
         await pty.close()                                                    # ended
 
     asyncio.run(run())
+
+
+def test_the_keys_of_a_terminal_act_whatever_started_the_app():
+    """A child gets Ctrl+C, Ctrl+\\ and Ctrl+Z as every terminal gives them, and the signal of its end, even when this
+    process ignores them (as one that a script started with `&`, or with `nohup`, does). Would catch: a shell whose
+    programs none of the three can end or stop; one whose programs go on once its terminal is closed."""
+    typed = (signal.SIGINT, signal.SIGQUIT, signal.SIGTSTP, signal.SIGHUP)   # the three keys; the terminal's end
+    before = [signal.signal(one, signal.SIG_IGN) for one in typed]           # as inherited from such a script
+    ask = "from signal import *; print(*(getsignal(one) == SIG_IGN for one in (SIGINT, SIGQUIT, SIGTSTP, SIGHUP)))"
+
+    async def run():
+        pty = Pty()                                                          # the real pty
+        seen = Seen(pty)                                                     # its output and exit
+        await pty.open([sys.executable, "-I", "-c", ask], "/", ENV, 200, 24)  # says how it stands
+        await seen.until(lambda: any(kind == "exit" for kind, _ in seen.events))  # ended
+        return seen.at_exit.decode()                                         # what it said
+    try:
+        said = asyncio.run(run())                                            # one child
+    finally:
+        for one, old in zip(typed, before):                                  # as it was
+            signal.signal(one, old)                                          # this process's own again
+    assert said.split() == ["False"] * 4                                     # not one of them ignored
+
+
+def test_which_process_stands_for_the_child():
+    """The child, and the program that it started in its own place, as a small script does; a command in a group of its
+    own is another's, and so is a process that has ended. Would catch: what a command says taken for the program's word,
+    or a program that nobody believes because a script had started it."""
+    start = ("import subprocess, sys\n"
+             "one = subprocess.Popen(['sleep', '30'])\n"
+             "two = subprocess.Popen(['sleep', '30'], start_new_session=True)\n"
+             "print('ready', one.pid, two.pid, flush=True); sys.stdin.readline(); one.kill(); two.kill(); one.wait()\n"
+             "print('over', flush=True); sys.stdin.readline()\n")            # the script itself runs on
+
+    async def run():
+        pty = Pty()                                                          # the real pty
+        seen = Seen(pty)                                                     # its output and exit
+        assert not pty.is_child(os.getpid())                                 # nothing runs in it yet
+        await pty.open([sys.executable, "-I", "-c", start], "/", ENV, 80, 24)
+        await seen.until(lambda: re.search(rb"ready \d+ \d+", seen.output))
+        placed, apart = map(int, re.search(rb"ready (\d+) (\d+)", seen.output).groups())
+        assert [pty.is_child(one) for one in (pty.pid, placed, apart, os.getpid())] == [True, True, False, False]
+        pty.feed_pty(b"\n")                                                  # both are ended
+        await seen.until(lambda: b"over" in seen.output)
+        assert not pty.is_child(placed) and pty.is_child(pty.pid)            # gone; the script is there
+        await pty.close()
+
+    asyncio.run(run())
+
+
+def test_a_shell_says_whether_a_program_runs_in_it():
+    """While a command has the terminal, never at the prompt, nor for one in the background. Would catch: a build ended
+    unsaid with its shell; a question about every shell whose prompt has a helper of its own."""
+    async def run():
+        pty = Pty()                                                          # the real pty
+        seen, told = Seen(pty), []                                           # its output and exit; each answer
+        told.append(pty.busy())                                              # nothing runs in it yet
+        await pty.open(["sh", "-i"], "/", {**ENV, "PS1": "made-prompt> "}, 80, 24)
+        prompts = lambda n: seen.until(lambda: seen.output.count(b"made-prompt> ") >= n)  # it waits for a command
+        await prompts(1)
+        told.append(pty.busy())
+        pty.feed_pty(b"sleep 30 &\n")                                        # its job goes on behind the prompt
+        await prompts(2)
+        told.append(pty.busy())
+        pty.feed_pty(b"sleep 30\n")
+        await seen.until(pty.busy)                                           # in front, or this ends in an error
+        pty.feed_pty(b"\x03")                                                # Ctrl+C
+        await seen.until(lambda: not pty.busy())
+        await pty.close()
+        return [*told, pty.busy()]                                           # closed: nothing runs in it
+    assert asyncio.run(run()) == [False] * 4
 
 
 def test_exit_is_reported_once_after_the_last_output_and_feeding_then_is_refused():

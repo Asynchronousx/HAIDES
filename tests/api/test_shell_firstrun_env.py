@@ -3,7 +3,7 @@ mode, proven live through `python -m ade --shell`.
 
 A person's Claude Code may keep its folder elsewhere than `~/.claude`, named by `CLAUDE_CONFIG_DIR`, a name an
 interactive login shell sets and the desktop's launcher does not hand on. A sign-in read that did not get it would ask
-`claude auth status` of an empty default folder and say «not logged in» to a person who is logged in. Here a stand-in
+`claude auth status` of an empty default folder and say «not signed in» to a person who is logged in. Here a stand-in
 `claude`, written in the test's folder, answers «signed in» only when it is run with the one folder the stand-in shell
 exports, and leaves a file that says which answer it gave; the same start with a shell that exports no folder is the
 differential. The stand-ins are the only shell and the only `claude` run; every folder is the test's own, made up.
@@ -14,9 +14,9 @@ from pathlib import Path                                                     # t
 
 import pytest                                                                # the autouse folders
 
-from ade.adapters.claude_cli import SIGNED_OUT                               # the one signed-out answer
-from ade.model import supported                                              # the version the app was checked on
-from tests.desktop_rig import BOUND_S, app_dirs, appears, never_left, own_folders      # the test's own folders, the bounds
+from ade.adapters.claude.cli import SIGNED_OUT                               # the one signed-out answer
+from ade.model.claude import supported                                       # the version the app was checked on
+from tests.desktop_rig import BOUND_S, app_dirs, appears, never_left, own_folders  # the test's own folders, the bounds
 from tests.shell_rig import ended_by_eof, next_address, shell_env, stand_in_shell, started
 
 SYSTEM_PATH = "/usr/bin:/bin"                                                # no `claude` in either (checked below)
@@ -74,7 +74,7 @@ def first_run(own, tmp_path, exports_folder: bool) -> "tuple[set[str], list[str]
     shell, seen = stand_ins(tmp_path, exports_folder)                        # the only shell and `claude` run
     Path(own["HOME"]).mkdir()                                              # a person's home is there: every `claude` runs in it
     env = shell_env(own, shell, PATH=SYSTEM_PATH)                            # no `claude` on it, no folder named
-    log = app_dirs(own).data / "haides.log"                     # the app's own log
+    log = app_dirs(own).data / "haides.log"                                  # the app's own log
 
     async def body():
         app = await started(env, "-m", "ade", "--shell")                     # the shell starts it
@@ -94,7 +94,7 @@ def first_run(own, tmp_path, exports_folder: bool) -> "tuple[set[str], list[str]
 
 def test_the_sign_in_is_read_with_the_login_shells_claude_folder(own, tmp_path):
     # Catches: a packaged app started from the desktop that asks `claude auth status` without the folder the
-    # person's shell names, and says «not logged in» to a person who is logged in.
+    # person's shell names, and says «not signed in» to a person who is logged in.
     assert not (Path("/usr/bin") / "claude").exists() and not (Path("/bin") / "claude").exists()  # the premise
     left, verdicts = first_run(own, tmp_path, exports_folder=True)           # the shell names the folder
     assert left == {"with"} and supported.NOT_LOGGED_IN not in verdicts, (left, verdicts)

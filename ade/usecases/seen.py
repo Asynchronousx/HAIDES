@@ -7,22 +7,27 @@ The mark is the conversation's turns (`Transcripts.turns`: its `user` and `assis
 also takes lines nobody answered. A row is seen while its turns equal its mark, and is then calm at once («your
 turn», `model.session.group_of`): rows never move, so nothing waits for the selection to leave it.
 
-A wait is the wall-clock instant (`clock.now()`) the app first saw a row orange in its present wait, with the row's
-turns then: it ends when the row stops being orange, and starts again when the turns change (the conversation went
-on). Turns that cannot be read (None) are no change: they neither start nor end a wait. The marks and the waits are
-kept in `seen.json` (`adapters/seen_store`), written at a new mark and when a wait starts or ends, never at every poll.
+A wait is the wall-clock instant (`clock.now()`) the app first saw a row orange in its present wait, or the earlier one
+its CLI gives with the row, with the row's turns then: it ends when the row stops being orange, and starts again when
+the turns change (the conversation went on). Turns that cannot be read (None) are no change: they neither start nor end
+a wait. The marks and the waits are kept in `seen.json` (`adapters/seen_store`), written at a new mark and when a wait
+starts or ends, never at every poll.
+
+Every source's rows are kept together, under the app's keys; a read is of one source, and drops and looks at nothing of
+another's.
 """
 from __future__ import annotations
 
 import asyncio                                                               # one write at a time
 from dataclasses import replace                                              # a row, judged
-from typing import Mapping, Sequence                                         # the rows of a poll
+from typing import Callable, Mapping, Sequence                               # the rows of a poll
 
 from ade.adapters.clock import Clock                                         # when the look began; since when it waits
 from ade.adapters.log import Log                                             # what could not be kept
 from ade.adapters.seen_store import SeenStore, SeenStoreError, Wait          # `seen.json`
 from ade.model.session import Row, answer_awaited, state_words               # a session; the one block a look calms
 from ade.model.settings import SEEN_AFTER_S                                  # how long a look lasts
+from ade.model.source import source_of, stays                                # whose row; what a whole read drops
 from ade.usecases.terminal import Terminal                                   # whether a page shows its terminal
 from ade.usecases.transcripts import Transcripts                             # a conversation's turns
 from ade.usecases.view import ViewHub                                        # the selection, the pane as pushed
@@ -43,9 +48,14 @@ class Seen:
         self._hub, self._clock, self._log = hub, clock, log                  # the view; the instants; events
         self._marks: dict[str, int] = {}                                     # row key → its turns when looked at
         self._waits: dict[str, Wait] = {}                                    # row key → (since, its turns then)
-        self._looking: tuple[str, int, float] | None = None                  # (row, turns, since): a question on screen
-        self._listed: frozenset[str] | None = None                           # the keys of the last whole read of the list
+        self._looking: dict[str, tuple[int, float]] = {}                     # row key → (turns, since): on a screen
+        self._apart: Callable[[], frozenset[str]] = frozenset                # those in sight in windows of their own
+        self._listed: dict[str, frozenset[str]] = {}                         # source id → its last whole read's keys
         self._writing = asyncio.Lock()                                       # one write at a time
+
+    def use_apart(self, looked: Callable[[], frozenset[str]]) -> None:
+        """Ask `looked` which sessions are on a screen in windows of their own: such a look counts as one here."""
+        self._apart = looked                                                 # at every poll
 
     async def load(self) -> None:
         """The marks and the waits the last run kept, read once at start. A file that cannot be read reads as nothing
@@ -59,18 +69,17 @@ class Seen:
             return                                                           # no mark, no wait
         self._marks, self._waits = dict(kept.marks), dict(kept.waits)        # as kept
 
-    async def judge(self, rows: Sequence[Row], whole: bool) -> list[Row]:
-        """At every poll, over the rows just read and enriched: the look at the selected row (marked once its question
-        was on a reported screen for `SEEN_AFTER_S`), each row with its `seen`, then the waits, each row with its
-        `waiting_since`. `whole` False (a read with misshapen entries) keeps the last whole read's list: no mark and no
-        wait is dropped after such a read. Written once at most, when a mark is new or a wait starts or ends."""
-        selected = self._hub.view.selected                                   # the row the person is on
+    async def judge(self, rows: Sequence[Row], whole: bool, source: str) -> list[Row]:
+        """At every poll of `source`, over its rows just read and enriched: the look at the rows in sight (marked once
+        its question was on a reported screen for `SEEN_AFTER_S`; one at another source's is left as it is), each row with its
+        `seen`, then the waits, each row with its `waiting_since`. `whole` False (a read with misshapen entries) keeps the last whole read's list: no mark and no wait is dropped after such a read.
+        Written once at most, when a mark is new or a wait starts or ends."""
         if whole:                                                            # every entry was read
-            self._listed = frozenset(row.key for row in rows)                # the others are dropped
+            self._listed[source] = frozenset(row.key for row in rows)        # its others are dropped
         turns = {row.key: await self._transcripts.turns(row) for row in rows if _blocked(row)}  # questions, dialogs
-        marked = await self._look(next((row for row in rows if row.key == selected), None), turns)  # the person's look
+        marked = self._look(rows, turns, source)                             # the person's looks, at rows of this one
         judged = [self._judged(row, turns.get(row.key)) for row in rows]     # in the order given
-        if self._waited(judged, turns, whole) or marked:                     # a wait started or ended, a new mark
+        if self._waited(judged, turns, whole, source) or marked:             # a wait started or ended, a new mark
             await self._save()                                               # kept
         return [replace(row, waiting_since=self._waits[row.key][0]) if row.key in self._waits else row
                 for row in judged]                                           # with since when it waits
@@ -80,54 +89,56 @@ class Seen:
         seen = answer_awaited(row) and turns is not None and self._marks.get(row.key) == turns  # nothing said since
         return replace(row, seen=seen)                                       # judged
 
-    def _waited(self, rows: Sequence[Row], turns: Mapping[str, int | None], whole: bool) -> bool:
-        """The waits after this poll: one begins (now, its turns) for a row orange with none, or orange with other
-        known turns than its wait's; one ends for a row that is not orange, and for a row a whole read no longer
-        lists. Turns not known (None) change nothing; a wait whose turns were not known takes them when they are.
-        True when a wait started or ended."""
+    def _waited(self, rows: Sequence[Row], turns: Mapping[str, int | None], whole: bool, source: str) -> bool:
+        """The waits after this poll: one begins (now, or when its CLI says; its turns) for a row orange with none, or
+        orange with other known turns than its wait's; one ends for a row that is not orange, and for a row of `source`
+        a whole read no longer lists. Turns not known (None) change nothing; a wait whose turns were not known takes
+        them when they are. True when a wait started or ended."""
         now, changed = self._clock.now(), False                              # the wall clock; nothing yet
         for row in rows:                                                     # each row read
             kept, count = self._waits.get(row.key), turns.get(row.key)      # its wait; its turns now
             if not state_words(row).orange:                                  # calm: no wait
                 changed |= self._waits.pop(row.key, None) is not None        # ended, if there was one
             elif kept is None or (count is not None and kept[1] is not None and count != kept[1]):  # a new wait
-                self._waits[row.key], changed = (now, count), True           # from now, at these turns
+                since = now if row.waiting_since is None else min(now, row.waiting_since)  # its CLI may know it
+                self._waits[row.key], changed = (since, count), True         # at these turns
             elif kept[1] is None and count is not None:                      # its turns known at last
                 self._waits[row.key] = (kept[0], count)                      # the same wait
         if whole:                                                            # a row no longer listed waits no more
-            listed = {row.key for row in rows}                               # this read's rows
-            self._waits = {k: w for k, w in self._waits.items() if k in listed}  # in memory; the file at the next write
+            listed = {source: {row.key for row in rows}}                     # this read's rows, of this source
+            self._waits = {k: w for k, w in self._waits.items() if stays(k, listed)}  # in memory; written next time
         return changed                                                       # whether to write
 
-    async def _look(self, row: Row | None, turns: Mapping[str, int | None]) -> bool:
-        """The selected row's question on screen: since when (`clock.monotonic()`), and its mark once it was there for
-        `SEEN_AFTER_S`. The pane must be a live attach of that row and a visible page must report its terminal on
-        screen; a card, no page, another turn or another row starts the look again. True when a mark was made."""
-        count = None if row is None or not answer_awaited(row) else turns.get(row.key)  # a question's turns
-        if count is None or not self._live(row.key):                         # no question, or not in sight
-            self._looking = None                                             # no look under way
-            return False                                                     # nothing to mark
-        now = self._clock.monotonic()                                        # the instant of this poll
-        if self._looking is None or self._looking[:2] != (row.key, count):  # a new look
-            self._looking = (row.key, count, now)                            # from now
-            return False                                                     # not yet a second
-        if now - self._looking[2] >= SEEN_AFTER_S and self._marks.get(row.key) != count:  # looked at long enough
-            self._marks[row.key] = count                                     # seen at these turns
-            return True                                                      # to be kept
-        return False                                                         # marked already, or not long enough
+    def _look(self, rows: Sequence[Row], turns: Mapping[str, int | None], source: str) -> bool:
+        """The questions of `source`'s rows on a screen: since when (`clock.monotonic()`), and a mark once one was there
+        for `SEEN_AFTER_S`. The main pane, or a window of its own, must be a live attach of that row, and a visible page
+        must report it on screen; a card, no page, another turn starts the look again. True when a mark was made."""
+        now, marked = self._clock.monotonic(), False                         # the instant of this poll
+        others = {key: look for key, look in self._looking.items() if source_of(key) != source}  # not read now
+        asked = {row.key: turns.get(row.key) for row in rows if answer_awaited(row)}  # each question's turns
+        looks = {key: count for key, count in asked.items() if count is not None and self._live(key)}  # in sight
+        for key, count in looks.items():                                     # each of them
+            kept = self._looking.get(key)                                    # the look under way
+            since = kept[1] if kept is not None and kept[0] == count else now  # a new one from now
+            others[key] = (count, since)                                     # goes on
+            if kept is not None and now - since >= SEEN_AFTER_S and self._marks.get(key) != count:  # long enough
+                self._marks[key], marked = count, True                       # seen at these turns
+        self._looking = others                                               # every other look is over
+        return marked                                                        # to be kept
 
     def _live(self, key: str) -> bool:
-        """True when the pane is a live attach of the row `key` and a visible page reports its terminal on screen."""
+        """True when the row `key` is on a screen: in the main pane, a live attach of the selected row that a visible
+        page reports in sight, or in a window of its own."""
         pane = self._hub.state()["terminal"]                                 # as pushed by `Terminal`
         attached = pane["kind"] == "attach" and pane["alive"] and pane["session"] == key  # no card: a live pty
-        return attached and self._terminal.on_screen                         # and a page shows it
+        here = attached and self._hub.view.selected == key and self._terminal.on_screen  # and a page shows it
+        return here or key in self._apart()                                  # or its own window does
 
     async def _save(self) -> None:
-        """Write every mark and every wait whole, those of rows the last whole read did not list dropped first (never
-        after a read that failed or misshaped). A write that fails is logged; both stay in memory."""
-        if self._listed is not None:                                         # a whole read was made
-            self._marks = {k: t for k, t in self._marks.items() if k in self._listed}  # rows no longer listed
-            self._waits = {k: w for k, w in self._waits.items() if k in self._listed}  # dropped with their marks
+        """Write every mark and every wait whole, those of rows their source's last whole read did not list dropped
+        first (never after a read that failed or misshaped). A write that fails is logged; both stay in memory."""
+        self._marks = {k: t for k, t in self._marks.items() if stays(k, self._listed)}  # rows no longer listed
+        self._waits = {k: w for k, w in self._waits.items() if stays(k, self._listed)}  # dropped with their marks
         if self._store is None:                                              # nothing kept
             return                                                           # in memory only
         async with self._writing:                                            # one write at a time

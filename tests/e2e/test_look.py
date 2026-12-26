@@ -21,7 +21,7 @@ from tests.e2e.test_window import click_row, until                           # a
 
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
 REPO = Path(__file__).resolve().parents[2]                                   # the repository's root
-KEY_BAR = ("n new session • ↵ open • f session alone • w waiting • "   # chosen on pictures
+KEY_BAR = ("n new session ↵ open f session alone w waiting "   # chosen on pictures
            "? help")                                                    # `w` while a row needs you
 BOX = ("((sel) => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); "
        "const c = getComputedStyle(e); return {x: r.left, y: r.top, w: r.width, h: r.height, pad: c.padding, "
@@ -77,23 +77,22 @@ async def look_checks(person) -> dict:
         "app": "#app", "bar": "#bar", "gutter": "#handle-bar", "gline": "#handle-bar .handle-line", "head": "#sessions .section-head",
         "sessions": ".label-sessions", "count": "#sessions .section-head > .dim", "plus": "#sessions .plus",
         "need": ".label-need", "hide": "#sessions .section-head > .ctl:last-child", "row1": "#sessions .row",
-        "num1": "#sessions .row .num", "name1": "#sessions .row .name", "line2": "#sessions .row .line + .line",
+        "name1": "#sessions .row .name", "line2": "#sessions .row .line + .line",
         "words1": "#sessions .row .words", "dot1": "#sessions .row .dot", "selected": "#sessions .row.selected",
         "selname": "#sessions .row.selected .name", "line": "#tabs", "title": "#tabs .tab-session .tab-text",
         "pane": "#pane", "session": ".tab-session", "diff": ".tab-diff", "controls": "#controls",
         "fold": "#controls .fold-ctl", "term": "#term", "menu": "#keymenu", "keys": ".menu-keys",
-        "open": ".menu-keys .key:nth-child(3)", "bullet": ".menu-keys .bullet", "sep": ".menu-keys .sep", "settings": ".menu-settings",
-        "arrow": ".menu-arrow"})
-    seen["list"]["where1"] = await page.eval("document.querySelector('#sessions .row .where').firstChild.data")  # folder
+        "open": ".menu-keys .key:nth-child(2)", "sep": ".menu-keys .sep", "shell": ".menu-shell"})
+    seen["list"]["where1"] = await page.eval("document.querySelector('#sessions .row .where-folder').textContent")  # folder
     seen["list"]["borders"] = await page.eval(BORDERS)                       # the tabs' and the line's own lines
     await person.shot("look-01-list-row-selected")
     await page.eval("document.querySelector('#sessions .plus').click()")     # the new-session panel
     await until(page, "!document.getElementById('panel').hidden")            # open
     seen["panel"] = await boxes(page, {
-        "line": "#tabs", "pane_title": "#pane-title", "column": ".panel-new", "head": ".field-head",
-        "folder": ".folder", "chosen": ".folder.chosen", "path": ".folder .path", "other": ".other-folder",
-        "rule": ".panel-new .rule",
-        "prompt": ".prompt-box", "start": ".act.start", "cancel": ".act.cancel", "dim": ".panel-new > .launch-line"})
+        "line": "#tabs", "pane_title": "#pane-title", "column": ".panel-new", "box": ".new-box", "top": ".new-top",
+        "in": ".choice-fold[data-row=in]", "word": ".choice-fold[data-row=in] .choice-word",
+        "folder": ".choice-fold[data-row=in] .choice-value", "model": ".choice-fold[data-row=model] .choice-value",
+        "prompt": ".prompt-box", "start": ".act.start", "cancel": ".act.cancel"})
     await person.shot("look-02-new-session-panel")
     await page.key("Escape")                                                 # closed
     await until(page, "document.getElementById('panel').hidden")             # the centre back
@@ -106,12 +105,12 @@ async def look_checks(person) -> dict:
 
 def check_ground(s, role) -> None:
     """The root's margins, the columns, the gutter, the pane from under the top bar, the key menu (Window)."""
-    assert s["app"]["pad"] == "4px 24px 16px" and s["app"]["bg"] == role["ground"]  # the root's margins
+    assert s["app"]["pad"] == "4px 24px 0px" and s["app"]["bg"] == role["ground"]  # the root's margins
     assert (s["bar"]["x"], s["bar"]["y"], s["bar"]["w"]) == (24, 40, 360)    # the bar under the top bar, 360 px
     assert (s["gutter"]["x"], s["gutter"]["w"], s["gline"]["x"], s["gline"]["w"]) == (384, 32, 399.5, 1)  # the gutter
     assert s["gline"]["bg"] == role["line"]                                  # its thin line
     assert (s["pane"]["x"], s["pane"]["y"], s["pane"]["w"]) == (416, 40, 1000)  # under the top bar: no top line
-    assert (s["menu"]["y"], s["menu"]["h"]) == (856, 28) and s["menu"]["fg"] == role["dim"]  # the key menu
+    assert (s["menu"]["x"], s["menu"]["y"], s["menu"]["w"], s["menu"]["h"]) == (0, 864, 1440, 36) and s["menu"]["fg"] == role["dim"]  # the key menu
 
 
 def check_bar(s, role) -> None:
@@ -126,21 +125,20 @@ def check_bar(s, role) -> None:
                                                                                      role["orange"], 19.5)
     assert s["need"]["weight"] == "400"                                      # orange in the normal weight
     assert (s["hide"]["text"], s["hide"]["x"], s["hide"]["w"]) == ("", 348, 24)  # on the rows' right edge
-    assert (s["row1"]["x"], s["row1"]["y"], s["row1"]["w"], s["row1"]["h"], s["row1"]["pad"]) == (24, 92, 360, 55, "8px 12px")
-    assert (s["num1"]["text"], s["num1"]["x"], s["num1"]["w"], s["num1"]["fg"]) == ("1.", 36, 28, role["dim"])
+    assert (s["row1"]["x"], s["row1"]["y"], s["row1"]["w"], s["row1"]["h"], s["row1"]["pad"]) == (24, 92, 360, 55, "8px 12px 8px 40px")  # the names after the signs
     assert (s["name1"]["text"], s["name1"]["x"], s["name1"]["fg"]) == ("tidy the retry test", 64, role["text"])
-    assert (s["line2"]["pad"], s["line2"]["fg"], s["where1"]) == ("0px 0px 0px 28px", role["dim"], "shop · ")  # the
+    assert (s["line2"]["pad"], s["line2"]["fg"], s["where1"]) == ("0px", role["dim"], "shop")  # the
     assert s["words1"]["text"] == "needs approval"                           # line's parts: its wait apart
     assert (s["words1"]["fg"], s["dot1"]["fg"], s["dot1"]["text"]) == (role["orange"], role["orange"], "●")  # needs you
     assert (s["selected"]["y"], s["selected"]["bg"], s["selected"]["fg"]) == (202, role["raised"], role["text"])  # row 3
     assert (s["selname"]["fg"], s["selname"]["weight"]) == (role["text"], "700")  # its name bold
-    assert s["selected"]["text"] == "3. write the api guide ● guide · working"
+    assert s["selected"]["text"] == "write the api guide ● guide working"
 
 
 def check_centre(s, role, radius) -> None:
     """The one line over the session: the session's name as the shown tab's word, bold; the tabs words
     with no line of their own, 24 px apart, the first 16 px into the line (on the terminal's column); the line 40 px
-    with one line under it; at its right end two 24 px controls (help at the top for whoever does not know the window
+    with one line under it; at its right end three controls (the lead's, 25 px; help at the top for whoever does not know the window
     yet, then the fold), 8 px apart (the HAIDES mark stands in the window's top bar); the terminal's margin, the
     corner (Pane)."""
     assert (s["title"]["weight"], s["title"]["text"]) == ("700", "write the api guide")  # bold, the session's name
@@ -150,53 +148,46 @@ def check_centre(s, role, radius) -> None:
     assert abs(s["diff"]["x"] - (s["session"]["x"] + s["session"]["w"] + 24)) < 0.5  # 24 px after the shown tab
     assert s["line"]["bottom"] == role["line"]                               # the line under it, in `line`
     assert s["borders"] == {"session": "0px", "diff": "0px", "controls": "0px", "line": "1px", "pane": "0px"}  # no
-    assert (s["controls"]["x"], s["controls"]["w"], s["controls"]["h"]) == (1360, 56, 24)  # box; help, the fold,
-                                                                             # 8 apart (the shell's: key menu)
+    assert (s["controls"]["x"], s["controls"]["w"], s["controls"]["h"]) == (1328, 88, 24)  # box; the lead, help, the fold,
+                                                                             # 8 apart (the shell's: key menu); the lead's box is 24 px (25 with the old 15 px sign), so the right edge stays and the left moves 1 px
     assert (s["fold"]["w"], s["fold"]["h"]) == (24, 24)                      # the fold control, 24 px
     assert s["term"]["pad"] == "16px 16px 12px" and s["term"]["bg"] == role["ground"]  # the terminal's margin
     assert s["pane"]["corner"] == radius == "0px"                            # --radius, square at a first start
 
 
 def check_bottom(s, role) -> None:
-    """The key menu's exact words, the key bright and its word dim (an entry and a bullet in `dim`, its key in the
-    text colour), no `│`, `settings`. The right end is the arrow that hides the menu (24 px, as the list's chevron; a
-    drawn chevron, with no text, since the font's glyph `⌄` sat at the font's own heights), so `settings` ends 18 px
-    (the right cell's gap) before it instead of at the right end."""
+    """The key menu's exact words, the key bright and its word dim (an entry in `dim`, its key in the
+    text colour), no `│`; at the right end the shell control alone, its word at the root's margin."""
     assert s["keys"]["text"] == KEY_BAR and (s["open"]["text"], s["open"]["fg"]) == ("↵ open", role["dim"])
     # (read with the focus in the list: with the focus in the terminal the menu holds two entries, `check_terminal`)
-    assert s["bullet"]["fg"] == role["dim"] and s["sep"] is None and s["settings"]["text"] == "settings"  # no bar
-    assert (s["arrow"]["x"] + s["arrow"]["w"], s["arrow"]["w"], s["arrow"]["text"]) == (1416, 24, "")  # the end;
-                                                                             # a drawn chevron, no glyph
-    assert s["settings"]["x"] + s["settings"]["w"] == s["arrow"]["x"] - 18   # 18 px before the arrow
+    assert s["sep"] is None                                                   # no bar
+    assert (s["shell"]["text"], s["shell"]["x"] + s["shell"]["w"]) == ("shell", 1416)  # the right end
 
 
 def check_terminal(keys: str) -> None:
     """The key menu with the focus in the terminal: the reserved chord's entry and help, nothing else."""
-    assert keys == "ctrl+q sessions • help"                                  # what works there
+    assert keys == "ctrl+q quick commands help"                                  # what works there
 
 
 def check_panel(p, role) -> None:
-    """The new-session panel as mock-02: its title at the line's left, the column, the heads, the field
-    rows, the box, the buttons, the line."""
+    """New session: its title at the line's left, the column, the one box in the accent, its values as words, the prompt
+    between its two lines, the words that end it."""
     assert (p["pane_title"]["text"], p["pane_title"]["weight"]) == ("New session", "700")  # bold
     assert p["pane_title"]["x"] == p["line"]["x"] + 16                       # at the left, where the tabs start
-    assert (p["column"]["x"], p["column"]["y"], p["column"]["w"]) == (616, 108, 600)  # one centred column, 68 px
-    # under the pane's top, which stands under the top bar
-    assert (p["head"]["h"], p["head"]["text"], p["head"]["fg"]) == (24, "Folder open sessions", role["dim"])
-    assert (p["folder"]["h"], p["folder"]["pad"]) == (32, "0px 12px") and p["chosen"]["bg"] == role["raised"]  # raised
-    assert (p["other"]["h"], p["other"]["text"]) == (32, "a name, or ~/…")  # its own block's field (a
-                                                                             # name, or a path)
-    assert (p["prompt"]["h"], p["prompt"]["line"]) == (40, role["accent"])   # the prompt's box, typed in: the keys
+    assert (p["column"]["x"], p["column"]["w"]) == (616, 600) and (p["box"]["x"], p["box"]["w"]) == (616, 600)
+    assert p["box"]["line"] == role["accent"] and p["top"]["bottom"] == role["line"]  # one accent line; a thin one in it
+    assert (p["word"]["text"], p["word"]["fg"]) == ("in", role["dim"])       # a dim word, then the value
+    assert (p["folder"]["text"], p["folder"]["fg"], p["model"]["text"]) == ("~/guide", role["text"], "Auto")
+    assert p["in"]["bg"] == "rgba(0, 0, 0, 0)" and p["in"]["h"] == 28        # a word, not a button in a frame
+    assert (p["prompt"]["y"], p["prompt"]["h"]) == (p["top"]["y"] + p["top"]["h"], 87)  # three lines, on whole pixels
     assert (p["start"]["h"], p["start"]["text"], p["start"]["bg"]) == (28, "↵ start", role["text"])
-    assert (p["cancel"]["text"], p["cancel"]["fg"]) == ("esc cancel", role["dim"])
-    assert p["path"]["text"] == "~/guide"                                    # the folder as read: under the home
-    assert p["dim"]["text"] == "claude --bg · ~/guide · edits in place"     # what will run (nothing chosen: auto)
-    assert (p["dim"]["x"], p["dim"]["w"]) == (616, 600) and p["dim"]["y"] > p["start"]["y"]  # its own row, under
+    assert (p["cancel"]["text"], p["cancel"]["fg"]) == ("esc close", role["dim"])
+    assert p["start"]["x"] + p["start"]["w"] <= p["box"]["x"] + p["box"]["w"]  # in the box, at the end of its last line
 
 
 def check_hidden(h) -> None:
     """The bar hidden: `›` at the left end of the line over the session, the pane across the width."""
-    assert (h["show"]["text"], h["show"]["x"], h["title"]["x"]) == ("", 40, 84)  # 16 px in, 20 px, the name
+    assert (h["show"]["text"], h["show"]["x"], h["title"]["x"]) == ("", 40, 84)  # 16 px in, the control, the name
     assert (h["pane"]["x"], h["pane"]["w"]) == (24, 1392)                    # the pane takes the width
 
 
@@ -218,8 +209,8 @@ def test_the_look_of_docs_look_md(tmp_path, request):
             assert await asyncio.wait_for(app.wait(), 10) == 0               # cleanly
     seen = asyncio.run(body())                                               # one run
     role, radius, s, p, h = seen["roles"], seen["radius"], seen["list"], seen["panel"], seen["hidden"]
-    assert seen["folded"]["app"]["pad"] == "0px 8px 8px" and seen["folded"]["pane"]["x"] == 8  # folded: 8 px, none
-                                                                             # under the top bar
+    assert seen["folded"]["app"]["pad"] == "0px 24px 0px 8px" and seen["folded"]["pane"]["x"] == 8  # folded: 8 px, none
+                                                                             # under the top bar; at the right the arrow's
     check_ground(s, role)                                                    # the ground
     check_bar(s, role)                                                       # the left bar
     check_centre(s, role, radius)                                            # the centre

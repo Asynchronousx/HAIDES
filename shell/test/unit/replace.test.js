@@ -9,6 +9,7 @@ const fs = require('node:fs');                                               // 
 const os = require('node:os');                                               // a temporary folder
 const path = require('node:path');                                           // joined
 const replace = require('../../replace');                                    // under test
+const { keptMode } = require('./fakes');                                     // a mode as this system keeps it
 
 const NEW = Buffer.from('the new version\n'.repeat(5000));                   // N+1's bytes, 80 kB
 const OLD = Buffer.from('the old version\n');                                // N's bytes
@@ -36,7 +37,7 @@ test('an equal checksum: the file N ran from holds N+1, mode 0755, its name kept
   const { apps, target, source } = folders();                                // set up
   await replace.replaceVerified({ source, target, sha512: sha512(NEW) });    // replaced
   assert.deepEqual(fs.readFileSync(target), NEW);                            // N+1's bytes
-  assert.equal(fs.statSync(target).mode & 0o777, 0o755);                     // runnable
+  assert.equal(fs.statSync(target).mode & 0o777, keptMode(0o755));           // runnable
   assert.deepEqual(fs.readdirSync(apps), ['ade-0.1.0-x86_64.AppImage']);    // the old name, alone
 });
 

@@ -117,7 +117,7 @@ def test_the_strip_is_one_line_and_its_list_takes_the_focus(tmp_path, request):
     # Catches: the strip growing with its subagents and taking the terminal's rows.
     assert one["size"]["rows"] == many["size"]["rows"] and one["line"]["height"] == many["line"]["height"]
     assert one["line"]["tops"] == many["line"]["tops"] and len(many["line"]["tops"]) == 1  # one line
-    assert one["line"]["words"] == ["main", "Explore: made-up lone subtask ◐"]  # no hint: all fit
+    assert one["line"]["words"] == ["main", "Explore: made-up lone subtask ●"]  # no hint: all fit; a row's dot
     keys = many["line"]["keys"]                                              # `main`, entries, the hint
     hidden = 207 - (len(keys) - 2)                                           # the subagents not on the line
     assert keys[0] == "" and keys[-1] == "\u0001more" and many["line"]["words"][-1] == f"… {hidden} more"

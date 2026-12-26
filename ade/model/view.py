@@ -3,9 +3,10 @@
 What is in here is shared by every open page and changed only through commands. What stays local to a page (which
 panel is open, the cursor, focus, scrolling, a drag in progress, the narrow-window rules) is not here. The Diff tab's
 unfolded files are here, per session, but never in the layout: a reading state, folded at every start.
-The filter's text and its one folder are here too, never in the layout: closed at every start. The agent view's place in the list
-(`model.agents_place`) is here and in the layout, and no transition but `set_agents` touches it. Each session's
-centre (its tab, its open file, its drawer) is kept while another is selected (`model.centres`), and in the layout.
+What the filter shows is here too, never in the layout: closed at every start (its transitions: `model.view_filter`).
+The agent view's place in the list (`model.agents_place`) is here and in the layout, and no transition but `set_agents`
+touches it. Each session's centre (its tab, its open file, its drawer) is kept while another is selected
+(`model.centres`), and in the layout.
 """
 from __future__ import annotations
 
@@ -14,6 +15,8 @@ from enum import Enum                                                        # t
 from typing import Mapping                                                   # the stored layout
 
 from ade.model.agents_place import AgentsPlace, from_saved, to_saved        # the agent view's place, as stored
+from ade.model.by_cli import folds_from, order_from                          # the headings folded, and in order, as stored
+from ade.model.path_form import LINUX                                        # the system left out: today's
 from ade.model import centres as kept_map                                   # each session's centre, kept
 from ade.model.centres import Centres, Kept                                  # the map; one centre
 
@@ -41,10 +44,10 @@ class Wing(str, Enum):
 
 
 class Section(str, Enum):
-    """The left bar's three sections."""
+    """The left bar's two sections: what every CLI's session has. The published pages' section left (they are on the
+    line over their session); a kept layout that names it is read without it (`_members`)."""
     SESSIONS = "sessions"                                                    # the list
     FILES = "files"                                                          # the tree
-    ARTIFACTS = "artifacts"                                                  # published pages
 
 
 @dataclass(frozen=True)
@@ -91,6 +94,14 @@ class View:
     agents: AgentsPlace | None = None                                        # the agent view's row; None: none
     centres: Centres = ()                                                    # key → its centre left, the oldest first
     only_folder: str | None = None                                           # the filter's folder (`~/…`); None: all
+    only_working: bool = False                                               # the filter's «Working»; False: all
+    only_leading: bool = False                                               # the filter's «Leading»; False: all
+    hidden_sources: tuple[str, ...] = ()                                     # the accounts left out of the list, by
+                                                                             # their ids ("" the first one's), sorted
+    cli_row: bool = False                                                    # the row of the CLIs' signs, open or not
+    kept: str | None = None                                                  # the row it goes on drawing at rest
+    folded_clis: tuple[str, ...] = ()                                        # the folded headings (`model/by_cli`), sorted
+    cli_order: tuple[str, ...] = ()                                          # the headings a hand moved, as they stand
 
 
 def select(view: View, key: str | None) -> View:
@@ -176,6 +187,16 @@ def follow_row(view: View, key: str) -> View:
     unfolded = tuple((key if old == view.selected else old, paths) for old, paths in view.unfolded if old != key)
     picks = tuple((key if old == view.selected else old, folder) for old, folder in view.picks if old != key)  # W
     return replace(view, selected=key, unfolded=unfolded, picks=picks, last=key, centres=centres)  # files, pick
+
+
+def follow_kept(view: View, old: str, new: str) -> View:
+    """The conversation of the row `old`, which is not the selected one, goes on in the row `new`: what is kept of it for
+    the next look (its centre, its unfolded files, its picked worktree) goes along."""
+    def named(kept: tuple) -> tuple:
+        """Each under its row's key now."""
+        return tuple((new if key == old else key, what) for key, what in kept if key != new)
+    return replace(view, centres=named(view.centres), unfolded=named(view.unfolded), picks=named(view.picks),
+                   last=new if view.last == old else view.last)
 
 
 def set_tab(view: View, tab: Tab | None = None) -> View:
@@ -361,7 +382,7 @@ def to_layout(view: View) -> dict[str, object]:
 
     Kept: the selection, the tab, the open file, the wings, the fold's memory, the collapsed sections, the
     branch's toggle, the widths, the centre, the last row selected, the agent view's place and each other session's
-    centre (`centres`, written only when one is kept; a memory's `start` only when set). Not kept: the subagent
+    centre (`centres`, written only when one is kept; a memory's `start` only when set) and the CLIs' headings, folded and in order. Not kept: the subagent
     shown (a start returns to `main`), the Diff tab's unfolded files (a reading state: every file is folded again
     at a start) and the worktrees picked, so a file opened under a pick is not kept either (it would be read in the
     session's own folder after a start)."""
@@ -376,6 +397,10 @@ def to_layout(view: View) -> dict[str, object]:
     saved = kept_map.to_saved(view.centres, picked)                          # the other sessions' centres
     if saved:                                                                # any kept: a layout with none is as before
         layout["centres"] = saved                                            # the oldest first
+    if view.folded_clis:                                                     # the same: none is as before
+        layout["folded_clis"] = list(view.folded_clis)                       # the folded headings
+    if view.cli_order:                                                       # the same
+        layout["cli_order"] = list(view.cli_order)                           # as they stand
     return layout                                                            # plain JSON
 
 
@@ -436,12 +461,13 @@ def _centre(value: object, file: str | None) -> bool:
     return not (value is False and file is not None)                         # anything else reads as shown
 
 
-def from_layout(data: Mapping[str, object]) -> View:
+def from_layout(data: Mapping[str, object], host: str = LINUX) -> View:
     """The view a start opens with, from what `load_layout` returned; anything missing or of another shape takes
     its default, so an old or damaged file gives the home state rather than an error. Inside a list, an
     unknown name is dropped and the known ones kept. A file with no last row selected (written before it was kept)
     takes its selection as the last one; a place of the agent view of another shape, or none, is none. The centres
-    kept (`model.centres.from_saved`) never hold the selected row's: its centre is the one the file names."""
+    kept (`model.centres.from_saved`) never hold the selected row's: its centre is the one the file names. `host`: whose
+    paths the file holds."""
     if not isinstance(data, Mapping):                                        # no file, or not an object
         return View()                                                        # the home state
     widths = data.get("widths") if isinstance(data.get("widths"), Mapping) else {}  # `{bar, file}`
@@ -460,24 +486,6 @@ def from_layout(data: Mapping[str, object]) -> View:
                 widths=Widths(_width(widths.get("bar"), None), _width(widths.get("file"), None),  # None: the rule
                               _height(widths.get("shell"))),                 # the shell's height
                 shell=data.get("shell") is True,                             # the drawer left shown
-                agents=from_saved(data.get("agents")))                       # the agent view's row, or none
-
-
-FILTER_MAX = 200                                                             # the filter's characters at most
-
-
-def set_filter(view: View, text: str | None) -> View:
-    """The filter's line: `text` as typed (`""` the line open with nothing typed), or None
-    (closed: its folder goes too). A part of the view, never of the layout. Over `FILTER_MAX` characters: `ValueError`
-    in words."""
-    if text is not None and len(text) > FILTER_MAX:                          # a pasted page is no filter
-        raise ValueError(f"filter: at most {FILTER_MAX} characters, not {len(text)}")
-    return replace(view, filter=text, only_folder=None if text is None else view.only_folder)  # as typed
-
-
-def set_only_folder(view: View, folder: str | None) -> View:
-    """The filter's one folder, as the person reads it (`~/work/api`): the line opened when closed (`""`), its words
-    kept; None lets it go, the line as it was."""
-    if folder is None:                                                       # every folder again
-        return replace(view, only_folder=None)                               # the words stay
-    return replace(view, only_folder=folder, filter="" if view.filter is None else view.filter)  # the line open
+                folded_clis=folds_from(data.get("folded_clis")),              # the headings left folded
+                cli_order=order_from(data.get("cli_order")),                 # and in this order
+                agents=from_saved(data.get("agents"), host))                 # the agent view's row, or none

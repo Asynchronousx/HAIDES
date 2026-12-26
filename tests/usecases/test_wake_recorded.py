@@ -8,6 +8,7 @@ import asyncio                                                               # t
 from ade import launcher                                                      # a backend built without a hang-up
 from ade.model import pane                                                   # the cards' words
 from ade.model.settings import REST_BEFORE_ATTACH_MS                         # the attach rule's rest
+from ade.usecases.commands.arrange import OUTSIDE_WAKE                    # its words
 from ade.usecases.commands.table import PAGE_CALLER, Caller, Via             # who calls
 from tests.fakes.app import fake_adapters                                    # the fakes, before a build
 from tests.usecases.rig import Rig, entry, interactive                       # the wiring; made-up entries
@@ -23,12 +24,12 @@ WOKEN_I = entry("000000f2", pid=6262, cwd="/home/user/project-2", sessionId=I, s
 
 def hold_resume(rig) -> asyncio.Event:
     """Every resume waits until the event is set (a wake held at step 3's resume, so that it is still running)."""
-    gate, resume = asyncio.Event(), rig.cli.resume                           # held; the fake's own
-    async def held(session_id, cwd, settings):
+    gate, resume = asyncio.Event(), rig.cli.run_resume                       # held; the fake's own
+    async def held(line):
         """Recorded once let go, as the fake records it."""
         await gate.wait()                                                    # held here
-        return await resume(session_id, cwd, settings)                       # then as scripted
-    rig.cli.resume = held                                                    # this rig's `claude` only
+        return await resume(line)                                            # then as scripted
+    rig.cli.run_resume = held                                                # this rig's `claude` only
     return gate                                                              # set by the test, if ever
 
 
@@ -67,7 +68,8 @@ def test_a_click_on_a_lost_background_row_wakes_it_under_its_key_attached_once_b
         return await woken(rig, L, {"now": True})                            # a click on the row
     ok, running, lines_run, selected, argv = asyncio.run(case())
     assert ok and running == "waking"                                        # answered at once, said while it runs
-    assert lines_run == [(["claude", "--resume", SID_L, "--bg", "--settings", DARK], "/home/user/project-9")]
+    assert lines_run == [(["claude", "--resume", SID_L, "--bg", "--name", "made-up text 0000000c", "--settings", DARK],
+                          "/home/user/project-9")]                           # its line, its name, its folder
     assert selected == L and argv == [("claude", "attach", L)]               # the same key, attached once
 
 
@@ -150,7 +152,7 @@ def test_an_outside_callers_open_of_a_lost_row_is_refused(tmp_path):
                                                                                                 {"now": True})]
         return answers, sent(rig), rig.hub.view.selected
     answers, ran, selected = asyncio.run(case())
-    words = "select: waking a session that is asleep is a person's, refused at the control endpoint"
+    words = OUTSIDE_WAKE
     assert answers == [{"ok": False, "error": words}] * 2 and ran == [] and selected is None
 
 

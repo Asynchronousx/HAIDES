@@ -42,6 +42,9 @@ class FakePty:
         self.survives_hangup = False                                         # a child that runs on after a hangup
         self.open_gate: asyncio.Event | None = None                          # held open by a test
         self.close_gate: asyncio.Event | None = None                         # held closing by a test
+        self.strangers: set[int] = set()                                     # processes that only the child has started
+        self.works = False                                                   # a program at work in the shell it is
+        self.program: Callable[[bytes], None] | None = None                  # what a test's child does with a key
         self._output: Callable[[bytes], None] | None = None                  # set by `on_output`
         self._exit: Callable[[int | None], None] | None = None               # set by `on_exit`
         self._ended = False                                                  # the child was reaped
@@ -63,11 +66,21 @@ class FakePty:
         """Call `callback` with the code once the child ends."""
         self._exit = callback                                                # one consumer
 
+    def is_child(self, pid: int) -> bool:
+        """Every process but those a test has called strangers."""
+        return pid not in self.strangers                                     # nothing runs here to be asked
+
+    def busy(self) -> bool:
+        """As a test says it, while the child runs."""
+        return self.works and self.opened is not None and not self.closed and not self._ended
+
     def feed_pty(self, data: bytes) -> None:
         """Record the bytes; refused, as by the real pty, when not open or once the child ended."""
         if self.opened is None or self.closed or self._ended:                # the real refusal
             raise PtyClosed("the pty is not open: nothing was written")      # the real message
         self.fed.append(bytes(data))                                         # recorded in order
+        if self.program is not None:                                         # it reads that a moment later
+            asyncio.get_running_loop().call_soon(self.program, bytes(data))
 
     def resize(self, cols: int, rows: int) -> None:
         """Record a size in range while open; ignore anything else, as the real pty does."""

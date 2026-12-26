@@ -85,19 +85,3 @@ def test_the_shell_command_shows_hides_toggles_and_is_refused_where_it_must_be(t
     assert none == {"ok": False, "error": "shell: no session is selected"}
     assert outside["ok"] is False and "person" in outside["error"]           # refused before its handler
     assert shown == [True, False, True, False] and count == 1                # one shell, shown as asked
-
-
-def test_the_keys_command_types_into_the_session_never_the_shell(tmp_path):
-    # Catches: `keys` or `Terminal.agent_keys` reaching the person's shell shown under the session.
-    async def body():
-        rig = ShellRig(tmp_path)                                             # three rows
-        sink, _ = await rig.joined()                                         # a page
-        await rig.shown(KEYS[0], sink)                                       # the drawer, a shell
-        await rig.table.call("select", {"session": KEYS[0], "open": True}, PAGE_CALLER)  # the session attached
-        assert (await rig.table.call("keys-switch", {"on": True}, PAGE_CALLER))["ok"]  # outside keys allowed
-        answer = await rig.table.call("keys", {"session": KEYS[0], "text": "made-up"}, OUTSIDE)  # typed by a caller
-        attach = [p for p in rig.ptys if p.opened is not None and "attach" in p.opened.argv]  # the session's
-        return answer, [p.fed for p in attach], [p.fed for p in rig.shell_ptys()]
-    answer, session, shell = asyncio.run(body())                             # one run
-    assert shell == [[]]                                                     # the shell got nothing
-    assert answer["ok"] is False or b"made-up" in b"".join(session[-1])      # the session, or a refusal: never the shell

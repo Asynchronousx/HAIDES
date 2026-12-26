@@ -21,7 +21,7 @@ import asyncio                                                               # a
 import json                                                                  # transcript lines
 from pathlib import Path                                                     # the app's folder
 
-from ade.adapters.claude_cli import CliResult                                # a resume's answer
+from ade.model.command_line import CliResult, CommandLine                    # a resume's line, its answer
 from ade.model.record import OPEN, Entry, Record                             # what the last run wrote
 from tests.fakes.claude_cli import FakeClaudeCli                             # replays a list
 
@@ -110,14 +110,15 @@ class RecordedCli(FakeClaudeCli):
             self.gate.free += 1                                              # one more
         return await super().respawn(session, cwd)                           # recorded with its line
 
-    async def resume(self, session_id: str, cwd: str, settings) -> CliResult:
+    async def run_resume(self, line: CommandLine) -> CliResult:
         """Held until let go; then the conversation listed again: `LOST_BG` under its own short id, `LOST_I` as
         `WOKEN_I`; blocked and idle with a process, as measured."""
         await self.gate.wait()                                               # the check lets it go
+        session_id = line.argv[line.argv.index("--resume") + 1]              # the conversation it continues
         key = {LOST_BG_SID: LOST_BG, LOST_I_SID: WOKEN_I}.get(session_id, "000000ff")  # its short id
         self.outcomes["resume"] = (0, f"backgrounded · {key} (idle — send a prompt to start)\n", "")  # its words
         self.woken.append(background(key, session_id, 950, 7500 + int(key, 16) % 256, "blocked", "idle"))
-        return await super().resume(session_id, cwd, settings)               # recorded with its line
+        return await super().run_resume(line)                                # recorded
 
 
 def prepare(adapters, root: Path) -> None:

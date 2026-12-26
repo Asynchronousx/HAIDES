@@ -1,0 +1,17 @@
+name = "asker"
+label = "Asker"
+program = "asker"
+versions = []
+marks = ["ASKER_SESSION"]
+[lines]
+start = []
+prompt = ["--", "{prompt}"]
+resume = ["--session", "{id}"]
+interrupt = ["\u001b"]
+[id]
+from = "list"
+shape = "{hex:8}"
+list = ["list"]
+[account]
+variable = "ASKER_HOME"
+folder = ".asker"

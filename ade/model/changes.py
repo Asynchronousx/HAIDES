@@ -8,7 +8,10 @@ from dataclasses import dataclass                                            # t
 from enum import Enum                                                        # a file's status
 from typing import Collection, Iterable, Mapping                             # read-only inputs
 
+from ade.model.path_form import LINUX, folded                                # a path's written forms
 from ade.model.paths import is_inside, relative_to_root                      # touched paths made relative
+
+SHORT = 7                                                                    # a commit, as shown: its first characters
 
 
 class Status(str, Enum):
@@ -47,6 +50,7 @@ class StatusReport:
     ahead: int | None                                                        # None where the branch has no upstream
     no_commit: bool                                                          # a repository with no commit yet
     entries: tuple[FileEntry, ...]                                           # untracked files included
+    commit: str | None = None                                                # where a detached HEAD stands: short
 
 
 @dataclass(frozen=True)
@@ -90,6 +94,7 @@ def _branch_line(header: str, report: dict) -> None:
     key, _, value = header[2:].partition(" ")                                # `branch.oid`, its value
     if key == "branch.oid":                                                  # the commit, or none yet
         report["no_commit"] = value == "(initial)"                           # a repository with no commit
+        report["commit"] = value[:SHORT]                                     # told only without a branch
     elif key == "branch.head":                                               # the branch, or a detached HEAD
         report["branch"] = None if value == "(detached)" else value          # None when detached
     elif key == "branch.ab":                                                 # `+<ahead> -<behind>`, with an upstream
@@ -107,7 +112,7 @@ def parse_status(raw: bytes) -> StatusReport:
     copy is `added`; a gitlink is a `submodule` and an unmerged file a `conflict`, both not drawable. Ignored
     records (`!`) and headers other than `branch.*` are skipped; any other record raises `ValueError`. An
     untracked folder reported whole keeps its trailing `/`."""
-    report = {"branch": None, "ahead": None, "no_commit": False}             # until the headers say otherwise
+    report = {"branch": None, "ahead": None, "no_commit": False, "commit": None}  # until the headers say otherwise
     entries, fields, i = [], _fields(raw), 0                                 # the records, read in order
     while i < len(fields):                                                   # one record at a time
         record, i = fields[i], i + 1                                         # the next one
@@ -132,7 +137,8 @@ def parse_status(raw: bytes) -> StatusReport:
             entries.append(FileEntry(_parts(record, 2)[1], Status.UNTRACKED))  # every line added
         elif kind != "! ":                                                   # not ignored either
             raise ValueError(f"git status: unknown record {record!r}")       # never skipped in silence
-    return StatusReport(report["branch"], report["ahead"], report["no_commit"], tuple(entries))
+    return StatusReport(report["branch"], report["ahead"], report["no_commit"], tuple(entries),
+                        None if report["branch"] else report["commit"])
 
 
 def parse_numstat(raw: bytes) -> Mapping[str, Counts | None]:
@@ -160,33 +166,39 @@ def parse_numstat(raw: bytes) -> Mapping[str, Counts | None]:
     return out                                                               # every file of the diff
 
 
-def _touched_relative(touched: Collection[str], root: str) -> tuple[dict[str, str], list[str]]:
+def _touched_relative(touched: Collection[str], root: str, host: str) -> tuple[dict[str, str], list[str]]:
     """The touched paths inside `root`, relative (relative → as written), and those outside it, as written."""
     inside, outside = {}, []                                                 # the two kinds
     for path in sorted(touched):                                             # a set has no order: sorted
-        if not is_inside(root, path):                                        # outside the checkout, or relative
+        if not is_inside(root, path, host):                                  # outside the checkout, or relative
             outside.append(path)                                             # listed by name, as written
             continue                                                         # no diff for it
-        rel = relative_to_root(root, path)                                   # inside: never refused
+        rel = relative_to_root(root, path, host)                             # inside: never refused
         if rel:                                                              # the root itself is no file
             inside[rel] = path                                               # relative → as written
     return inside, outside                                                   # both
 
 
-def split_groups(entries: Iterable[FileEntry], touched: Collection[str], root: str) -> Groups:
+def split_groups(entries: Iterable[FileEntry], touched: Collection[str], root: str, host: str = LINUX) -> Groups:
     """Sort the changed files into «this session's files» (touched and changed) and «other changes»; a touched
     path git does not report goes to `listed`. `touched` holds absolute paths, as the transcript has them; `root`
     is the checkout's root they are made relative to (`model.paths.relative_to_root`).
 
     An entry is the session's when a touched path is its path, a rename's source, or lies in an untracked folder
     git reports whole (`dir/`). Both groups keep git's order. `listed` holds the touched paths no entry matched:
-    first those inside the checkout (relative, sorted), then those outside it (as written, sorted)."""
-    inside, outside = _touched_relative(touched, root)                       # relative touched paths
+    first those inside the checkout (relative, sorted), then those outside it (as written, sorted). Names compare as
+    they do on `host`: a transcript and git may spell one file in two cases there."""
+    inside, outside = _touched_relative(touched, root, host)                 # relative touched paths
+    names: dict[str, list[str]] = {}                                         # a name as it compares → as touched
+    for path in inside:                                                      # each touched file of the checkout
+        names.setdefault(folded(path, host), []).append(path)                # one, but where case is no difference
     first, second, matched = [], [], set()                                   # the groups, what was found
     for entry in entries:                                                    # in git's order
-        hits = {p for p in (entry.path, entry.old_path) if p in inside}      # the path, or a rename's source
+        said = [p for p in (entry.path, entry.old_path) if p is not None]    # the path, or a rename's source
+        hits = {path for p in said for path in names.get(folded(p, host), ())}  # touched under either
         if entry.path.endswith("/"):                                         # an untracked folder, whole
-            hits |= {p for p in inside if p.startswith(entry.path)}          # a touched file inside it
+            top = folded(entry.path, host)                                   # its name, with its slash
+            hits |= {p for p in inside if folded(p, host).startswith(top)}   # a touched file inside it
         (first if hits else second).append(entry)                            # the session's, or the others'
         matched |= hits                                                      # reported by git
     listed = sorted(p for p in inside if p not in matched) + outside         # touched, but not reported

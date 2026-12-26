@@ -1,25 +1,24 @@
 """A session can be pinned: it stays at the top of the list (the person: «Having a lot of session and having some of
 them becoming more important would be useful to have a feature that take them on top»), and each pinned row shows a
-small pin under its number, in the accent (the person, 14 December: «May the pin icon be teal?», «Make the teal match
-the pulsing icon»). In headless Chrome at 1440×900 on the fake app: the scenes `agents_row` and `hide_all` (the agent
-view's row above six made-up rooms), then the scene `alive` (rows at work).
+small grey pin right before its dot (in the accent it would read as «working» there). In headless Chrome at 1440×900 on
+the fake app: the scenes `agents_row` and `hide_all` (the agent view's row above six made-up rooms), then the scene
+`alive` (rows at work).
 
 - The rows' menu: «Pin» first on a session row; pressed once, the row is first and shows the mark; the menu then reads
   «Unpin», which puts it back at its place, the mark gone. The agent view's row has no «Pin».
 - The key `p` on the selected row does the same, outside the edit mode and in it.
 - The edit mode: a pin control before each session row's trash (its own class, never `row-act`), dim, then in `text`
   once pinned, never the accent; a press on it pins and selects nothing; a right press on it opens no menu.
-- The mark: on exactly the pinned rows (one, two, every row, under a filter, in the edit mode, at the narrowest bar),
-  none after an unpin, and no row draws a line at its edge. Lucide's pin under the row's number, inside the second
-  line's indent, centred on that line, 11 or 12 px; no row grows and the second line's words keep their x. In the
-  accent, whole and still, selected or not, under the pointer too; in `ground` on the inverse selected row of «Coloured
-  labels». Never a control: the pointer passes through it, a press on it selects its row, which stays pinned. The
-  accent's count gains the mark and nothing else.
-- With rows at work (`alive`, under reduced motion): the mark is the working dots' colour and the accent's, in the four
-  palettes (a working dot is the accent whole at every moment, its aura what breathes: reduced motion only stills it).
+- The mark: on exactly the pinned rows (one, two, every row, under a filter, at the narrowest bar), none after an unpin
+  nor in the edit mode, whose control stands there, and no row draws a line at its edge. The family's pin, 12 px, 8 px
+  before the dot, in the middle of the first line, the name giving way to it; no row grows and the second line's words
+  keep their x. Grey, whole and still, selected or not, under the pointer too. Never a control: the pointer passes through it, a press on it selects its row, which stays
+  pinned. The accent's count gains nothing.
+- With rows at work (`alive`, under reduced motion): the mark is grey beside a working dot, in the four palettes (a
+  working dot is the accent whole at every moment, its aura what breathes: reduced motion only stills it).
 - The switcher lists the pinned row first; a pin changes neither the selection nor the pane's session; a pin of the
   selected row in a list longer than its room brings it into view.
-- Pictures (with `--shots DIR`): `menu`, `edit`, `narrow`, `all`, `rest`, `hover`, `selected`, `coloured`; then
+- Pictures (with `--shots DIR`): `menu`, `edit`, `narrow`, `all`, `rest`, `hover`, `selected`; then
   `palette_<name>` for the four palettes and `working`.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_pin_row.py [--shots DIR]
@@ -44,7 +43,6 @@ from tests.fakes.scenes.hide_all import ATTIC, CELLAR, KITCHEN, PORCH, ROOF, SHE
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
 ROW_MENU = row_menu("rooms")                                                 # a room's menu, its folder named
 ORDER = [KITCHEN, ATTIC, CELLAR, PORCH, ROOF, SHED]                          # the list's order with no pin
-NAME = "pin-mark"                                                            # the mark's name in the accent's count
 KEYS = "window.__ade.state().rows.map((r) => r.key)"                         # the rows, as pushed
 MARKS = """[...document.querySelectorAll('#sessions .row')].filter((r) => (m => !!m && m.getClientRects().length > 0)(
   r.querySelector('.pin-mark'))).map((r) => r.dataset.key)"""                # the rows that show the mark
@@ -52,13 +50,13 @@ EDGES = """[...document.querySelectorAll('#sessions .row')].filter((r) => ['::be
   !['none', 'normal'].includes(getComputedStyle(r, p).content)) || ['Top', 'Bottom', 'Left', 'Right'].some((e) =>
   parseFloat(getComputedStyle(r)[`border${e}Width`]) > 0)).map((r) => r.dataset.key)"""  # the rows with a line at an edge
 MARK = """(k => { const r = document.querySelector(`#sessions .row[data-key="${k}"]`), m = r && r.querySelector('.pin-mark');
-  if (!m || !m.getClientRects().length) return null; const s = getComputedStyle(m), line = r.querySelector('.line + .line');
+  if (!m || !m.getClientRects().length) return null; const s = getComputedStyle(m), line = r.querySelector('.line');
   const box = (e) => (b => [b.left, b.top, b.right, b.bottom])(e.getBoundingClientRect());
-  return {colour: s.color, stroke: s.stroke, width: s.strokeWidth, opacity: s.opacity, line_opacity:
+  return {colour: s.color, ink: s.fill, opacity: s.opacity, line_opacity:
     getComputedStyle(line).opacity, animation: s.animationName, pointer: s.pointerEvents, icon: m.dataset.icon,
     hidden: m.getAttribute('aria-hidden'), own: ['role', 'title', 'tabindex'].filter((a) => m.hasAttribute(a)),
-    ctl: !!m.closest('.ctl'), mark: box(m), num: box(r.querySelector('.num')), line: box(line),
-    words: box(r.querySelector('.where'))}; })(%s)"""                        # one row's mark as drawn, or null
+    ctl: !!m.closest('.ctl'), mark: box(m), name: box(r.querySelector('.name')), dot: box(r.querySelector('.dot')),
+    line: box(line)}; })(%s)"""                        # one row's mark as drawn, or null
 CENTRE = """(k => { const m = document.querySelector(`#sessions .row[data-key="${k}"] .pin-mark`);
   if (!m || !m.getClientRects().length) return null; const b = m.getBoundingClientRect();
   const x = b.left + b.width / 2, y = b.top + b.height / 2, h = document.elementFromPoint(x, y);
@@ -100,21 +98,19 @@ def xs(snapshot: dict) -> list:
 
 
 def mark_faults(look: "dict | None", colour: str) -> list:
-    """What is wrong with a row's mark, in words: [] for Lucide's pin in `colour`, whole and still, a mark and no
-    control, its left edge on the number's (±1 px), inside the second line's indent and centred on that line, 11 or
-    12 px tall and at most 16 px wide."""
+    """What is wrong with a row's mark, in words: [] for the family's pin in `colour`, whole and still, a mark and no
+    control, 8 px before the dot and 8 px or more after the name, in the middle of the first line, 12 px."""
     if look is None:                                                         # not drawn
         return ["no mark"]                                                   # all of it
-    m, num, line, words = look["mark"], look["num"], look["line"], look["words"]  # the boxes: left, top, right, bottom
-    checks = {"colour": look["colour"] == colour and look["stroke"] == colour,  # the tone, its drawing too
+    m, name, dot, line = (look[part] for part in ("mark", "name", "dot", "line"))  # the boxes: left, top, right, bottom
+    checks = {"colour": look["colour"] == colour and look["ink"] == colour,  # the tone, its drawing too
               "whole and still": (look["opacity"], look["line_opacity"], look["animation"]) == ("1", "1", "none"),
               "a mark": (look["pointer"], look["hidden"], look["own"], look["ctl"]) == ("none", "true", [], False),
               "the pin": look["icon"] == "pin",                              # the edit control's own drawing
-              "under the number": abs(m[0] - num[0]) <= 1,                   # its left edge on the number's
-              "in the indent": m[0] >= line[0] - 0.5 and m[2] <= words[0] + 0.5 and m[1] >= line[1] - 0.5
-              and m[3] <= line[3] + 0.5,                                     # before the words, inside the line
+              "before the dot": abs(dot[0] - m[2] - 8) <= 0.6,               # right before it
+              "after the name": m[0] - name[2] >= 7.4,                       # which gives way to it
               "centred": abs((m[1] + m[3]) / 2 - (line[1] + line[3]) / 2) <= 1,  # on the line's height
-              "its size": 11 <= m[3] - m[1] <= 12 and m[2] - m[0] <= 16}     # one spacing variable
+              "its size": 11.4 <= m[3] - m[1] <= 12.6 and 11.4 <= m[2] - m[0] <= 12.6}
     return [name for name, ok in checks.items() if not ok]                   # each one that fails
 
 
@@ -154,6 +150,7 @@ async def menu_and_key(person) -> dict:
     seen["pinned"] = {**await now(page), "sent": pins_sent(await page.eval(TAKE))}
     seen["unpin_menu"] = await press(person, row(ROOF)); await person.shot("menu")  # «Unpin» on the pinned row
     await choose(person, "Unpin"); await order(page, ORDER)                  # back at its place
+    await person.page.send("Input.dispatchMouseEvent", AWAY)                 # what the pointer is on is lit
     seen["unpinned"] = {**await now(page), "sent": pins_sent(await page.eval(TAKE))}
     await to_list(page); await person.key("p"); await first(page, ATTIC)     # the selected row, by its key
     seen["key"] = {**await now(page), "sent": pins_sent(await page.eval(TAKE))}
@@ -166,6 +163,7 @@ async def menu_and_key(person) -> dict:
 async def edit_mode(person) -> dict:
     """The controls in the edit mode; a press on PORCH's; a right press on it; `p` on ATTIC in the mode; 240 px."""
     page, seen = person.page, {}                                             # the page; per step
+    await person.page.send("Input.dispatchMouseEvent", AWAY)                 # what the pointer is on is lit
     await page.eval(PENCIL); await settle(0.5)                               # the mode
     seen["roles"] = {r: await page.eval(f"{ROLE}({r!r})") for r in ("dim", "text", "accent", "ground", "line")}
     seen["controls"] = await page.eval(PINS); before = await now(page); await page.eval(TAKE)
@@ -177,14 +175,15 @@ async def edit_mode(person) -> dict:
     await to_list(page); await person.key("p"); await first(page, ATTIC)     # `p` in the mode
     seen["key"] = {**await now(page), "sent": pins_sent(await page.eval(TAKE))}
     await person.page.send("Input.dispatchMouseEvent", AWAY); await settle(0.3)  # the controls at rest, no hover
-    seen["looks"] = await looks(page, (ATTIC, PORCH)); await person.shot("edit")  # the controls, the trashes, the marks
+    seen["looks"] = await looks(page, (ATTIC, PORCH)); await person.shot("edit")  # the controls, the trashes; no mark
     for width in (240,):                                                     # the narrowest bar
         assert (await command(page, "widths", {"bar": width}))["ok"]; await settle(0.8)
         seen["narrow"] = {"controls": await page.eval(PINS), "marks": await page.eval(MARKS),
                           "looks": await looks(page, (ATTIC, PORCH)), "words": await page.eval(WORDS)}
+        await page.eval(PENCIL); await settle(0.5)                           # the mode left
+        seen["left"] = {"marks": await page.eval(MARKS), "looks": await looks(page, (ATTIC, PORCH))}
         await person.shot("narrow")                                          # the marks' place at 240 px
     assert (await command(page, "widths", {"bar": 360}))["ok"]; await settle(0.6)
-    await page.eval(PENCIL); await settle(0.5)                               # the mode left
     for key in (ATTIC, PORCH):                                               # both unpinned
         assert (await command(page, "pin", {"session": key, "pinned": False}))["ok"]
     await order(page, ORDER)
@@ -243,7 +242,7 @@ async def press_mark(person, key: str) -> dict:
 
 
 async def pictures(person) -> dict:
-    """Two rows pinned: the list; the pointer on the last pinned; a press on its mark; «Coloured labels»."""
+    """Two rows pinned: the list; the pointer on the last pinned; a press on its mark."""
     page, seen = person.page, {}                                             # the page; per step
     assert (await command(page, "pin", {"session": PORCH, "pinned": True}))["ok"]; await first(page, PORCH)  # and ROOF
     await command(page, "select", {"session": KITCHEN}); await settle(0.6)   # a row that is not pinned
@@ -256,9 +255,6 @@ async def pictures(person) -> dict:
     seen["hover"] = [await page.eval(EDGES), await page.eval(MARK % json.dumps(ROOF))]; await person.shot("hover")
     seen["press"] = await press_mark(person, ROOF)                           # the last pinned row selected by it
     seen["selected"] = [await page.eval(EDGES), await page.eval(MARK % json.dumps(ROOF))]; await person.shot("selected")
-    assert (await command(page, "colours", {"value": "coloured"}))["ok"]; await settle(0.6)
-    seen["coloured"] = [await page.eval(EDGES), *await looks(page, (ROOF, PORCH))]; await person.shot("coloured")
-    assert (await command(page, "colours", {"value": "quiet"}))["ok"]; await settle(0.6)
     return seen
 
 
@@ -283,7 +279,7 @@ def judge_menu(m: dict) -> None:
     assert m["pinned"]["keys"] == [ROOF, KITCHEN, ATTIC, CELLAR, PORCH, SHED] and m["pinned"]["marks"] == [ROOF]
     assert m["pinned"]["sent"] == [["pin", {"session": ROOF, "pinned": True}]] and m["pinned"]["edges"] == []
     assert all(m["pinned"][n] == start[n] for n in ("heights", "where")), m["pinned"]
-    assert m["pinned"]["accent"] == sorted(start["accent"] + [NAME]), m["pinned"]["accent"]
+    assert m["pinned"]["accent"] == start["accent"], m["pinned"]["accent"]    # grey: the accent there means «working»
     assert len(xs(start)) == 1 and xs(m["pinned"]) == xs(start), m["pinned"]["words"]
     # Catches: «Unpin» not offered on a pinned row, a row that does not go back to its place, a mark left on it.
     assert m["unpin_menu"] == ["Unpin", *ROW_MENU[1:]] and m["unpinned"]["keys"] == ORDER
@@ -302,23 +298,25 @@ def judge_edit(e: dict) -> None:
     assert controls.pop("agents") == [None, None, None, None]
     assert all(c == [roles["dim"], "Pin this session: it stays at the top of the list (p)", False, True]
                for c in controls.values()), controls
-    # Catches: a press on the control that selects its row, sends `select`, leaves it dim, draws no mark, or lights
-    # more than the mark; a right press's menu.
+    # Catches: a press on the control that selects its row, sends `select`, leaves it dim, or lights
+    # anything; a mark beside the control, that says the same twice; a right press's menu.
     pressed = {c[0]: c[1:] for c in e["pressed"]["controls"]}                 # each control after the press
     assert e["pressed"]["sent"] == [["pin", {"session": PORCH, "pinned": True}]] and e["right"] is None
-    assert e["pressed"]["marks"] == [PORCH] and e["pressed"]["edges"] == []
+    assert e["pressed"]["marks"] == [] and e["pressed"]["edges"] == []
     assert pressed[PORCH][:2] == [roles["text"], "Unpin this session: it goes back to its place (p)"]
     assert roles["accent"] not in [c[0] for c in pressed.values()]
-    assert e["accent"][1] == sorted(e["accent"][0] + [NAME]), e["accent"]
-    # Catches: `p` that the edit mode swallows; two pins in the wrong order, a mark missing or a line drawn.
-    assert e["key"]["keys"][:2] == [ATTIC, PORCH] and e["key"]["marks"] == [ATTIC, PORCH]
+    assert e["accent"][1] == e["accent"][0], e["accent"]
+    # Catches: `p` that the edit mode swallows; two pins in the wrong order, a mark or a line drawn.
+    assert e["key"]["keys"][:2] == [ATTIC, PORCH] and e["key"]["marks"] == []
     assert e["key"]["sent"] == [["pin", {"session": ATTIC}]] and e["key"]["edges"] == []
-    assert [mark_faults(look, roles["accent"]) for look in e["looks"]] == [[], []], e["looks"]
-    # Catches: a control or a mark not drawn at the narrowest bar, a mark out of its place there, words moved.
+    assert e["looks"] == [None, None], e["looks"]
+    # Catches: a control not drawn at the narrowest bar, words moved; a mark that does not come back after the mode, or
+    # is out of its place there.
     narrow = e["narrow"]                                                     # at 240 px
     assert all(c[1] is not None for c in narrow["controls"] if c[0] != "agents")
-    assert narrow["marks"] == [ATTIC, PORCH] and len(xs(narrow)) == 1
-    assert [mark_faults(look, roles["accent"]) for look in narrow["looks"]] == [[], []], narrow["looks"]
+    assert narrow["marks"] == [] and narrow["looks"] == [None, None] and len(xs(narrow)) == 1
+    assert e["left"]["marks"] == [ATTIC, PORCH]
+    assert [mark_faults(look, roles["dim"]) for look in e["left"]["looks"]] == [[], []], e["left"]["looks"]
 
 
 def judge_all(a: dict, r: dict) -> None:
@@ -335,23 +333,21 @@ def judge_all(a: dict, r: dict) -> None:
 
 
 def judge_look(k: dict, roles: dict) -> None:
-    """Two rows pinned at rest, under the pointer, selected by a press on the mark, under «Coloured labels»."""
+    """Two rows pinned at rest, under the pointer, selected by a press on the mark."""
     rest = k["rest"]                                                         # PORCH and ROOF pinned, KITCHEN selected
-    # Catches: a mark missing, out of its place, not in the accent, faded or moving; a line drawn; words moved.
+    # Catches: a mark missing, out of its place, not grey, faded or moving; a line drawn; words moved.
     assert rest["keys"][:3] == [PORCH, ROOF, KITCHEN] and rest["marks"] == [PORCH, ROOF] and rest["edges"] == []
-    assert [mark_faults(look, roles["accent"]) for look in rest["looks"]] == [[], []], rest["looks"]
+    assert [mark_faults(look, roles["dim"]) for look in rest["looks"]] == [[], []], rest["looks"]
     assert len(xs(rest)) == 1, rest["words"]
     # Catches: a touch or hover rule that reaches the mark.
-    assert k["hover"][0] == [] and mark_faults(k["hover"][1], roles["accent"]) == [], k["hover"]
+    assert k["hover"][0] == [] and mark_faults(k["hover"][1], roles["dim"]) == [], k["hover"]
     # Catches: a mark that takes the press (a control), a press that does not select its row, or unpins it.
     assert k["press"]["hit"] == [False, ROOF] and k["press"]["pinned"] and k["press"]["keys"][:2] == [PORCH, ROOF]
-    # Catches: the mark lost on the selected ground, or not in `ground` on the inverse row of «Coloured labels».
-    assert k["selected"][0] == [] and mark_faults(k["selected"][1], roles["accent"]) == [], k["selected"]
-    assert k["coloured"][0] == [] and mark_faults(k["coloured"][1], roles["ground"]) == [], k["coloured"]
-    assert mark_faults(k["coloured"][2], roles["accent"]) == [], k["coloured"]
+    # Catches: the mark lost on the selected ground.
+    assert k["selected"][0] == [] and mark_faults(k["selected"][1], roles["dim"]) == [], k["selected"]
 
 
-def test_a_pinned_session_stays_on_top_with_a_pin_under_its_number(tmp_path, request):
+def test_a_pinned_session_stays_on_top_with_a_pin_before_its_dot(tmp_path, request):
     """Every value read once, then judged."""
     seen = run_pair(tmp_path, request, ("agents_row", "hide_all"), checks)  # one run
     print(f"seen: {json.dumps(seen, ensure_ascii=False)}")                   # every value, before any is judged
@@ -384,28 +380,29 @@ async def at_work(person, _app) -> dict:
     for name in PALETTES:                                                    # each built-in palette
         assert (await command(page, "palette", {"name": name}))["ok"]       # set
         await until(page, f"window.__ade.state().settings.values.palette === {name!r}"); await settle(0.4)
-        seen[name] = {"accent": await page.eval(f"{ROLE}('accent')"), "dots": await page.eval(DOTS),
+        seen[name] = {"accent": await page.eval(f"{ROLE}('accent')"), "dim": await page.eval(f"{ROLE}('dim')"),
+                      "dots": await page.eval(DOTS),
                       "mark": await page.eval(MARK % json.dumps(ONE))}       # the three side by side
         await person.shot(f"palette_{name}")                                 # for a person to judge
     assert (await command(page, "palette", {"name": "haides"}))["ok"]; await settle(0.6)  # as it was
     seen["words"], seen["second"] = await page.eval(WORDS), await page.eval(SECOND)  # the words' x; counts, waits
-    await person.shot("working")                                             # the pin and the dots in one teal
+    await person.shot("working")                                             # the pin grey beside the dot
     return seen
 
 
-def test_the_pin_is_the_working_dots_teal_in_every_palette(tmp_path, request):
+def test_the_pin_is_grey_beside_a_working_dot_in_every_palette(tmp_path, request):
     """Every value read once, then judged."""
     seen = run_pair(tmp_path, request, ("alive",), at_work)                  # one run
     print(f"seen: {json.dumps(seen, ensure_ascii=False)}")                   # every value, before any is judged
     # Catches: a pin refused in this scene, the mark not drawn on the row at work, the count changed otherwise.
     assert seen["pin"]["ok"] and seen["marks"] == [ONE], (seen["pin"], seen["marks"])
-    assert seen["after"] == sorted(seen["before"] + [NAME]), seen["after"]
-    # Catches: a mark of another tone than the working dots' (a new colour, an opacity), in any palette. The dots'
+    assert seen["after"] == seen["before"], seen["after"]
+    # Catches: a mark that takes the working dots' tone, or one of its own, in any palette. The dots'
     # opacity 1 holds at every moment now (their aura breathes, never their opacity), not only under reduced motion.
     for name in PALETTES:                                                    # each built-in palette
         p = seen[name]                                                       # its reads
         alive = [(colour, opacity) for _key, cls, colour, opacity in p["dots"] if "alive" in cls.split()]
         assert len(alive) == 3 and set(alive) == {(p["accent"], "1")}, (name, p["dots"])
-        assert mark_faults(p["mark"], p["accent"]) == [], (name, p["mark"])
+        assert mark_faults(p["mark"], p["dim"]) == [] and p["dim"] != p["accent"], (name, p["mark"])
     # Catches: words moved on the pinned row.
     assert len(xs(seen)) == 1, seen["words"]

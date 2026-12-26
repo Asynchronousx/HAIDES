@@ -32,6 +32,7 @@ from tests.fakes.fs_watch import FakeFsWatch                                 # n
 from tests.fakes.log import FakeLog                                          # in memory
 from tests.fakes.settings_store import FakeSettingsStore                     # in memory
 from tests.fakes.transcript_reader import FakeTranscriptReader               # no conversation
+from tests.usecases.history_rig import over                                  # Claude Code's history over a reader
 from tests.usecases.test_links import Listed                                 # the rows of the last poll
 from tests.usecases.tree_rig import make_row                                 # a row in the recorded shape
 
@@ -73,7 +74,7 @@ def built(root: str) -> "tuple[ViewHub, Changes, CountedGit, object]":
     clock, log = FakeClock(), FakeLog()                                      # still; in memory
     hub = ViewHub(clock, FakeSettingsStore(), log)                           # the shared view
     git = CountedGit()                                                       # the real git, counted
-    changes = Changes(git, FsReader(), FakeFsWatch(), Transcripts(FakeTranscriptReader(), hub, log), clock, hub, log)
+    changes = Changes(git, FsReader(), FakeFsWatch(), Transcripts(over(FakeTranscriptReader()), hub, log), clock, hub, log)
     row = make_row(cwd=root)                                                 # a session in the checkout
     hub.apply(lambda view: select(view, row.key))                            # selected
     return hub, changes, git, row

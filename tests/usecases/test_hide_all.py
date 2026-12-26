@@ -237,13 +237,13 @@ def test_a_pid_row_and_the_row_whose_wake_runs_stay_and_are_said(tmp_path):
         rig = await restarted(tmp_path, before(), after())                   # L asleep
         rig.adapters.process_end.cli = rig.cli
         rig.join()
-        gate, resume = asyncio.Event(), rig.cli.resume                       # the wake held at its resume
+        gate, resume = asyncio.Event(), rig.cli.run_resume                   # the wake held at its resume
 
-        async def held(session_id, cwd, settings):
+        async def held(line):
             """Held until the test lets it go."""
             await gate.wait()
-            return await resume(session_id, cwd, settings)
-        rig.cli.resume = held
+            return await resume(line)
+        rig.cli.run_resume = held
         rig.cli.entries = [*after(), interactive(sessionId=None, pid=5353)]  # a row known by its pid only
         await rig.sessions.poll_once()
         await rig.table.call("select", {"session": L, "now": True}, PAGE_CALLER)  # the wake starts
@@ -286,7 +286,7 @@ def test_hide_all_is_a_person_s_command_and_needs_a_record(tmp_path, monkeypatch
         none = await rig.table.call("hide-all", {}, PAGE_CALLER)
         return outside, kept, none
     outside, kept, none = asyncio.run(body())
-    assert outside == {"ok": False, "error": "hide-all: a person's command, refused at the control endpoint"}
+    assert outside == {"ok": False, "error": "hide-all: only the person does this, in HAIDES's window"}
     assert kept == ([TOP, MID, LOW], [])
     assert none == {"ok": False, "error": "hide-all: this backend keeps no record of sessions: nothing was done"}
 

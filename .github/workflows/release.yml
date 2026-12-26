@@ -1,5 +1,6 @@
-# The release of a tag: the packages built, each smoked on a clean system of its kind, then a DRAFT release holding
-# them (tools/ci_release.sh). A person reads the draft and publishes it; nothing here publishes.
+# The release of a tag: the packages of the three systems built, each installed and used on a clean system of its kind,
+# then a DRAFT release holding them (tools/ci_native.sh on the two other systems' machines, tools/ci_release.sh for the
+# first and for the draft). A person reads the draft and publishes it; nothing here publishes.
 name: release
 
 on:
@@ -16,7 +17,44 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # One system each, on its own machine: what it built is handed to the release job, which waits for both
+  native:
+    strategy:
+      matrix:
+        include:
+          - system: macos
+            machine: macos-26
+          - system: windows
+            machine: windows-2025
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14.10"
+      - run: tools/ci_native.sh
+        shell: bash
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: packages-${{ matrix.system }}
+          path: out/packages
+          if-no-files-found: error
+          retention-days: 3
+      # What a run that failed has to say: its words and its pictures
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: said-${{ matrix.system }}
+          path: |
+            out
+            !out/packages
+          retention-days: 3
+
   release:
+    needs: native
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -25,6 +63,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: packages-*
+          path: packaging/out/others
       - run: tools/ci_release.sh
         env:
           GH_TOKEN: ${{ github.token }}

@@ -12,6 +12,7 @@ const RISE = "opacity 240ms ease-out";                               // the lit 
 export function handOver() {
   const root = document.documentElement;                             // where the layer's switch is
   if (!root.hasAttribute("data-launch") || root.dataset.state === "ready") return false;  // no layer, or gone
+  if ("scene" in root.dataset) return false;                         // the picture stands there: no square breathes
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return false;  // the layer is still: nothing to hand
   const box = document.querySelector("#pane .card-mark-box");       // the start card's mark, when shown
   const lit = box && !box.hidden ? box.querySelector(".mark-lit") : null;  // its lit square

@@ -1,7 +1,7 @@
-"""The key menu hidden by the person's setting `key_menu` («a way to hide the bottom menu»), in headless
+"""The key menu hidden by the person's setting `quick_commands` («a way to hide the bottom menu»), in headless
 Chrome on the fake app with the scene `whole` at 1440×900, the guide's row attached (the edge peek's window).
 
-The row «Key menu» of the settings panel shows the chosen value; a press on `hidden` hides the menu at once with the
+The row «Quick commands» of the settings panel shows the chosen value; a press on `hidden` hides the menu at once with the
 view unchanged, for every page, and a reload keeps it. Hidden, in the manager, the centre is taller by the menu's box
 and its top margin; the session alone is unchanged; `f` twice leaves the menu hidden; a panel opened from the session
 alone has no menu while hidden and has it while shown. A message (a refused `hide`: the fake app refuses every stop)
@@ -12,7 +12,8 @@ menu in the manager (the bar shown, a file open beside the centre), and with it 
 is peeked leaves the peek whole, with the new words; the end of a message's five seconds changes nothing of a peek.
 No session is started.
 
-The rest with «Edge peek» off is made at the lower edge away from its middle: the middle now holds the hidden menu's
+The reserved chord opens a hidden menu (`tests/e2e/test_quick_bar.py`), so the manager is entered by the command here.
+The rest with «Edge peek» off is made at the lower edge away from its middle: the middle then holds the hidden menu's
 grip, which shows the menu whatever that setting says (the menu's own way back, the person: «i can hide the
 shell/settings bottom panel but never recover it»); the edge itself, away from the grip, still shows nothing. The
 rest with «Edge peek» on is made there too, so that it is the edge's rest, not the grip, that shows the menu.
@@ -42,10 +43,10 @@ BOX = """(() => { const r = (id) => (b => [b.left, b.top, b.width, b.height])(do
   return {pane: r('pane'), menu: r('keymenu'), margin: parseFloat(getComputedStyle(document.getElementById('keymenu')).marginTop),
     term: r('term'), size: window.__ade.size()}; })()"""                    # the centre and the menu as laid out
 ROW = """(() => { const r = [...document.querySelectorAll('.settings-line')].find((l) =>
-  l.querySelector('.settings-word').innerText === 'Key menu'); return r &&
+  l.querySelector('.settings-word').innerText === 'Quick commands'); return r &&
   [...r.querySelectorAll('.settings-btn')].map((b) => b.innerText + (b.classList.contains('chosen') ? '*' : '')); })()"""
 PRESS = """(w => { const r = [...document.querySelectorAll('.settings-line')].find((l) =>
-  l.querySelector('.settings-word').innerText === 'Key menu'); const b = [...r.querySelectorAll('.settings-btn')]
+  l.querySelector('.settings-word').innerText === 'Quick commands'); const b = [...r.querySelectorAll('.settings-btn')]
   .find((e) => e.innerText === w); b.scrollIntoView({block: 'center'}); const x = b.getBoundingClientRect();
   return [x.left + x.width / 2, x.top + x.height / 2]; })"""                # a value of the row, where it is drawn
 WENT = "window.__line.length > 0 && !window.__line.at(-1)[1]"                # the last frame noted: not drawn
@@ -56,7 +57,7 @@ WATCH = """(() => { window.__line = []; window.__words = []; const k = document.
   new MutationObserver(() => window.__words.push([performance.now(), k.querySelector('.said').textContent]))
     .observe(k.querySelector('.said'), {childList: true, characterData: true, subtree: true}); return 1; })()"""
 VIEW = "JSON.stringify(window.__ade.state().view)"                          # the shared view, as pushed
-HIDDEN = "window.__ade.state().settings.values.key_menu === 'hidden'"       # the setting, as pushed
+HIDDEN = "window.__ade.state().settings.values.quick_commands === 'asked'"       # the setting, as pushed
 DRAWN_ALONE = f"(m => m.hidden && !m.peek && m.display !== 'none' && m)({MENU})"  # the line alone is drawn
 NOT_DRAWN = f"(m => m.display === 'none' && m)({MENU})"                       # nothing of the menu drawn
 PANEL = "(document.dispatchEvent(new CustomEvent('ade:panel', {detail: 'settings'})), 1)"  # as `,` opens it
@@ -66,6 +67,8 @@ STILL = """new Promise((done) => { const box = document.querySelector('.panel-se
   seen.observe(box, {childList: true, subtree: true});
   const tick = () => { if (performance.now() - last > 800 || performance.now() > end) { seen.disconnect();
     return done(performance.now() - last > 800); } setTimeout(tick, 100); }; tick(); })"""  # its reads drawn
+FITS = """(() => { const wide = (e) => e.getBoundingClientRect().width, term = document.getElementById('term');
+  return wide(term.querySelector('.xterm-screen')) <= wide(term); })()"""      # the terminal is no wider than its place
 
 
 async def manager(person) -> None:
@@ -75,8 +78,16 @@ async def manager(person) -> None:
                              ".hasAttribute('data-alone')")                  # the bar back, not the session alone
 
 
+async def manager_closed(person) -> None:
+    """The manager with the keys in the list and the menu still closed: as a press in the list, not by the chord."""
+    await command(person.page, "unfold")                                     # what the last fold hid
+    await until(person.page, "!document.getElementById('bar').hidden && !document.getElementById('app')"
+                             ".hasAttribute('data-alone')")                  # the bar back, not the session alone
+    await person.page.eval("(document.dispatchEvent(new CustomEvent('ade:focus', {detail: 'list'})), 1)")
+
+
 async def press_value(person, word: str) -> None:
-    """A real press on the value `word` of the row «Key menu» (the settings panel open), once the panel is still: the
+    """A real press on the value `word` of the row «Quick commands» (the settings panel open), once the panel is still: the
     answers of its reads (palettes, families, profiles) each draw it whole, and a button replaced between a press and
     its release gets no click."""
     assert await person.page.eval(STILL), "the settings panel never stood still"  # 0.8 s with no redraw
@@ -93,11 +104,11 @@ async def the_row_and_the_boxes(person) -> dict:
     seen["manager_shown"] = [await page.eval(BOX), await page.eval(MENU)]    # the menu drawn, its box
     other = await person.chrome.new_page(await page.eval("location.href"), 1440, 900)  # a second page
     assert await person.wait_ready(page=other)                               # booted
-    await click(person, ".menu-settings")                                    # the settings panel
+    await click(person, ".tb-settings")                                    # the settings panel
     await unfold(person, "More")                                             # the row is inside «More»
     seen["row"] = await until(page, ROW)                                     # the row, the chosen value marked
     seen["view"] = await page.eval(VIEW)                                     # the view before the press
-    await press_value(person, "hidden")                                      # pressed
+    await press_value(person, "when asked")                                      # pressed
     seen["pressed"] = [await until(page, f"{HIDDEN} && document.getElementById('keymenu').hidden"), await page.eval(ROW),
                        await page.eval(VIEW)]                                # pushed and hidden, the view unchanged
     seen["other"] = await until(other, f"{HIDDEN} && document.getElementById('keymenu').hidden")  # every page
@@ -128,8 +139,8 @@ async def a_panel_from_the_session_alone(person) -> dict:
     await page.eval(PANEL); await until(page, ROW)                           # the panel over it
     await unfold(person, "More")                                             # the row is inside «More»
     seen["hidden"] = await page.eval(MENU)                                   # no menu
-    await press_value(person, "shown")                                       # shown again, from the row
-    seen["shown"] = [await until(page, "window.__ade.state().settings.values.key_menu === 'shown' && "
+    await press_value(person, "always")                                      # shown again, from the row
+    seen["shown"] = [await until(page, "window.__ade.state().settings.values.quick_commands === 'always' && "
                                        "!document.getElementById('keymenu').hidden"), await page.eval(ROW)]
     return seen                                                              # for the assertions
 
@@ -147,14 +158,15 @@ def test_the_row_hides_the_menu_in_the_manager_and_nothing_else(tmp_path):
     shown, menu = seen["manager_shown"]                                      # the manager, the menu drawn
     hidden, gone_menu = seen["manager_hidden"]                               # the manager, the menu hidden
     # Catches: a row missing, or `hidden` chosen at a first start (the app must be straightforward out of the box).
-    assert seen["row"] == ["shown*", "hidden"] and menu["hidden"] is False and menu["keys"] is True
+    assert seen["row"] == ["when asked", "always*"] and menu["hidden"] is False and menu["keys"] is True
     # Catches: a press that waits for a move of the view to hide the menu (layout's inputs), writes the view (the wing
     # `menu`), or is not pushed to every page.
-    assert seen["pressed"] == [True, ["shown", "hidden*"], seen["view"]] and seen["other"] is True
+    assert seen["pressed"] == [True, ["when asked*", "always"], seen["view"]] and seen["other"] is True
     # Catches: a hidden menu that keeps its room (its box or its 12 px margin), or one that moves the pane sideways.
     assert gone_menu["display"] == "none" and hidden["pane"][:3] == shown["pane"][:3]
     assert abs(hidden["pane"][3] - (shown["pane"][3] + shown["menu"][3] + shown["margin"])) < 0.5
-    assert shown["margin"] == 16                                             # `var(--s16)` at 100 %
+    # Catches: a menu that stops short of the window's sides, or is not as tall as the top bar.
+    assert shown["margin"] == 0 and shown["menu"] == [0, 864, 1440, 36]     # under everything, one line
     # Catches: the session alone drawn otherwise once the menu is hidden.
     assert seen["alone_hidden"]["pane"] == seen["alone_shown"]["pane"] and seen["alone_hidden"]["size"] == seen["alone_shown"]["size"]
     # Catches: a fold and an unfold that bring the menu back (the setting is not the view's wing), or a reload that
@@ -162,7 +174,7 @@ def test_the_row_hides_the_menu_in_the_manager_and_nothing_else(tmp_path):
     assert seen["f_twice"]["hidden"] is True and seen["f_twice"]["alone"] is False and seen["reloaded"] is True
     # Catches: a panel from the session alone that brings the menu back while hidden, or keeps it away while shown.
     assert seen["panel"]["hidden"]["hidden"] is True and seen["panel"]["hidden"]["alone"] is False
-    assert seen["panel"]["shown"] == [True, ["shown*", "hidden"]]
+    assert seen["panel"]["shown"] == [True, ["when asked", "always*"]]
 
 
 async def say_with_d_twice(person) -> None:
@@ -174,8 +186,8 @@ async def the_line_alone(person) -> dict:
     """Hidden; a refused `hide` in the manager: the line alone, the boxes before, during, after, its five seconds;
     then one said in the session alone, the manager entered within the five seconds."""
     page, seen = person.page, {}                                             # page 1; what was found
-    await command(page, "setting", {"name": "key_menu", "value": "hidden"}); await until(page, HIDDEN)
-    await manager(person)                                                    # the manager, the guide selected
+    await command(page, "setting", {"name": "quick_commands", "value": "asked"}); await until(page, HIDDEN)
+    await manager_closed(person)                                             # the manager, the guide selected
     await page.eval(WATCH)                                                   # the line's frames, the words' times
     seen["before"] = await centre(page)                                      # the centre, the terminal's size
     await say_with_d_twice(person)                                           # said
@@ -230,11 +242,12 @@ async def the_peek_in_the_manager(person) -> dict:
     """The manager with a file beside the centre, the menu hidden: a message, a rest at the lower edge, the five
     seconds' end, another message while peeked; then the setting off."""
     page, seen = person.page, {}                                             # page 1; what was found
-    await command(page, "setting", {"name": "key_menu", "value": "hidden"}); await until(page, HIDDEN)
-    await manager(person)                                                    # the manager, the bar shown
+    await command(page, "setting", {"name": "quick_commands", "value": "asked"}); await until(page, HIDDEN)
+    await manager_closed(person)                                             # the manager, the bar shown
     path = await until(page, "(d => d && d.first.length && d.first[0].path)(window.__ade.state().panels.diff)")
     await command(page, "open-file", {"path": path})                         # a file beside the centre
-    await until(page, "!document.getElementById('filepane').hidden && document.querySelectorAll('#filepane .dline').length")
+    await until(page, "!document.getElementById('filepane').hidden && document.querySelector('#filepane .file-body').childElementCount")
+    await until(page, FITS, 10.0)                                            # its new width comes just after the file's words
     seen["base"], seen["view"] = await centre(page), await page.eval(VIEW)   # the centre; the view
     await say_with_d_twice(person); await until(page, DRAWN_ALONE, 10.0)     # the line alone
     await record_sent(page)                                                  # every command from now on

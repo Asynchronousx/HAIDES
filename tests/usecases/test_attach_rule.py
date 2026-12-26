@@ -6,7 +6,7 @@ outside `select`.
 import asyncio                                                               # the use cases are async
 
 from ade import launcher                                                     # the start sequence
-from ade.adapters.claude_cli import CliError, CliResult, CommandLine         # a list read that fails
+from ade.model.command_line import CliError, CliResult, CommandLine          # a list read that fails
 from ade.model.driving import PtyKind                                        # a launch in the pane
 from ade.usecases.commands.table import PAGE_CALLER, Caller, Via             # the page, and an outside caller
 from tests.usecases.rig import JOIN_SIZE, Rig, Sink, entry                   # the real wiring over the fakes
@@ -236,3 +236,32 @@ def test_a_launch_closed_with_the_last_page_while_the_list_is_unread_says_so_the
         pane = says_something(rig)                                           # A, by the rule
         assert attaches(rig) == [A, A] and pane["kind"] == "attach" and pane["session"] == A, (attaches(rig), pane)
     asyncio.run(body())
+
+
+def test_a_session_left_selected_waits_for_a_list_that_is_late_and_then_opens(tmp_path):
+    # Catches: the selection of the last run let go, or told as «not listed», because `claude` was slow at the start; a
+    # list that comes later and leaves the pane as it was.
+    async def body():
+        rig = Rig(tmp_path, [entry(A)])
+        rig.store.settings = {"start": "as_left"}                            # «Open on»: as left
+        rig.store.layout = {"selected": A}                                   # as the last run left it
+        rig.join()                                                           # a page
+        read, gate = rig.cli.list_raw, asyncio.Event()
+
+        async def slow(*args, **more):
+            await gate.wait()                                                # as a `claude` that hangs
+            return await read(*args, **more)
+        rig.cli.list_raw = slow
+        starting = asyncio.ensure_future(launcher.start(rig.backend))
+        while not starting.done():
+            await rig.clock.advance(0.1)
+            await asyncio.sleep(0.001)
+        early = rig.hub.state()["terminal"]["card"]["kind"], rig.hub.view.selected
+        gate.set()
+        await rig.settle()
+        await rig.clock.advance(1)                                           # the attach rule's rest
+        late = [pty.opened.argv for pty in rig.ptys if pty.opened], rig.hub.view.selected
+        await launcher.stop(rig.backend)
+        return early, late
+    early, (opened, selected) = asyncio.run(body())
+    assert early == ("not_read", A) and selected == A and len(opened) == 1

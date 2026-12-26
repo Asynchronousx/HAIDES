@@ -6,12 +6,14 @@
    six lines, the small step and the line itself keep their nodes throughout: only the two lines of the rest come and go.
 2. (D2) The keys, from the field: ↓ from the last folder line reaches the line (the keys' `chosen`), ↵ unfolds, ↓ past
    it selects the first row, ↑ from the first row comes back to it, ↵ folds, ↑ goes to the sixth folder line.
-3. (D3) `count()` in step with what stands before the rows, folded and unfolded; in a short window the first row
+3. (D3) its lines counted as what stands before the rows, folded and unfolded; in a short window the first row
    selected by ↓ from the line is brought into view, in both states.
 4. (D4) Unfolded, Esc and the line opened again: folded. Unfolded, a folder of the rest pressed: its rows alone, its
    name in the line; ⌫ lets it go and the offer comes back as it was, unfolded.
 5. (D5) The line under the pointer stands on a session row's band, its words and icon dim (never the accent), the icon
    16 px as a folder line's, in `haides` and `haides-light`.
+6. (D6) In a short window, unfolded, the line highlighted and the list moved so that the first line in view is one the
+   fold takes away (each of the two in turn); ↵ folds, and the line stays where it was in the list.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_folders_more.py
 """
@@ -23,7 +25,7 @@ from tests.e2e.pair_rig import run_pair, unfolded                            # t
 from tests.e2e.pane_page import command, settle                              # a command; a pause
 from tests.e2e.settings_page import click                                    # a real press on an element
 from tests.e2e.test_folders_hover import ROW, under                          # a row's band, the probe
-from tests.e2e.test_folders_steady import KEEP, OPEN, SAME, STEP             # the nodes kept; `count()` in step
+from tests.e2e.test_folders_steady import KEEP, OPEN, SAME, STEP             # the nodes kept; its count of lines
 from tests.e2e.test_window import until                                      # a page condition
 from tests.fakes.scenes.folders_offer import MANY                            # the eight folders, in the offer's order
 
@@ -125,9 +127,48 @@ def test_the_keys_reach_the_line_and_the_rows_stay_in_step(tmp_path, request):
     assert out["past"]["selected"] == first and out["past"]["more"][2] is False
     assert out["back"]["more"][2] is True and out["folded"]["more"][:3] == ["2 more folders", "chevron-right", True]
     assert out["sixth"]["lit"] == [False] * 5 + [True] and out["sixth"]["more"][2] is False
-    # Catches (D3): `count()` blind to the line or to the rest, a selected row revealed at the wrong place.
+    # Catches (D3): the count of its lines blind to the line or to the rest, a selected row revealed at the wrong place.
     assert out["step_folded"] == [8, 8] and out["step_unfolded"] == [10, 10]
     assert out["past"]["in_view"] is True and out["past_folded"] == {"selected": first, "in_view": True}
+
+
+TO_TOP = """(path => { const at = document.querySelector(`#sessions .filter-folder[data-path="${path}"]`);
+  const list = at.closest('.list-body'); list.scrollTop += at.getBoundingClientRect().top - list.getBoundingClientRect().top;
+  return list.scrollTop; })"""                                              # that line the first in view
+PLACE = f"""(() => {{ const b = document.querySelector('#sessions .list-body'), top = b.getBoundingClientRect().top;
+  const at = (e) => Math.round((e.getBoundingClientRect().top - top) * 10) / 10, line = document.querySelector('{MORE}');
+  const first = [...b.children].find((e) => e.getBoundingClientRect().bottom > top + 0.5);
+  return {{line: at(line), first: first.dataset.path || first.className, words: line.textContent, scrolled: b.scrollTop}}; }})()"""
+# the line's distance from the list's top edge, the first line in view, the line's words, the list's place
+
+
+async def folds_in_place(person, _app) -> list:
+    """D6: each folder of the rest, first in view; the place before ↵ and after it."""
+    page, out = person.page, []                                              # the page; per folder
+    await unfolded(person); await page.viewport(1440, 460); await settle(0.4)  # short: the list scrolls
+    for first in MANY[6:]:                                                   # what the fold takes away
+        await person.key("/"); await until(page, OPEN, 5.0); await settle(0.4)  # the offer
+        for key in (*["ArrowDown"] * 7, "Enter"):                            # the line highlighted, unfolded
+            await person.key(key); await settle(0.3)                         # each drawn
+        await page.eval(f"{TO_TOP}({json.dumps(first)})"); await settle(0.3)  # moved, as a wheel moves it
+        before = await page.eval(PLACE)                                      # the line highlighted, in view
+        await person.key("Enter"); await until(page, f"document.querySelector('{MORE}').textContent === '2 more folders'")
+        await settle(0.3); out.append([first, before, await page.eval(PLACE)])  # folded
+        await person.key("Escape"); await settle(0.4)                        # closed for the next one
+    return out
+
+
+def test_the_line_stays_where_it_was_when_its_folders_fold(tmp_path, request):
+    """Every value read once, then judged."""
+    out = run_pair(tmp_path, request, ("folders_many",), folds_in_place)     # one run
+    print(f"seen: {json.dumps(out, ensure_ascii=False)}")                    # every value, before any is judged
+    # The case itself: the first line in view is one the fold takes away.
+    assert [before["first"] for _first, before, _after in out] == [*MANY[6:]] and len(out) == 2, out
+    for first, before, after in out:
+        # Catches: a place kept by the first line in view alone, which is gone: the line of the rest, where the keys'
+        # highlight is, then stands above the list's edge.
+        assert before["words"] == "fewer folders" and before["line"] >= 0, (first, before)
+        assert abs(after["line"] - before["line"]) <= 1, (first, before, after)
 
 
 async def the_rest(person, _app) -> dict:
@@ -141,12 +182,12 @@ async def the_rest(person, _app) -> dict:
     return out
 
 
-def test_the_line_of_the_rest_is_lit_as_a_folder_line_and_stays_dim(tmp_path, request):
+def test_the_line_of_the_rest_is_lit_as_a_folder_line(tmp_path, request):
     """Every value read once, then judged."""
     out = run_pair(tmp_path, request, ("folders_many",), the_rest)           # one run
     print(f"seen: {json.dumps(out, ensure_ascii=False)}")                    # every value, before any is judged
     for name in ("haides", "haides-light"):                                  # each palette
         row, more = out[name]["row"], out[name]["more"]                      # under the pointer
-        # Catches (D5): a line of the rest with no band, words or icon not dim, the accent, an icon of another size.
+        # Catches (D5): a line of the rest with no band, words that do not answer, a fold arrow that does.
         assert more["on"]["ground"] == row["on"]["ground"] and more["cursor"] == "pointer", name
-        assert more["color"] == more["dim"] and more["icon"] == [more["dim"], 16, 16], name
+        assert more["color"] == more["touch"] and more["icon"] == [more["dim"], 16, 16], name

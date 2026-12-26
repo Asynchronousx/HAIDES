@@ -28,6 +28,8 @@ class FileDiff:
 
 
 _HUNK = re.compile(rb"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")          # `@@ -a[,b] +c[,d] @@`
+_MODES = re.compile(rb"^old mode \d{3}(\d{3})\nnew mode \d{3}(\d{3})$", re.M)  # `100644`, `100755`
+EMPTY = "an empty file"                                                      # a new one that has no line
 
 
 def _text(raw: bytes) -> str:
@@ -47,6 +49,15 @@ def _hunk_line(raw: bytes, old: int, new: int) -> Line:
     if marker == b"+":                                                       # only after
         return Line(ADDED, None, new, text)                                  # the new number
     raise ValueError(f"git diff: unexpected line in a hunk {raw[:80]!r}")    # never skipped in silence
+
+
+def lineless(raw: bytes) -> str:
+    """What git's output says of a file of which no line changed: its mode did, or it is new and empty."""
+    modes = _MODES.search(raw)
+    if modes:                                                                # who may run it
+        before, after = (mode.decode() for mode in modes.groups())
+        return f"no line changed, only its mode: {before} → {after}"
+    return EMPTY if b"\nnew file mode " in raw else "no line changed"
 
 
 def parse_diff(raw: bytes) -> tuple[Line, ...]:

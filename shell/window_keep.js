@@ -5,10 +5,12 @@
  * - The normal size at a `resize` while the window is neither maximised nor fullscreen (`getNormalBounds()`), brought
  *   inside the file's bounds; `maximized` at `maximize` and `unmaximize` (an `unmaximize` while in fullscreen is
  *   ignored: entering fullscreen from a maximised window may send one); `fullscreen` at `enter-full-screen` and
- *   `leave-full-screen`; the colours, the bar's height and the mark (a valid one only) at the bridge's `look`. Each
- *   change is written through the limiter: at most one write in 500 ms, of the LAST state (trailing).
+ *   `leave-full-screen`; the colours, how the signs are drawn, the bar's height and the mark (a valid one only) at the
+ *   bridge's `look`. Each change is written through the limiter: at most one write in 500 ms, of the LAST state
+ *   (trailing).
  * - The going (`going`): ONE synchronous write that reads the window itself at that moment (`isFullScreen()`,
- *   `isMaximized()`, `getNormalBounds()`), called at the window's `close` and by `main.js` before a quit or a failure
+ *   `isMaximized()`, `getNormalBounds()`), called at the window's `close`, unless that was held back (`closing.js`: the
+ *   window stays), and by `main.js` before a quit or a failure
  *   destroys the window or ends the app (an exit skips `close`). From then on nothing else is kept; a second call
  *   writes the same file again.
  */
@@ -64,7 +66,7 @@ function keep(o) {
     later.cancel();                                                          // no later write
     state.write(o.folder, kept, o.files);                                    // at once, synchronous
   };
-  win.on('close', going);                                                    // the person closes it
+  win.on('close', (event) => { if (!event || !event.defaultPrevented) going(); });  // the person closes it, for good
   return { state: () => ({ ...kept }), look: (values) => (gone ? false : looked(kept, values, later)), going };
 }
 
@@ -91,18 +93,21 @@ function read(win, kept) {
  * next launch draws the mark where the page last drew it. No rule removes it (the launch page draws it only in a
  * window of its viewport's size).
  * @param {object} kept the state, changed in place
- * @param {*} values `{ground, accent, dim, bar, mark?}` as the page sent them
+ * @param {*} values `{ground, accent, dim, bar, text?, style?, mark?}` as the page sent them
  * @param {{put: function(): void}} later the limiter
  * @returns {boolean} whether everything given was kept
  */
 function looked(kept, values, later) {
   const given = values && typeof values === 'object' ? values : {};          // an object, or nothing
   let all = true;                                                            // until a value is refused
-  for (const key of ['ground', 'accent', 'dim']) {                           // the three colours
+  for (const key of ['ground', 'accent', 'dim', 'text']) {                   // the four colours
+    if (key === 'text' && given.text === undefined) continue;                // the name's: none given, as it was
     const colour = state.colour(given[key]);                                 // `#rrggbb`, or null
     if (colour) kept[key] = colour; else all = false;                        // kept, or refused
   }
   if (state.inRange(given.bar, 'bar')) kept.bar = given.bar; else all = false;  // the bar's height, whole, in range
+  if (state.STYLES.includes(given.style)) kept.style = given.style;          // how the signs are drawn
+  else if (given.style !== undefined) all = false;                           // given and refused; none given: as it was
   const mark = given.mark == null ? null : state.markIn(given.mark, kept.width, kept.height);  // inside its viewport
   if (given.mark != null && !mark) all = false;                              // given and refused
   if (mark) kept.mark = mark;                                                // a valid one replaces it; else it stays
@@ -110,4 +115,4 @@ function looked(kept, values, later) {
   return all;                                                                // the answer
 }
 
-module.exports = { EVERY_MS, keep, limiter };                                // read by main.js, the bridge, the checks
+module.exports = { EVERY_MS, keep, limiter, looked };                        // read by main.js, apart.js, the checks

@@ -40,6 +40,21 @@ def test_touched_first_others_second():
     asyncio.run(body())
 
 
+def test_a_cli_that_names_no_file_has_every_change_in_one_group_told_so():
+    """No change is called another's, and the row gets no sum: which of them are the session's is not known."""
+    # Catches: the file that a session of another CLI has just written called «other changes», as if somebody else had
+    # made it.
+    async def body():
+        rig = DiffRig()                                                      # a checkout in memory
+        rig.repository(ordinary(b"src/a.py"), ordinary(b"README.md"), numstat=NUMBERS)
+        row = rig.session(); rig.names_no_file()                             # its CLI says nothing of its files
+        panel = await rig.changes.groups(row)                                # the Diff tab
+        assert (panel["untold"], panel["first"], panel["listed"]) == (True, [], [])
+        assert panel["second"] == [file_state("src/a.py", "modified", 3, 1), file_state("README.md", "modified", 2)]
+        assert (await rig.changes._read(row))[1] is None                           # never `+0,-0`
+    asyncio.run(body())
+
+
 def test_subagent_paths_included():
     # Catches: a subagent that works in the checkout leaving its edits in «other changes» (its own transcript
     # never read), so the session's own work is missing from its first group and from its row's counts.

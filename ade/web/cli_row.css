@@ -1,0 +1,84 @@
+/*
+  The row of the CLIs' signs, that says whose sessions a list shows (js/cli_signs): under the Sessions head, opened by the
+  robot (js/cli_row), and under the history's head (js/panel_history). Linked after clis.css, whose signs it sizes.
+*/
+
+/* The robot: bright while its row is open, as every control of the head that is on; the accent says one thing alone,
+   that a CLI is left out (a choice is in force). With the row closed, orange while a session left out needs you. */
+#sessions .robot-ctl.out .icon { color: var(--accent-word); }
+#sessions .robot-ctl.waits .icon { color: var(--orange); }
+
+/* The row, as a line of tools: at its left the signs, each as large as on a session's row and the first one in their
+   column, in boxes 24 px wide, 2 px apart; at its right, always on the first line, the control of the list by CLI and
+   the button «add», which ends where the rows' states end. Signs that have no room beside those two go on under the
+   first ones, in the same columns. The history's has signs alone: in the middle, as its other lines are. */
+#sessions .cli-row { flex: none; padding: 0 var(--s12) var(--s4) calc(var(--s12) - var(--s4)); }
+#sessions .cli-row[hidden] { display: none; }
+
+.cli-signs { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s8); }
+.cli-signs.history-signs { justify-content: center; }
+.cli-signs[hidden] { display: none; }
+.cli-those { display: flex; flex-wrap: wrap; min-width: 0; gap: 0 var(--s2); }
+.cli-ends { display: flex; flex: none; align-items: center; gap: var(--s6); min-height: var(--s28); }
+.cli-ends:empty { display: none; }
+:is(.cli-tog, .cli-by) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--s24);
+  height: var(--s28);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: color var(--answers);
+}
+.cli-tog-mark { position: relative; display: inline-flex; flex: none; transition: transform var(--answers); }
+.cli-tog .cli-sign { width: var(--s16); height: var(--s16); line-height: var(--s16); color: inherit; }
+.cli-tog .cli-sign.letter { font-size: 1em; font-weight: var(--weight); }
+
+/* «add», a button with a border, as high as the signs' boxes are wide. */
+.cli-more { flex: none; box-sizing: border-box; height: var(--s24); padding: 0 var(--s8);
+  border: 1px solid var(--line); border-radius: var(--radius); background: transparent; color: var(--text);
+  font: inherit; white-space: nowrap; cursor: pointer; transition: color var(--answers), border-color var(--answers); }
+
+/* The list by CLI: a sign's box and size; grey, with nothing across it, while it is off. */
+.cli-by-mark { --sign: var(--s16); }
+.cli-by:not(.on) { color: var(--dim); }
+
+/* Listed: the text's colour, never the accent, which beside the sessions means one that works. Left out: grey, with a
+   thin stroke across the sign, never told by the colour alone; an orange dot at its corner while one of its sessions
+   needs you. The stroke is made of whole pixels as the sign is (a gradient's hard edges have no soft ones), with one of
+   ground on either side; it stands over the sign, which is fainter, and the dot over both. */
+.cli-tog.off { color: var(--dim); }
+.cli-tog.off .cli-tog-mark::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(to bottom right, transparent calc(50% - 1.75px), var(--ground) 0 calc(50% - 1px),
+    currentColor 0 calc(50% + 1px), var(--ground) 0 calc(50% + 1.75px), transparent 0);
+}
+.cli-tog.off .cli-sign { opacity: 0.7; }
+/* Not in the app: the grey, fainter than one left out and with no stroke; its hint says which it is. */
+.cli-tog.away { color: var(--dim); }
+.cli-tog.away:not(:hover, :focus-visible) .cli-sign { opacity: 0.45; }
+.cli-tog.needs .cli-tog-mark::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--s2) * -1);
+  right: calc(var(--s2) * -1);
+  width: var(--s6);
+  height: var(--s6);
+  clip-path: circle();
+  background: var(--orange);
+}
+
+/* Every session left out: said where the list begins, with the way back beside it. */
+#sessions .cli-none { display: flex; flex: none; flex-wrap: wrap; gap: 0 var(--s10); padding: var(--s6) var(--s12); }
+#sessions .cli-none[hidden], #sessions.collapsed .cli-none { display: none; }
+.cli-all { padding: 0; border: 0; background: transparent; font: inherit; }

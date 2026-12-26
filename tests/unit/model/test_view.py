@@ -70,16 +70,16 @@ def test_file_width_is_none_until_the_person_drags_it():
 def test_layout_round_trip_keeps_what_was_left():
     """Everything the layout keeps comes back from its JSON; the subagent shown does not (a start shows `main`)."""
     left = View(selected="0000000a", tab=Tab.DIFF, file="src/a.py", wings=frozenset({Wing.MENU}),
-                remembered=Shown(frozenset({Wing.BAR, Wing.MENU}), "b.py"), collapsed=frozenset({Section.ARTIFACTS}),
+                remembered=Shown(frozenset({Wing.BAR, Wing.MENU}), "b.py"), collapsed=frozenset({Section.SESSIONS}),
                 subagent="ag1", branch_shown=False, widths=Widths(300, 400))  # every field away from its default
     data = view.to_layout(left)                                              # plain JSON
     assert data == {"selected": "0000000a", "tab": "diff", "file": "src/a.py", "wings": ["menu"],
-                    "remembered": {"wings": ["bar", "menu"], "file": "b.py", "centre": True}, "collapsed": ["artifacts"],
+                    "remembered": {"wings": ["bar", "menu"], "file": "b.py", "centre": True}, "collapsed": ["sessions"],
                     "branch_shown": False, "widths": {"bar": 300, "file": 400, "shell": None}, "centre": True,
                     "shell": False, "last": None, "agents": None}            # written out, the shell's included
     assert view.from_layout(data) == View(selected="0000000a", tab=Tab.DIFF, file="src/a.py",
                                           wings=frozenset({Wing.MENU}), remembered=left.remembered,
-                                          collapsed=frozenset({Section.ARTIFACTS}), branch_shown=False,
+                                          collapsed=frozenset({Section.SESSIONS}), branch_shown=False,
                                           widths=Widths(300, 400), last="0000000a")  # all but the subagent; the
                                                                              # selection is the last one (an older file)
     assert view.from_layout(view.to_layout(View())) == View()                # the home state survives too
@@ -100,3 +100,12 @@ def test_damaged_fields_fall_back_one_by_one():
             "remembered": {"wings": [], "file": None}, "collapsed": ["files", "logs"]}  # a mixed file
     assert view.from_layout(data) == View(selected="a", wings=frozenset({Wing.BAR}), widths=Widths(160, None),
                                           remembered=None, collapsed=frozenset({Section.FILES}), last="a")
+
+
+def test_a_layout_kept_while_the_bar_had_a_section_for_the_pages_opens_without_it():
+    """A section that is no longer there is left out of what was kept; everything beside it stands."""
+    kept = view.to_layout(View(selected="a", collapsed=frozenset({Section.FILES})))  # as written today
+    kept = {**kept, "collapsed": ["artifacts", "files"]}                     # as an earlier version wrote it
+    # Catches: a start that fails, or one that loses the other folded section, on a layout that names `artifacts`.
+    assert view.from_layout(kept).collapsed == frozenset({Section.FILES})
+    assert view.from_layout(kept).selected == "a" and [one.value for one in Section] == ["sessions", "files"]

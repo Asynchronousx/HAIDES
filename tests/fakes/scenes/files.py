@@ -1,4 +1,4 @@
-"""The scene `files` (`--scene files`): what the Files tree, the Artifacts list, the subagent strip and the
+"""The scene `files` (`--scene files`): what the Files tree, the session's pages, the subagent strip and the
 links draw, for the default fixture's three rows (all in `/home/user/project-1`).
 
 - The checkout `/home/user/project-1` in memory: three folders, files, a hidden `.git` and `node_modules`, a link
@@ -44,7 +44,7 @@ RECORDS = {"billing/config/__init__.py": f"1 .M N... 100644 100644 100644 {H} {H
            "docs/config.md": f"1 .M N... 100644 100644 100644 {H} {H} docs/config.md",
            "tests/config/test_parser.py": "? tests/config/test_parser.py"}  # git's records, in its order
 STATUS_OUT = "\0".join([*HEADERS, *RECORDS.values()]) + "\0"                # `git status` of the checkout
-PAGES = 7                                                                    # published pages: four shown, three more
+PAGES = 7                                                                    # published pages
 
 
 def _hunk(path: str, counts: Counts) -> bytes:

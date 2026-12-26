@@ -1,5 +1,5 @@
-"""`adapters.host`: the interpreter's word for the system, given as one of the two hosts' names; any word that is not
-the second host's is the first host's."""
+"""`adapters.host`: the interpreter's word for the system, given as one of the three hosts' names; any word that is not
+the second host's or the third's is the first host's."""
 import sys                                                                   # this interpreter's own word
 
 import pytest                                                                # one case per word
@@ -7,17 +7,17 @@ import pytest                                                                # o
 from ade.adapters import host                                                # under test
 
 
-@pytest.mark.parametrize("word, name", [("linux", host.LINUX), ("darwin", host.MACOS), ("freebsd", host.LINUX),
-                                        ("", host.LINUX)])
-def test_named_gives_the_second_host_for_darwin_alone(word, name):
-    # Catches: a system that is neither host (or an empty word) taken for the second one, so that today's behaviour
-    # changes on it; or the second host's word not recognised.
-    assert host.named(word) == name                                          # one word is the second host's
+@pytest.mark.parametrize("word, name", [("linux", host.LINUX), ("darwin", host.MACOS), ("win32", host.WINDOWS),
+                                        ("freebsd", host.LINUX), ("cygwin", host.LINUX), ("", host.LINUX)])
+def test_named_gives_each_other_host_for_its_one_word(word, name):
+    # Catches: a system that is no host of ours (or an empty word) taken for the second or the third, so that today's
+    # behaviour changes on it; or one of their words not recognised.
+    assert host.named(word) == name                                          # one word each
 
 
-def test_the_two_names_are_distinct_plain_words():
-    # Catches: the two hosts given one name, so that no half could ever be chosen.
-    assert (host.LINUX, host.MACOS) == ("linux", "macos")                    # as the shell's twin names them
+def test_the_three_names_are_distinct_plain_words():
+    # Catches: two hosts given one name, so that no half could ever be chosen.
+    assert (host.LINUX, host.MACOS, host.WINDOWS) == ("linux", "macos", "windows")  # as the shell's twin names them
 
 
 def test_host_is_the_interpreters_word_named():

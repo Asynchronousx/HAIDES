@@ -12,6 +12,7 @@ import pytest                                                                # p
 
 from ade.adapters import git_reader                                          # its variables, changed per test
 from tests.contract import made_repos as made                                # the made-up repositories
+from tests.contract.made_repos import form                                   # a path as the app has it
 from tests.contract.real_rig import RealRig                                  # the backend over them
 
 AWAY = "made-up.example"                                                     # a computer that is nowhere (RFC 2606)
@@ -109,6 +110,7 @@ def base(tmp_path, monkeypatch):
     is asked for a name."""
     made.alone(monkeypatch, tmp_path)                                        # two empty files instead
     monkeypatch.setenv("GIT_TERMINAL_PROMPT", "0"), monkeypatch.setenv("GIT_ASKPASS", "")  # no question on the screen
+    monkeypatch.delenv("SSH_ASKPASS", raising=False)                         # git asks by it where the one above is empty
     monkeypatch.setenv("NO_PROXY", "127.0.0.1"), monkeypatch.delenv("http_proxy", raising=False)  # straight to the door
     made.plain(tmp_path.resolve() / "home")                                  # where the session runs
     return tmp_path.resolve()                                                # as git prints paths
@@ -140,7 +142,7 @@ def test_what_a_setting_names_for_another_occasion_is_never_started_here(named, 
         rig = RealRig(monkeypatch, base, base / "home")                      # the backend
         rig.read(folder / "a.txt")                                           # the session read there
         await rig.start()                                                    # selected
-        assert (await rig.rows())[1:] == [str(folder)]                       # listed
+        assert (await rig.rows())[1:] == [form(folder)]                      # listed
         older = {name: value for name, value in git_reader.ALONE.items() if name != "GIT_NO_LAZY_FETCH"}  # than 2.45
         for lost, asked in LOST.items():                                     # one thing less each time
             if lost is not None:                                             # not the first
@@ -149,7 +151,7 @@ def test_what_a_setting_names_for_another_occasion_is_never_started_here(named, 
                 with monkeypatch.context() as known:                         # for this look
                     known.setattr(git_reader, "ALONE", given)                # on every call
                     os.utime(folder / "c.txt", (len(given), len(LOST)))      # one that git noted the time of: anew
-                    diff = await rig.looked_at(str(folder))                  # picked, and read every way
+                    diff = await rig.looked_at(form(folder))                 # picked, and read every way
                 assert not trap.sprung() and not door.sprung(), (lost, given)  # nothing was started, nobody asked
                 assert asked <= {*rig.asked_in(folder)}                      # and git was run there
                 rig.ran.clear()                                              # seen
@@ -173,6 +175,6 @@ def test_a_server_would_be_asked_by_the_apps_own_lines(named, base, door, monkey
         await rig.start(), await rig.rows()                                  # selected; listed
         trap.sprung(), door.sprung()                                         # nothing yet
         monkeypatch.setattr(git_reader, "ALONE", {})                         # neither
-        await rig.looked_at(str(folder))                                     # picked, and read every way
+        await rig.looked_at(form(folder))                                    # picked, and read every way
         assert trap.sprung() | door.sprung()                                 # followed
     asyncio.run(body())

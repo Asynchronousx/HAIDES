@@ -1,18 +1,18 @@
 // The notice's soft tap, built live with the Web Audio API from `js/pop_recipe`'s numbers: no audio file is played.
-// `js/notice` asks for it once for the lines one push drew (`play`, with their kinds), and `js/notify` once for the
-// events one push brought to a page hidden or behind: the `needs` form when one of them needs you, else `ready`. It waits for the person: until a key or a press in this document
+// `js/notice` asks for it once for the lines one push drew (`play`), and `js/notify` once for the events one push
+// brought to a page hidden or behind: the same tap whatever they say. It waits for the person: until a key or a press in this document
 // (`navigator.userActivation.hasBeenActive`) it stays silent and asks nothing of the audio, so the browser never holds
 // a context it will not start. An ask within the last accepted pop's length is dropped (recorded `skipped`), never
-// queued, so that two pops never sound as the double tap of `needs`. The page holds one `AudioContext`, made at the
+// queued, so that a notice is one tap and never two. The page holds one `AudioContext`, made at the
 // first accepted ask and resumed at each; a pop is scheduled only once the context runs, and a little after it ends the
 // pops' outputs are let go and the context suspended (an idle running context keeps the system's audio stream open).
-// Nothing here throws. `plays()` gives the last records, `{form, state}`, to the browser checks.
+// Nothing here throws. `plays()` gives the last records, `{state}`, to the browser checks.
 import { POP } from "./pop_recipe.js";                               // the sound's numbers
 
 const LEAD_S = 0.02;                                                 // a pop starts this long after the context runs
 const REST_MS = 250;                                                 // after a pop's length, the context rests
 const KEPT = 20;                                                     // records kept for the checks
-const records = [];                                                  // `{form, state}`, oldest first
+const records = [];                                                  // `{state}`, oldest first
 const outputs = [];                                                  // the output gains scheduled since the last rest
 let context = null;                                                  // the page's one AudioContext, once asked
 let timer = null;                                                    // the rest's timer
@@ -20,12 +20,12 @@ let lastAt = -Infinity;                                              // the page
 let lastMs = 0;                                                      // that pop's length, ms
 
 /**
- * Build one form's graph on a context: per tone a sine through its envelope, per knock its seeded noise through its
- * low-pass and its envelope, all through the form's low-pass chain into the output gain (the levelled gain, `trimDb`
+ * Build a tap's graph on a context: per tone a sine through its envelope, per knock its seeded noise through its
+ * low-pass and its envelope, all through the tap's low-pass chain into the output gain (the levelled gain, `trimDb`
  * under it), into the context's destination.
  * @param {BaseAudioContext} ctx an `AudioContext`, or an `OfflineAudioContext` for a render
- * @param {object} form one of `POP.forms`, or a changed copy of one
- * @param {number} at where the form starts on the context's clock, in seconds
+ * @param {object} form `POP`, or a changed copy of it
+ * @param {number} at where it starts on the context's clock, in seconds
  * @returns {GainNode} the output gain, connected
  */
 export function graph(ctx, form, at) {
@@ -43,64 +43,59 @@ export function graph(ctx, form, at) {
  * Play the tap for the lines one push drew; never throws. Silent before the person's first key or press; recorded
  * `none` without Web Audio, `skipped` inside the last accepted pop's length; else recorded with the context's state,
  * then `running` once scheduled, or the state it stayed in (never queued), or `failed`.
- * @param {string[]} kinds the drawn lines' event kinds (`needs`, `finished`)
  */
-export function play(kinds) {
+export function play() {
   try {
-    const form = kinds.includes("needs") ? "needs" : "ready";        // the double tap when one needs you
     if (!navigator.userActivation?.hasBeenActive) return;            // no key nor press yet: nothing asked
-    if (typeof AudioContext === "undefined") return keep(form, "none");  // a browser without Web Audio
+    if (typeof AudioContext === "undefined") return keep("none");    // a browser without Web Audio
     const now = performance.now();                                   // the page's clock
-    if (now - lastAt < lastMs) return keep(form, "skipped");         // inside the last pop: dropped, not queued
+    if (now - lastAt < lastMs) return keep("skipped");               // inside the last pop: dropped, not queued
     lastAt = now;                                                    // stamped at the ask, before any settling
-    lastMs = POP.forms[form].ms;                                     // the window it opens
+    lastMs = POP.ms;                                                 // the window it opens
     if (!context) context = new AudioContext();                      // the page's one context
-    const entry = keep(form, context.state);                         // recorded now, its state settled below
+    const entry = keep(context.state);                               // recorded now, its state settled below
     clearTimeout(timer);                                             // no rest while this one settles
     timer = null;                                                    // until it is scheduled
-    context.resume().then(() => settle(entry, form), () => failed(entry, form));  // the context asked to run
+    context.resume().then(() => settle(entry), () => failed(entry));  // the context asked to run
   } catch (error) { /* the page goes on, silent */ }                 // a browser that refuses a call
 }
 
 /**
- * Copies of the last records, `{form, state}`, oldest first: what the browser checks read.
+ * Copies of the last records, `{state}`, oldest first: what the browser checks read.
  * @returns {object[]} the records
  */
 export function plays() {
-  return records.map((entry) => ({ form: entry.form, state: entry.state }));  // copies: the page's stay its own
+  return records.map((entry) => ({ state: entry.state }));           // copies: the page's stay its own
 }
 
 /**
  * The resume answered: schedule the pop if the context runs, else record the state it stayed in.
  * @param {object} entry the ask's record
- * @param {string} form `ready` or `needs`
  */
-function settle(entry, form) {
+function settle(entry) {
   try {
     entry.state = context.state;                                     // as it is now
     if (context.state !== "running") return;                         // not running: nothing built, nothing queued
-    outputs.push(graph(context, POP.forms[form], context.currentTime + LEAD_S));  // scheduled, just ahead
-    rest(form);                                                      // the rest after it
+    outputs.push(graph(context, POP, context.currentTime + LEAD_S));  // scheduled, just ahead
+    rest();                                                          // the rest after it
   } catch (error) { entry.state = "failed"; }                        // a call refused
 }
 
 /**
  * The resume refused: recorded, and the rest set as after a pop.
  * @param {object} entry the ask's record
- * @param {string} form `ready` or `needs`
  */
-function failed(entry, form) {
+function failed(entry) {
   entry.state = "failed";                                            // said to the checks
-  rest(form);                                                        // the context let rest all the same
+  rest();                                                            // the context let rest all the same
 }
 
 /**
  * Set the rest's timer: a pop's length and `REST_MS` from now.
- * @param {string} form the pop's form
  */
-function rest(form) {
+function rest() {
   clearTimeout(timer);                                               // one timer at a time
-  timer = setTimeout(quiet, POP.forms[form].ms + REST_MS);           // after the pop
+  timer = setTimeout(quiet, POP.ms + REST_MS);                       // after the pop
 }
 
 /**
@@ -116,12 +111,11 @@ function quiet() {
 
 /**
  * Record one ask, keeping the last `KEPT`.
- * @param {string} form `ready` or `needs`
  * @param {string} state what became of it
  * @returns {object} the record, changed in place when it settles
  */
-function keep(form, state) {
-  const entry = { form, state };                                     // one ask
+function keep(state) {
+  const entry = { state };                                           // one ask
   records.push(entry);                                               // newest last
   if (records.length > KEPT) records.shift();                        // the oldest goes
   return entry;                                                      // to settle
@@ -146,9 +140,9 @@ function lowpass(ctx, filter, next) {
 /**
  * One sine partial through its envelope, from `at` plus its own start, stopped at its length's end.
  * @param {BaseAudioContext} ctx the context
- * @param {object} part one of a form's `tones`
+ * @param {object} part one of the tap's `tones`
  * @param {AudioNode} input the chain's head
- * @param {number} at the form's start, seconds
+ * @param {number} at the tap's start, seconds
  */
 function tone(ctx, part, input, at) {
   const start = at + part.at / 1000;                                 // its start, seconds
@@ -164,9 +158,9 @@ function tone(ctx, part, input, at) {
 /**
  * One knock: seeded white noise through its own low-pass and its envelope.
  * @param {BaseAudioContext} ctx the context
- * @param {object} part one of a form's `noises`
+ * @param {object} part one of the tap's `noises`
  * @param {AudioNode} input the chain's head
- * @param {number} at the form's start, seconds
+ * @param {number} at the tap's start, seconds
  */
 function noise(ctx, part, input, at) {
   const start = at + part.at / 1000;                                 // its start, seconds

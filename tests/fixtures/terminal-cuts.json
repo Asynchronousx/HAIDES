@@ -1,0 +1,101 @@
+{
+ "note": "Cut from recordings of 21 Dec 2026, Pi's of 23 Dec, Deep Agents Code's of 25 Dec, the sequences as sent and nothing of the screens around them; session ids made up.",
+ "token": "made-up-token-of-no-terminal",
+ "cuts": {
+  "agy-approval": {
+   "from": "agy 1.6.1",
+   "what": "an approval asked and given, then the end of the turn",
+   "sent": "\u001b]7501;?\u0007\u001b]7501;state=idle:app=antigravity\u0007\u001b]7501;state=working:app=antigravity\u0007\u001b]7501;state=working:app=antigravity:title=UnVuIFNoZWxsIENvbW1hbmQgRm9yIEV4YW1wbGUuY29t\u0007\u001b]7501;state=blocked:kind=permission:app=antigravity:title=UnVuIFNoZWxsIENvbW1hbmQgRm9yIEV4YW1wbGUuY29t:msg=QXBwcm92ZSBCYXNoOiBjdXJsIC1zIGh0dHBzOi8vZXhhbXBsZS5jb20gLW8gL3Jvb3Qvc3J2LWpqLnR4dA==\u0007\u001b]7501;state=working:app=antigravity:title=UnVuIFNoZWxsIENvbW1hbmQgRm9yIEV4YW1wbGUuY29t\u0007\u001b]7501;state=done:app=antigravity:title=UnVuIFNoZWxsIENvbW1hbmQgRm9yIEV4YW1wbGUuY29t:msg=UmFuIGBjdXJsIC1zIGh0dHBzOi8vZXhhbXBsZS5jb20gLW8gL3Jvb3Qvc3J2LWpqLnR4dGAuIEl0IGV4aXRlZCB3aXRoIGNvZGUgYDBgIGFuZCBwcm9kdWNlZCBubyBvdXRwdXQuIFRoZSBkb3dubG9hZGVkIGZpbGUgaXMgYXQgW3Nydi1qai50eHRdKGZpbGU6Ly8vcm9vdC9zcnYtamoudHh0KS4=\u0007"
+  },
+  "agy-opened-waiting": {
+   "from": "agy 1.6.1",
+   "what": "opened while an approval waits, which Escape then refuses",
+   "sent": "\u001b]7501;?\u0007\u001b]7501;state=working:app=antigravity:title=UnVuIFNoZWxsIENvbW1hbmQgRXhhbXBsZQ==\u0007\u001b]7501;state=blocked:kind=permission:app=antigravity:title=UnVuIFNoZWxsIENvbW1hbmQgRXhhbXBsZQ==:msg=QXBwcm92ZSBCYXNoOiBjdXJsIC1zIGh0dHBzOi8vZXhhbXBsZS5jb20gLW8gL3Jvb3QvaC50eHQ=\u0007\u001b]7501;state=idle:app=antigravity:title=UnVuIFNoZWxsIENvbW1hbmQgRXhhbXBsZQ==\u0007"
+  },
+  "codex-approval": {
+   "from": "Codex 0.179.0",
+   "what": "an approval asked and given, then a second turn",
+   "sent": "\u001b]7501;state=idle:app=codex\u001b\\\u001b]7501;state=working:app=codex\u001b\\\u001b]7501;state=blocked:app=codex:kind=permission\u001b\\\u001b]7501;state=working:app=codex\u001b\\\u001b]7501;state=done:app=codex\u001b\\\u001b]7501;state=working:app=codex\u001b\\\u001b]7501;state=done:app=codex\u001b\\"
+  },
+  "codex-quit": {
+   "from": "Codex 0.179.0",
+   "what": "one turn, a key typed, the program quit",
+   "sent": "\u001b]7501;state=idle:app=codex\u001b\\\u001b]7501;state=working:app=codex\u001b\\\u001b]7501;state=done:app=codex\u001b\\\u001b]7501;state=idle:app=codex\u001b\\\u001b]7501;state=clear\u001b\\"
+  },
+  "codex-opened-waiting": {
+   "from": "Codex 0.179.0",
+   "what": "opened while an approval waits, which Escape then refuses",
+   "sent": "\u001b]7501;state=working:app=codex\u001b\\\u001b]7501;state=blocked:app=codex:kind=permission\u001b\\\u001b]7501;state=working:app=codex\u001b\\\u001b]7501;state=idle:app=codex\u001b\\"
+  },
+  "opencode-approval": {
+   "from": "OpenCode 2.6.6",
+   "what": "an approval asked and given, on the root and on its session",
+   "sent": "\u001b]7501;?\u001b\\\u001b]7501;state=idle:app=opencode\u001b\\\u001b]7501;state=working:app=opencode:title=TmV3IHNlc3Npb24gLSAyMDI2LTEyLTIxVDIyOjE4OjA5LjkyMlo=\u001b\\\u001b]7501;state=working:id=ses_madeup00000000000000000001:app=opencode:title=TmV3IHNlc3Npb24gLSAyMDI2LTEyLTIxVDIyOjE4OjA5LjkyMlo=\u001b\\\u001b]7501;state=working:app=opencode:title=TmV3IHNlc3Npb24gLSAyMDI2LTEyLTIxVDIyOjE4OjA5LjkzN1o=\u001b\\\u001b]7501;state=working:id=ses_madeup00000000000000000001:app=opencode:title=TmV3IHNlc3Npb24gLSAyMDI2LTEyLTIxVDIyOjE4OjA5LjkzN1o=\u001b\\\u001b]7501;state=blocked:kind=permission:app=opencode:title=TmV3IHNlc3Npb24gLSAyMDI2LTEyLTIxVDIyOjE4OjA5LjkzN1o=:msg=UGVybWlzc2lvbiBuZWVkcyBpbnB1dA==\u001b\\\u001b]7501;state=blocked:id=ses_madeup00000000000000000001:kind=permission:app=opencode:title=TmV3IHNlc3Npb24gLSAyMDI2LTEyLTIxVDIyOjE4OjA5LjkzN1o=:msg=UGVybWlzc2lvbiBuZWVkcyBpbnB1dA==\u001b\\\u001b]7501;state=working:app=opencode:title=TmV3IHNlc3Npb24gLSAyMDI2LTEyLTIxVDIyOjE4OjA5LjkzN1o=\u001b\\\u001b]7501;state=working:id=ses_madeup00000000000000000001:app=opencode:title=TmV3IHNlc3Npb24gLSAyMDI2LTEyLTIxVDIyOjE4OjA5LjkzN1o=\u001b\\\u001b]7501;state=clear:id=ses_madeup00000000000000000001\u001b\\\u001b]7501;state=idle:app=opencode\u001b\\"
+  },
+  "opencode-opened-waiting": {
+   "from": "OpenCode 2.6.6",
+   "what": "opened while an approval waits, which Escape then refuses",
+   "sent": "\u001b]7501;?\u001b\\\u001b]7501;state=idle:app=opencode\u001b\\\u001b]7501;state=working:app=opencode:title=TmV3IHNlc3Npb24gLSAyMDI2LTEyLTIxVDIyOjE2OjM1LjY5MVo=\u001b\\\u001b]7501;state=working:id=ses_madeup00000000000000000001:app=opencode:title=TmV3IHNlc3Npb24gLSAyMDI2LTEyLTIxVDIyOjE2OjM1LjY5MVo=\u001b\\\u001b]7501;state=blocked:kind=permission:app=opencode:title=TmV3IHNlc3Npb24gLSAyMDI2LTEyLTIxVDIyOjE2OjM1LjY5MVo=:msg=UGVybWlzc2lvbiBuZWVkcyBpbnB1dA==\u001b\\\u001b]7501;state=blocked:id=ses_madeup00000000000000000001:kind=permission:app=opencode:title=TmV3IHNlc3Npb24gLSAyMDI2LTEyLTIxVDIyOjE2OjM1LjY5MVo=:msg=UGVybWlzc2lvbiBuZWVkcyBpbnB1dA==\u001b\\\u001b]7501;state=blocked:kind=permission:app=opencode:title=Q3JlYXRlIC9yb290L2gudHh0:msg=UGVybWlzc2lvbiBuZWVkcyBpbnB1dA==\u001b\\\u001b]7501;state=blocked:id=ses_madeup00000000000000000001:kind=permission:app=opencode:title=Q3JlYXRlIC9yb290L2gudHh0:msg=UGVybWlzc2lvbiBuZWVkcyBpbnB1dA==\u001b\\\u001b]7501;state=working:app=opencode:title=Q3JlYXRlIC9yb290L2gudHh0\u001b\\\u001b]7501;state=working:id=ses_madeup00000000000000000001:app=opencode:title=Q3JlYXRlIC9yb290L2gudHh0\u001b\\\u001b]7501;state=clear:id=ses_madeup00000000000000000001\u001b\\\u001b]7501;state=idle:app=opencode\u001b\\"
+  },
+  "agy-starts": {
+   "from": "agy 1.6.1",
+   "what": "its first bytes, up to the first word on its screen",
+   "sent": "\u001b[?2026$p\u001b[?2027$p\u001b[22;0t\u001b]7501;?\u0007\u001b]11;?\u0007\u001b[?5W\u001b[?2004h\u001b]2;\u2691 2 need you \u00b7 Antigravity CLI\u0007\u001b[>4;2m\u001b[>5u\u001b[?u\u001b[0 q\r\u001b[J"
+  },
+  "codex-starts": {
+   "from": "Codex 0.179.0",
+   "what": "its first bytes, up to the first word on its screen",
+   "sent": "\u001b[?2004h\u001b[>4;0m\u001b[>7u\u001b[?1004h\u001b[?u\u001b[8$p\u001b[?1007$p\u001b[c\u001b[6n\u001b]10;?\u001b\\\u001b]11;?\u001b\\\u001b[?2026h\u001b[?25l\u001b[?1049h\u001b[>4;0m\u001b[>7u\u001b[?1007l\u001b[?1000h\u001b[?1002h\u001b[?1003h\u001b[?1006h\u001b[?25l\u001b[1;1H\u001b[J"
+  },
+  "opencode-starts": {
+   "from": "OpenCode 2.6.6",
+   "what": "its first bytes, up to the last question it asks",
+   "sent": "\u001b[?2031h\u001b]10;?\u0007\u001b]11;?\u0007\u001b[>0q\u001b[6n\u001bP+q4d73\u001b\\\u001b[?1016$p\u001b[?2027$p\u001b[?2031$p\u001b[?1004$p\u001b[?2004$p\u001b[?2026$p\u001b[?u\u001b]99;i=opentui-notifications:p=?;\u001b\\\u001b]1337;Capabilities\u001b\\\u001b]7501;?\u001b\\\u001b_Gi=31337,s=1,v=1,a=q,t=d,f=24;AAAA\u001b\\\u001b[?25l\u001b[s\u001b[?1049h\u001b[s\u001b[2H\u001b]66;w=1; \u001b\\\u001b[6n\u001b[2H\u001b]66;s=2; \u001b\\\u001b[6n\u001b[u\u001b[?25l\u001b[>4;1m\u001b[?2027h\u001b[?2004h\u001b[?1004h\u001b[?1000h\u001b[?1002h\u001b[?1003h\u001b[?1006h\u001b[c\u001b[14t\u001b[c"
+  },
+  "opencode-cursor": {
+   "from": "OpenCode 2.6.6",
+   "what": "the cursor's colour and shape, set when the screen is drawn",
+   "sent": "\u001b]12;#ffffff\u0007\u001b[1 q"
+  },
+  "codex-leaves": {
+   "from": "Codex 0.179.0",
+   "what": "all it takes back when the person quits; the resume report signed again",
+   "sent": "\u001b]7577;pid=31640:time=1797891358:clear=1:mac=a8a25305594873082b85a36574f42feb671062c71e384b7ea5eb19840d61646e\u001b\\\u001b[1;1H\u001b[J\u001b]0;\u0007\u001b[?1006l\u001b[?1015l\u001b[?1003l\u001b[?1002l\u001b[?1000l\u001b[<1u\u001b[?1007l\u001b[?1049l\u001b[<1u\u001b[<u\u001b[>4;0m\u001b[?2004l\u001b[?1004l\u001b[c\u001b[?25h\u001b]7501;state=clear\u001b\\\u001b[?25h"
+  },
+  "codex-resume": {
+   "from": "Codex 0.179.0",
+   "what": "how to come back, sent at the end of the first turn; signed again",
+   "sent": "\u001b]7577;pid=31640:time=1797891356:argv=L3Jvb3QvY29kZXhwa2cvYmluL2NvZGV4,cmVzdW1l,MDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAx:cwd=L3Jvb3QvdzM=:mac=5bc7c3864e2f6c4314d66829a1cfebf82324a4ea71d11bf4927ca4b48df55909\u001b\\"
+  },
+  "codex-resume-own-server": {
+   "from": "Codex 0.179.0",
+   "what": "the same, started with its own server switched off; signed again",
+   "sent": "\u001b]7577;pid=32907:time=1797891431:argv=L3Jvb3QvY29kZXhwa2cvYmluL2NvZGV4,cmVzdW1l,MDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAx,LS1uby1kYWVtb24=:cwd=L3Jvb3QvdzM=:mac=6167d01edafd93e91441fd10f60eef65e4ac3e4e0b911c6971ca3834ff6ce6c9\u001b\\"
+  },
+  "claude-code-asks": {
+   "from": "Claude Code 2.1.354",
+   "what": "the status and the device asked in one breath; the same bytes on Linux and on Windows",
+   "sent": "\u001b]7501;?\u0007\u001b[c"
+  },
+  "pi-question": {
+   "from": "Pi 1.11.0",
+   "what": "a dialog of an extension opened, answered with no, and the end of the turn",
+   "sent": "\u001b]7501;state=idle:app=pi\u001b\\\u001b]7501;state=working:app=pi\u001b\\\u001b]7501;state=blocked:app=pi:kind=question:msg=4pqg77iPIERhbmdlcm91cyBjb21tYW5kOg==\u001b\\\u001b]7501;state=working:app=pi\u001b\\\u001b]7501;state=done:app=pi\u001b\\"
+  },
+  "pi-starts": {
+   "from": "Pi 1.11.0",
+   "what": "its first bytes, up to the title of its window",
+   "sent": "\u001b[?1049h\u001b[?7l\u001b[?1000h\u001b[?1002h\u001b[?1003h\u001b[?1004h\u001b[?1006h\u001b[2J\u001b[H\u001b[?25l\u001b[?2004h\u001b[>7u\u001b[?u\u001b]7501;?\u001b\\\u001b[c\u001b[?25l\u001b[?2031h\u001b]10;?\u0007\u001b]11;?\u0007\u001b]4;0;?\u0007\u001b]4;1;?\u0007\u001b]4;2;?\u0007\u001b]4;3;?\u0007\u001b]4;4;?\u0007\u001b]4;5;?\u0007\u001b]4;6;?\u0007\u001b]4;7;?\u0007\u001b]4;8;?\u0007\u001b]4;9;?\u0007\u001b]4;10;?\u0007\u001b]4;11;?\u0007\u001b]4;12;?\u0007\u001b]4;13;?\u0007\u001b]4;14;?\u0007\u001b]4;15;?\u0007\u001b[c\u001b]7501;state=idle:app=pi\u001b\\\u001b[>4;2m\u001b]0;\u03c0 - pi\u0007"
+  },
+  "dcode-approval": {
+   "from": "Deep Agents Code 0.2.30",
+   "what": "a turn with a command to approve, allowed; then the name that its model gave the session",
+   "sent": "\u001b]7501;state=idle:app=deepagents-code\u001b\\\u001b]7501;state=working:app=deepagents-code\u001b\\\u001b]7501;state=blocked:kind=permission:app=deepagents-code:msg=QXBwcm92YWwgbmVlZGVkOiBleGVjdXRl\u001b\\\u001b]7501;state=working:app=deepagents-code\u001b\\\u001b]7501;state=done:app=deepagents-code\u001b\\\u001b]7501;state=done:app=deepagents-code:title=QSBtYWRlLXVwIHRpdGxl\u001b\\"
+  },
+  "dcode-starts": {
+   "from": "Deep Agents Code 0.2.30",
+   "what": "its first bytes, up to the title of its window",
+   "sent": "\u001b]11;#11121D\u001b\\\u001b[?1049h\u001b[?1000h\u001b[?1003h\u001b[?1015h\u001b[?1006h\u001b[?25l\u001b[?1004h\u001b[>25u\u001b[?2026$p\u001b[?2048$p\u001b[?2004h\u001b[?7l\u001b[?1000h\u001b[?1003h\u001b[?1015h\u001b[?1006h\u001b]22;default\u0007\u001b[22;0t\u001b]0;dcode\u0007"
+  }
+ }
+}

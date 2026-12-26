@@ -7,8 +7,8 @@ from __future__ import annotations
 import json                                                                  # a misshapen entry, shown raw
 from typing import Sequence                                                  # the misshapen entries
 
-from ade.adapters.claude_cli import CliError, ListShapeError                 # a list that failed or changed shape
-from ade.model.session import EntryShapeError                                # an entry of another shape
+from ade.model.command_line import CliError, ListShapeError                  # a list that failed or changed shape
+from ade.model.row import EntryShapeError                                    # an entry of another shape
 from ade.model.state import Problem                                          # what the page receives
 
 

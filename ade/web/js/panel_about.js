@@ -6,13 +6,14 @@
 // placeholder, drawn dim and dashed, and a press on it does nothing; a real repository's address is underlined and a
 // press opens it (`open-link`). It has no key of its own: the mark opens it, and help's first line.
 import { sendCommand } from "./api.js";                              // the one way out
+import { write } from "./aria.js";                                   // what a reader is told
+import { giveBack, lend } from "./keys_here.js";                    // who had the keys gets them back
 import { span } from "./look.js";                                    // the look's small builders
 import { aboutMark, wordmark } from "./mark.js";                     // the 36-unit mark; the wordmark
 
 const ROWS = ["version", "creator", "repository", "licence"];         // the answer's fields, in the panel's order
 let region = null;                                                   // `#panel`, while this panel is open
 let parts = null;                                                    // the panel's elements
-let back = "terminal";                                               // where the focus goes when it closes
 
 document.addEventListener("ade:panel-shown", (event) => {            // another panel took the centre
   if (region && event.detail !== null && event.detail !== "about") region = parts = null;  // this one is gone
@@ -23,22 +24,21 @@ document.addEventListener("ade:panel-shown", (event) => {            // another 
  * @param {HTMLElement} el the `#panel` region
  */
 export function open(el) {
-  const had = document.activeElement;                                // where the keys were when About was asked for
-  if (!region) back = had && had.closest("#sessions") ? "list" : "terminal";  // the list, else the terminal (opened
-                                                                     // again while open: where it came from)
+  lend();                                                            // who has the keys gets them back (opened again
+                                                                     // while open: who had them before it)
   region = el;                                                       // the panel's place
   const built = build();                                             // its elements
   parts = built;                                                     // open from now on
   region.replaceChildren(built.box);                                 // drawn
   region.hidden = false;                                             // shown
   showTitle("about", "About");                                       // it takes the centre and names it
-  built.box.focus();                                                 // Esc closes it
+  built.box.focus({ preventScroll: true }); region.scrollTop = 0;    // Esc closes it; from its top
   sendCommand("about").then((answer) => { if (parts === built) draw(answer); });  // drawn while still this opening
 }
 
 /**
- * Hide the panel and give the centre pane back. Its own Esc gives the focus back to where it was when About was asked
- * for, the list or the terminal; an action that leaves for something else (`js/panels`) closes it without moving it.
+ * Hide the panel and give the centre pane back. Its own Esc gives the keys back to where they were when About was asked
+ * for; an action that leaves for something else (`js/panels`) closes it without moving them.
  * @param {boolean} [focus] give the focus back (left out: yes)
  * @returns {boolean} whether it was open
  */
@@ -48,7 +48,7 @@ export function close(focus = true) {
   region.replaceChildren();                                          // nothing left behind
   showTitle(null, "");                                               // the centre comes back
   region = parts = null;                                             // closed
-  if (focus) document.dispatchEvent(new CustomEvent("ade:focus", { detail: back }));  // back where it was
+  if (focus) giveBack();                                             // where they were
   return true;                                                       // it was open
 }
 
@@ -59,6 +59,7 @@ export function close(focus = true) {
 function build() {
   const box = div("panel-help panel-about");                         // help's column (settings.css)
   box.tabIndex = -1;                                                 // takes the keys (Esc)
+  write(box, { role: "document", "aria-labelledby": "pane-title" });  // words to read, named as the panel is
   box.addEventListener("keydown", (event) => {                       // the panel's keys
     event.stopPropagation();                                         // the key map is not asked
     if (event.key === "Escape") { event.preventDefault(); close(); } // `esc close`

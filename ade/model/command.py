@@ -7,18 +7,19 @@ from __future__ import annotations
 
 from dataclasses import dataclass                                            # the entry
 from enum import Enum                                                        # the three kinds
-from typing import Mapping, TypedDict                                        # arguments in, JSON out
+from typing import Mapping, NotRequired, Sequence, TypedDict                 # arguments in, JSON out
 
 from ade.model.state import TrustOffer                                       # a refusal's offer
 
-ARG_TYPES = ("str", "int", "bool", "path", "session", "choice", "names")     # `names`: a list of named keys
+ARG_TYPES = ("str", "int", "bool", "path", "session", "choice", "names", "text")  # `names`: a list of names; `text`:
+#                                                                              read by the client on standard input
 
 
 class Kind(str, Enum):
-    """The three kinds of command."""
-    OPEN = "open"                                                            # any caller
-    KEYS = "keys"                                                            # typing into the pane, under its rules
-    PERSON = "person"                                                        # refused at the control endpoint
+    """The three kinds of command; which session may call one is `model/may`'s."""
+    OPEN = "open"                                                            # the window and the person's terminals
+    LEAD = "lead"                                                            # only the session that leads the others
+    PERSON = "person"                                                        # only the window
 
 
 @dataclass(frozen=True)
@@ -29,6 +30,8 @@ class Arg:
     required: bool = True                                                    # False: may be left out
     choices: tuple[str, ...] = ()                                            # for `choice`
     help: str = ""                                                           # one line
+    open: bool = False                                                       # for `choice`: other words go through, for
+                                                                             # its command to judge (`one_of`)
 
 
 @dataclass(frozen=True)
@@ -40,6 +43,8 @@ class Spec:
     help: str                                                                # one line, read by a managing session
     changes_view: bool = False                                               # refused to callers in the quiet period
     view_if: str | None = None                                               # a bool argument that makes it change the view
+    twice: str = ""                                                          # a person is asked for a second press: what it
+    #                                                                          does, after «again to»; "": one is enough
 
 
 class ArgError(ValueError):
@@ -61,20 +66,24 @@ class SpecInfo(TypedDict):
     kind: str
     args: list[ArgInfo]
     help: str
+    twice: NotRequired[str]                                                  # there for an act a person presses twice
 
 
 class Answer(TypedDict, total=False):
     """What every call answers, by either way in: `{ok: true, result}` or `{ok: false, error}`; a resume refused for
-    its folder also carries the offer apart from its words (`trust`, `model/trust`)."""
+    its folder also carries the offer apart from its words (`trust`, `model/trust`). `before`: what the session that
+    leads the others reads before its first answer (`usecases/lead`)."""
     ok: bool
     result: object
     error: str
     trust: TrustOffer
+    before: str
 
 
 _EXPECTED = {                                                                # each type, as the refusal names it
     "str": "a string", "int": "an integer", "bool": "true or false", "path": "a non-empty path",
     "session": "a session's id, prefix or name", "choice": "one of the choices", "names": "a list of key names",
+    "text": "a text on standard input",
 }
 
 
@@ -87,21 +96,34 @@ def _fits(arg: Arg, value: object) -> bool:
         return isinstance(value, bool)                                       # never 0, 1 or "yes"
     if arg.type == "names":                                                  # a list of named keys
         return isinstance(value, (list, tuple)) and all(isinstance(v, str) and v for v in value)  # each a name
-    if not isinstance(value, str):                                           # the four other types are strings
+    if not isinstance(value, str):                                           # the other types are strings     
         return False                                                         # a number, a list, an object
     if arg.type == "path":                                                   # names a file or a folder
         return value != "" and "\x00" not in value                           # never empty, never a NUL
     if arg.type == "session":                                                # resolved later by `find_row`
         return value.strip() != ""                                           # an empty name names nobody
-    if arg.type == "choice":                                                 # one of a closed list
-        return value in arg.choices                                          # exactly as written
-    return True                                                              # `str`: any text
+    if arg.type == "choice":                                                 # one of a list, closed unless it is `open`
+        return arg.open or value in arg.choices                              # exactly as written
+    return True                                                              # `str`, `text`: any text
 
 
 def _short(value: object) -> str:
     """A value as a refusal quotes it: its repr, cut at 60 characters."""
     text = repr(value)                                                       # what was sent
     return text if len(text) <= 60 else text[:57] + "..."                    # never a whole pasted file
+
+
+def _wrong(command: str, arg: Arg, choices: Sequence[str], value: object) -> ArgError:
+    """The refusal of a value: the command, the argument, what it must be, and the value."""
+    listed = f" {list(choices)}" if arg.type == "choice" else ""             # the choices, when there are some
+    return ArgError(f"{command}: argument {arg.name!r} must be {_EXPECTED[arg.type]}{listed}, not {_short(value)}")
+
+
+def one_of(command: str, name: str, choices: Sequence[str], value: object) -> None:
+    """For the command of an `open` choice, once it knows from the other arguments which words there are: `ArgError`, in
+    the words of `check_args`, when the argument `name` is none of `choices`."""
+    if value not in choices:                                                 # exactly as written
+        raise _wrong(command, Arg(name, "choice"), choices, value)           # named, with those there are
 
 
 def check_args(spec: Spec, args: Mapping[str, object]) -> dict[str, object]:
@@ -126,9 +148,7 @@ def check_args(spec: Spec, args: Mapping[str, object]) -> dict[str, object]:
         if arg.type not in _EXPECTED:                                        # a spec with a type of no meaning
             raise ArgError(f"{spec.name}: argument {arg.name!r} has an unknown type {arg.type!r}")
         if not _fits(arg, value):                                            # the wrong type, or not a choice
-            choices = f" {list(arg.choices)}" if arg.type == "choice" else ""  # the choices, when there are some
-            raise ArgError(f"{spec.name}: argument {arg.name!r} must be {_EXPECTED[arg.type]}{choices}, "
-                           f"not {_short(value)}")                           # named, with the value
+            raise _wrong(spec.name, arg, arg.choices, value)                 # named, with the value
         out[arg.name] = list(value) if arg.type == "names" else value        # a tuple of names becomes a list
     return out                                                               # complete and checked
 
@@ -137,7 +157,8 @@ def spec_info(spec: Spec) -> SpecInfo:
     """A spec as plain JSON, for `Table.listing`."""
     args = [ArgInfo(name=a.name, type=a.type, required=a.required, choices=list(a.choices), help=a.help)
             for a in spec.args]                                              # each argument, in order
-    return SpecInfo(name=spec.name, kind=spec.kind.value, args=args, help=spec.help)  # the listing's entry
+    info = SpecInfo(name=spec.name, kind=spec.kind.value, args=args, help=spec.help)  # the listing's entry
+    return {**info, "twice": spec.twice} if spec.twice else info             # said only where it is asked
 
 
 def ok(result: object = None) -> Answer:

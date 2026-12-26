@@ -11,7 +11,7 @@ from ade.usecases.commands.table import PAGE_CALLER, Caller, Via             # a
 from tests.usecases.rig import Rig, Sink, entry                              # the real wiring over the fakes
 from tests.usecases.settings_rig import Settled                              # the service over the fakes
 
-CALLER = Caller(Via.CONTROL, "00000000-0000-4000-8000-0000000000ff", "made-up caller")  # another session
+CALLER = Caller(Via.CONTROL, None, "made-up caller")                 # the person's own terminal
 
 
 def loaded(**stored) -> Settled:
@@ -47,14 +47,14 @@ def test_a_bad_value_is_refused_and_nothing_moves():
     assert (s.hub.state()["settings"], s.store.settings, len(s.pushed)) == (before, saved, count)  # nothing moved
 
 
-def test_a_settings_file_holding_another_value_is_refused_at_start():
-    """`edge_peek: "sometimes"` kept by hand: the defaults apply and the start's problem names the value."""
+def test_another_value_in_the_settings_file_is_left_out_at_start():
+    """`edge_peek: "sometimes"` kept by hand: its default applies and the start's problem names the value."""
     # Catches: a refused value kept, or a file refused in silence.
     s = loaded(edge_peek="sometimes", size=15)                               # one value refused
-    assert s.settings["values"]["edge_peek"] == "on" and s.settings["values"]["size"] == 13  # the defaults, all
+    assert s.settings["values"]["edge_peek"] == "on" and s.settings["values"]["size"] == 15  # its default alone
     assert s.said() == [("settings.problem", {"setting": "settings", "error": (
-        "settings.json holds a refused value, the default settings apply: edge_peek: must be one of ['on', 'off'], "
-        "not 'sometimes'")})]                                                # said, the value named
+        "settings.json: 1 setting was left out, every other one is as you set it: edge_peek: must be one of "
+        "['on', 'off'], not 'sometimes'")})]                                 # said, the value named
 
 
 def test_the_command_for_a_page_and_for_an_outside_caller(tmp_path):

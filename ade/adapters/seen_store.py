@@ -15,11 +15,12 @@ from __future__ import annotations
 import asyncio                                                               # the disk off the loop
 import json                                                                  # the file is JSON
 import math                                                                  # a finite instant
-import os                                                                    # fsync, replace, unlink
+import os                                                                    # fsync, unlink
 import tempfile                                                              # the temporary name beside the file
 from pathlib import Path                                                     # the file
 from typing import Mapping, NamedTuple                                       # what is stored
 
+from ade.adapters._moved import moved                                        # over the old file
 from ade.adapters.env import Env                                             # where the data folder is
 
 SEEN_FILE = "seen.json"                                                      # under the data folder, beside the layout
@@ -114,7 +115,7 @@ def _write(path: Path, marks: Mapping[str, int], waits: Mapping[str, Wait]) -> N
             handle.write(text)                                               # the whole content
             handle.flush()                                                   # out of Python's buffer
             os.fsync(handle.fileno())                                        # onto the disk
-        os.replace(temporary, path)                                          # atomic on one file system
+        moved(temporary, path)                                               # atomic on one file system
     except BaseException:                                                    # anything went wrong
         try:
             os.unlink(temporary)                                             # no temporary file is left behind

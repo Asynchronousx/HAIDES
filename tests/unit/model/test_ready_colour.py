@@ -6,8 +6,9 @@ from ade.model import palette                                                # t
 from ade.model.ready_colour import ready_colour                              # the rule
 from ade.model.settings import Settings                                      # the defaults
 
-BUILT = {"haides": "#4ba35f", "haides-light": "#015c2f", "dark": "#42c865", "light": "#035b3e"}  # what the rule
-# computes, pinned; X1's picked values are the same four (column 5 of the board)
+BUILT = {"haides": "#4ba35f", "haides-light": "#015c2f", "dark": "#42c865", "light": "#02573b"}  # what the rule
+# computes, pinned; X1's picked values are the same (column 5 of the board) but `light`'s, #035b3e: its green has moved a
+# step since, to read on the selected row, and the ready green follows it by 4 a channel at most
 PICKED = {"haides": (75, 163, 95), "haides-light": (1, 92, 47), "dark": (66, 200, 101), "light": (3, 91, 62)}
 
 

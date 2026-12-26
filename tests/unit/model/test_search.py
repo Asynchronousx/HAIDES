@@ -1,17 +1,21 @@
 """`model/search.py` and the view's filter: every typed word in
 any case, in one of a row's five fields or a hidden entry's three; no text, every row and no hidden entry; the text a
 part of the view, never of the layout. The folders: offered for two or more, labelled, counted, ordered, six and the
-rest; one folder's rows and history; two spellings of one folder one line; the line closed lets the folder go. Pure:
-every expected value is written out here.
+rest; one folder's rows and history; two spellings of one folder one line; the line closed lets the folder go.
+«Working»: the rows whose dot is lit and the one row kept, its line's number, its place in the view. Pure: every
+expected value is written out here.
 """
 from dataclasses import replace                                              # a row, labelled
 
 import pytest                                                                # cases
 
 from ade.model import search                                                 # under test
+from ade.model.claude.entry import row_from_entry                            # what a read gives
 from ade.model.record import HIDDEN, Entry                                   # a hidden entry
-from ade.model.session import row_from_entry                                 # what a read gives
-from ade.model.view import View, from_layout, set_filter, set_only_folder, to_layout  # the view's text, folder
+from ade.model.source import full_key, source_of                             # a row of an account
+from ade.model.view import View, from_layout, to_layout                       # the view; what the layout keeps
+from ade.model.view_filter import (set_cli_row, set_filter, set_hidden_sources, set_only_working,  # what narrows it
+                                   set_only_folder)
 
 T = 1794508000000                                                            # a made-up start, milliseconds
 A = row_from_entry({"id": "0000000a", "kind": "background", "cwd": "/home/user/garden", "startedAt": T,
@@ -136,10 +140,113 @@ def test_a_folder_opens_the_line_and_closing_the_line_lets_it_go():
 
 
 def test_the_folders_beyond_the_six_in_order_and_at_most_sixty():
-    # Catches: the rest drawn from the six, out of the offer's order, unbounded, or offered for one folder.
+    # Catches: the rest drawn from the six, out of the offer's order, unbounded, or offered for one folder; a line that
+    # says more folders than it draws once opened.
     cwds = [f"/home/user/made-up-{n:02d}" for n in range(70)]                # seventy folders, one row each
     rows = [_row(f"{i:08x}", c) for i, c in enumerate(cwds, 1)]              # in the list's order
     rest = search.folder_rest(rows, _home)                                   # beyond the six
     assert len(rest) == search.REST_SHOWN == 60 and rest[0].label == "made-up-06" and rest[-1].label == "made-up-65"
+    assert search.folder_offer(rows, _home)[1] == 60                         # `n more folders`: as many as it draws
     assert search.folder_rest(rows[:8], _home)[1].label == "made-up-07" and search.folder_rest(rows[:6], _home) == ()
     assert search.folder_rest(rows[:1] * 3, _home) == ()                     # one folder: nothing at all
+
+
+def _states(*states: dict) -> list:
+    """A made-up row a state, keyed `00000001`, `00000002`, …; `ready=True` in one stamps it."""
+    made = []                                                                # in the order given
+    for i, state in enumerate(states, 1):                                    # one row each
+        entry = {"id": f"{i:08x}", "kind": "background", "cwd": "/home/user/garden", "startedAt": T, "pid": i,
+                 "sessionId": f"00000000-0000-4000-8000-{i:012x}", "name": "made-up", **state}  # as listed
+        stamped = entry.pop("ready", False)                                  # the app's own mark, never the list's
+        made.append(replace(row_from_entry(entry), ready=stamped))           # as published
+    return made
+
+
+WORKS, TURN = {"state": "working", "status": "busy"}, {"state": "done", "status": "idle"}  # at work; its turn
+ASKS = {"state": "blocked", "status": "waiting", "waitingFor": "input needed"}  # needs you
+
+
+def test_working_draws_what_works_is_ready_or_needs_the_person_and_the_row_kept():
+    # Catches: one of the three left out (no word finds them together), a row at rest drawn, an order not the list's,
+    # a kept row left out or drawn twice.
+    rows = _states(TURN, ASKS, {**TURN, "ready": True}, {"state": "stopped"}, WORKS, {"state": "failed"},
+                   {**ASKS, "waitingFor": "permission prompt"}, {"kind": "interactive", "id": None})
+    assert [r.key for r in search.working_rows(rows)] == ["00000002", "00000003", "00000005", "00000007"]
+    assert [r.key for r in search.working_rows(rows, "00000004")] == [
+        "00000002", "00000003", "00000004", "00000005", "00000007"]          # at rest, in its place
+    assert [r.key for r in search.working_rows(rows, "00000005")] == ["00000002", "00000003", "00000005", "00000007"]
+    assert search.working_offer(rows) == 4                                   # what its line says
+
+
+@pytest.mark.parametrize("states, offered", [((), 0), ((TURN, TURN), 0), ((WORKS, ASKS), 0), ((WORKS, TURN), 1)])
+def test_working_is_offered_where_it_would_change_the_list(states, offered):
+    # Catches: a line that would draw an empty list, or the list as it stands.
+    assert search.working_offer(_states(*states)) == offered
+
+
+def test_working_opens_the_line_takes_the_folder_s_place_and_goes_with_the_line():
+    # Catches: «Working» and a folder at once, the words dropped by either, one that outlives its line or a start.
+    view = set_only_working(View(), True, "0000000a")                        # from a closed line
+    assert (view.filter, view.only_working, view.kept) == ("", True, "0000000a")
+    folder = set_only_folder(set_filter(view, "made"), "~/garden")           # a folder instead
+    assert (folder.filter, folder.only_folder, folder.only_working, folder.kept) == ("made", "~/garden", False, None)
+    again = set_only_working(folder, True)                                   # and back
+    assert (again.filter, again.only_folder, again.only_working, again.kept) == ("made", None, True, None)
+    gone = set_only_working(set_filter(view, "made"), False)                 # let go, the words kept
+    assert (gone.filter, gone.only_working, gone.kept) == ("made", False, None)
+    closed = set_filter(view, None)                                          # the line closed: all of it goes
+    assert (closed.filter, closed.only_working, closed.kept) == (None, False, None)
+    assert not {"only_working", "kept"} & set(to_layout(view)) and not from_layout(to_layout(view)).only_working
+
+
+def test_the_accounts_left_out_take_their_rows_and_their_hidden_entries_along():
+    # Catches: the first account, whose id is empty, taken for «none»; an account whose id begins another's.
+    keys = ("0000000a", "codex/0000000b", "codex@work/0000000c", "0000000d", "codex/0000000e")
+    rows = [replace(_row("0000000a", "/home/user/garden"), key=key) for key in keys]
+    hidden = [Entry(key, None, None, "background", "made up", None, "/home/user/garden", 1, 1.0, HIDDEN) for key in keys]
+    assert search.held_by(rows) == {"", "codex", "codex@work"} and search.held_by([]) == frozenset()
+    for out, left in (((), list(keys)), (("",), [keys[1], keys[2], keys[4]]), (("codex",), [keys[0], keys[2], keys[3]]),
+                      (("codex", "codex@work"), [keys[0], keys[3]]), (("claude",), list(keys))):
+        assert [r.key for r in search.listed_rows(rows, out)] == left, out
+        assert [e.session_id for e in search.listed_entries(hidden, out)] == left, out
+
+
+def test_an_account_left_out_opens_the_row_of_signs_and_closing_it_keeps_the_choice():
+    # Catches: accounts left out with no row that says so, two orders of one choice, the first account's empty id taken
+    # for none, a choice that opens the filter's line or takes the place of what it shows, one that outlives a start.
+    view = set_hidden_sources(View(), ["codex", "", "codex"])                # from a closed row
+    assert (view.hidden_sources, view.cli_row, view.filter) == (("", "codex"), True, None)
+    beside = set_only_working(set_filter(view, "made"), True, "0000000a")    # the line's own beside it
+    assert (beside.hidden_sources, beside.cli_row, beside.only_working, beside.filter) == (("", "codex"), True, True, "made")
+    assert set_filter(beside, None).hidden_sources == ("", "codex")          # the line closed: still left out
+    every = set_hidden_sources(beside, ())                                   # listed again: the row as it was
+    assert (every.hidden_sources, every.cli_row, every.only_working) == ((), True, True)
+    assert not set_hidden_sources(View(), ()).cli_row                        # nothing left out opens nothing
+    assert set_cli_row(view, True) == view and set_cli_row(View(), True).cli_row
+    closed = set_cli_row(beside, False)
+    assert (closed.hidden_sources, closed.cli_row, closed.filter, closed.only_working) == (("", "codex"), False, "made", True)
+    fewer = set_hidden_sources(closed, ("codex",))                           # one listed again: the row stays closed
+    assert (fewer.hidden_sources, fewer.cli_row, set_hidden_sources(fewer, ("", "codex")).cli_row) == (("codex",), False, True)
+    assert not {"hidden_sources", "cli_row"} & set(to_layout(view))          # a start lists every one
+    started = from_layout({**to_layout(view), "hidden_sources": ["codex"], "cli_row": True})
+    assert (started.hidden_sources, started.cli_row) == ((), False)
+
+
+def _whose(*accounts: str) -> list:
+    """A made-up row of each account, in one folder each."""
+    return [replace(_row(f"{i:08x}", f"/home/user/f{i}"), key=full_key(id, f"{i:08x}")) for i, id in enumerate(accounts, 1)]
+
+
+SAID = {"": ("Claude Code", ""), "claude@work": ("Claude Code", "Work"), "codex": ("Codex", "")}  # as `source_words` says
+
+
+@pytest.mark.parametrize("text, found", [("codex", ["codex"]), ("CLAUDE", ["", "claude@work"]), ("work", ["claude@work"]),
+                                         ("claude work", ["claude@work"]), ("codex work", []), ("made-up", list(SAID))])
+def test_a_typed_word_finds_the_sessions_of_a_cli_and_of_an_account(text, found):
+    # Catches: `codex` that finds a session only when its name says so; a word that finds every account's.
+    rows = _whose(*SAID)
+    assert [source_of(r.key) for r in search.matching_rows(rows, text, SAID)] == found
+    gone = [replace(H, session_id=full_key(id, H.session_id), name="made-up", label=None) for id in SAID]
+    assert [source_of(e.session_id) for e in search.matching_entries(gone, text, SAID)] == found
+    if text != "made-up":                                                    # one account: such a word finds none
+        assert search.matching_rows(rows, text) == () == search.matching_entries(gone, text)

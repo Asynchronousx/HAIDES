@@ -29,6 +29,7 @@ FIELDS = ("name", "slug", "appId", "homepage", "maintainer", "repository", "copy
 PLACEHOLDER_DOMAIN = re.compile(r"[@./]invalid(?=[/:>\s]|$)", re.IGNORECASE)  # a host under `.invalid` (RFC 2606)
 MAINTAINER = re.compile(r"^\s*(?P<name>[^<>]*\S)\s*<(?P<address>[^<>\s]+@[^<>\s]+)>\s*$")  # `Name <address>`
 EXACT = re.compile(r"^\d+\.\d+\.\d+$")                                       # an exact `x.y.z`, no range
+ELSEWHERE = re.compile(r"[A-Za-z0-9._-]+==[A-Za-z0-9.]+; sys_platform == '(?:darwin|win32)'")  # another system's alone
 PLACEHOLDER_APP_ID = "dev.placeholder."                                      # the app id's prefix until one is chosen
 PLACEHOLDER_WORDS = ("creator", "owner")                                     # drawn between angle brackets until chosen
 PLACEHOLDER_HOLDERS = ("NOTICE", "README.md")                                # the files a release ships them in
@@ -90,9 +91,11 @@ def read_description(pyproject: Path) -> str:
 
 def read_dependencies(pyproject: Path) -> list[str]:
     """`[project] dependencies` of `pyproject.toml`, each an exact `name==version` pin as written (the frozen app
-    carries the versions the app is tested with); `ProductError` naming any other form."""
+    carries the versions the app is tested with); `ProductError` naming any other form. A pin another system alone has
+    (`ELSEWHERE`) is no library of the packages built here, and is left out."""
     data = tomllib.loads(Path(pyproject).read_text(encoding="utf-8"))        # the whole file
-    pins = [str(item).strip() for item in data.get("project", {}).get("dependencies", [])]  # as written
+    asked = [str(item).strip() for item in data.get("project", {}).get("dependencies", [])]  # as written
+    pins = [pin for pin in asked if not ELSEWHERE.fullmatch(pin)]            # what this system installs
     for pin in pins:                                                         # each one
         if not re.fullmatch(r"[A-Za-z0-9._-]+==[A-Za-z0-9.]+", pin):         # a range, an extra, a marker
             raise ProductError(f"{pyproject}: not an exact pin: {pin}")      # named

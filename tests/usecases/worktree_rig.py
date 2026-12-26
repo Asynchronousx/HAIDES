@@ -71,6 +71,13 @@ class WorktreeRig:
         self.git.answer_in(folder, *LIST, stdout=porcelain(*(trees or ((folder, "HEAD " + "4" * 40,
                                                                         "branch refs/heads/main"),))))
 
+    def take_away(self, folder: str) -> None:
+        """A worktree removed in a terminal: the folder and everything in it is off the disk, and git can say nothing in
+        it."""
+        gone = lambda path: path == folder or path.startswith(folder + "/")  # it and below
+        self.fs.dirs = {path for path in self.fs.dirs if not gone(path)}
+        self.fs.files = {path: data for path, data in self.fs.files.items() if not gone(path)}
+
     async def start(self) -> None:
         """One poll, then row A selected and followed (as a click on it, without the attach)."""
         await self.sessions.poll_once()                                      # the rows

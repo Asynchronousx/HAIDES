@@ -115,8 +115,12 @@ const mean = (p) => (p[0] + p[1] + p[2]) / 3;                                // 
 function markAt(f, r) {
   if (!r || !(r.size > 0)) return false;                                     // no place
   const ground = pixel(loaded(f), 2, f.h * SCALE - 2);                       // the window's corner
-  const stem = pixel(f, r.x + 0.22 * r.size, r.y + 0.5 * r.size);            // units 0..9 of 48, middle
-  const lit = pixel(f, r.x + 0.75 * r.size, r.y + 0.27 * r.size);            // units 24..36 x 0..14, middle
+  const at = (x, y) => pixel(f, r.x + x * r.size, r.y + y * r.size);         // a share of the box, across and down
+  return drawn(ground, at(0.22, 0.5), at(0.75, 0.27));                       // 0..9 and 24..36 of 48 units
+}
+
+/** @param {number[]} ground @param {number[]} stem @param {number[]} lit @returns {boolean} the one grey, the other teal */
+function drawn(ground, stem, lit) {
   const grey = Math.abs(mean(stem) - mean(ground)) > GREY && Math.abs(stem[1] - stem[0]) < FLAT
     && Math.abs(stem[1] - stem[2]) < FLAT;                                   // the stem in dim
   const far = Math.abs(lit[0] - lit[2]) > TEAL && lit[1] - Math.min(lit[0], lit[2]) > TEAL;  // green with one apart

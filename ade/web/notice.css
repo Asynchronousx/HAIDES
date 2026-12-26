@@ -45,5 +45,5 @@
 .notice-line:hover { background: var(--raised); }
 /* In the app's own frame the line stands on the window's handle (topbar.css): it takes its own press, never a drag. */
 :root[data-frame="own"] .notice-line { -webkit-app-region: no-drag; }
-.notice-line .dot, .notice-line .dim { flex: none; }
+.notice-line :is(.dot, .dim, .orange) { flex: none; }
 .notice-line .notice-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: var(--weight-strong); }

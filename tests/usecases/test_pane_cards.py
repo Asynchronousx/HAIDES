@@ -6,6 +6,7 @@ import asyncio                                                               # t
 
 from ade import launcher                                                     # the start sequence
 from ade.model.view import select                                            # the selection
+from ade.usecases.lifecycle import UNLISTED                                  # a launch after which nothing is listed
 from ade.usecases.commands.table import PAGE_CALLER                          # the page's caller
 from ade.usecases.terminal_types import NOTE_ENDED                           # the note beside an ended attach
 from tests.usecases.rig import Rig, Sink, entry, interactive                 # the real wiring over the fakes
@@ -99,7 +100,7 @@ def test_an_attach_that_cannot_start_is_the_failed_card(tmp_path):
         t = rig.hub.state()["terminal"]                                      # the pane
         assert (t["kind"], t["note"], t["card"]) == (None, None, {
             "kind": "failed", "title": "Could not attach", "opens": True, "control": None,
-            "lines": ["the session's folder is gone, or claude cannot run there"]})
+            "lines": ["The session's folder is gone, or claude cannot run there."]})
     asyncio.run(body())
 
 
@@ -124,11 +125,13 @@ def test_a_launch_that_could_not_start_is_the_not_started_card_with_its_reason(t
         await rig.sessions.poll_once()                                       # listed
         rig.join()                                                           # a page
         started = await rig.lifecycle.start_for_person("/home/user/project-1", **CHOICE)  # a person's start
-        assert started.error == "[Errno 2] No such file or directory: 'claude'"  # as raised
+        said = ("claude could not start in /home/user/project-1: it was not found. Install it, or add its folder to "
+                "your PATH")
+        assert started.error == said
         t = rig.hub.state()["terminal"]                                      # the pane
         assert (t["kind"], t["note"], t["card"]) == (None, None, {
             "kind": "not_started", "title": "Not started", "opens": False, "control": None,
-            "lines": ["[Errno 2] No such file or directory: 'claude'"]})
+            "lines": [said]})
     asyncio.run(body())
 
 
@@ -151,7 +154,7 @@ def test_an_ended_attach_keeps_its_screen_and_its_note_and_a_failed_launch_its_o
         await start                                                          # «not started», under its output
         t = rig.hub.state()["terminal"]                                      # the pane
         assert (t["kind"], t["card"], t["note_click"]) == ("launch", None, None)
-        assert t["note"] == "not started: no new session is listed for /home/user/project-1"  # beside the output
+        assert t["note"] == UNLISTED.format(cwd="/home/user/project-1")      # beside the output
         assert one.out[-1] == b"made-up launch failure"                      # the output was drawn
     asyncio.run(body())
 

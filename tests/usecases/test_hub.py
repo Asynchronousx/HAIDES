@@ -5,8 +5,8 @@ import dataclasses                                                           # e
 
 from ade.model import palette, state                                         # the state's functions; a built-in palette
 from ade.model.changes import Counts                                         # a row's `+n,-n`
+from ade.model.claude.entry import row_from_entry                            # an entry → a row
 from ade.model.driving import Driving, Outside                               # who is driving
-from ade.model.session import row_from_entry                                 # an entry → a row
 from ade.model.settings import DEFAULTS, Settings                            # the settings
 from ade.model.view import Tab, Wing, select, set_tab                        # transitions
 from ade.usecases.view import ViewHub                                        # under test
@@ -31,7 +31,7 @@ def test_row_state_draws_every_decision_of_a_background_row():
                      "group": "needs_you", "words": "needs approval", "orange": True, "waited": "",  # no wait given
                      "tone": "orange", "hint": "needs you: a permission prompt is waiting", "attachable": True,
                      "counts": {"added": 3, "removed": 1}, "counts_seen": False,
-                     "actions": ["select", "keys", "logs", "stop", "restart", "delete", "hide", "rename"],  # every action
+                     "actions": ["select", "logs", "stop", "restart", "delete", "hide", "rename"],  # every action
                      "caller": "a script", "layer": None, "recorded": False,  # listed
                      "listed_name": "made-up text 0000000a",                 # Claude Code's name, beside
                      "behind": "runs Claude Code 2.1.346; 2.1.347 is installed"}  # as given, drawn as is
@@ -42,7 +42,7 @@ def test_row_state_without_a_process_is_not_attachable_and_cannot_be_stopped():
     """No pid: passing over it must never attach (attaching restarts it), and `stop` does not apply."""
     drawn = state.row_state(row_from_entry(entry("0000000b", pid=None, state="stopped")), 1)  # stopped, no process
     assert (drawn["attachable"], drawn["words"], drawn["orange"]) == (False, "stopped", False)
-    assert drawn["actions"] == ["select", "keys", "logs", "restart", "delete", "hide", "rename"]  # no stop: no pid
+    assert drawn["actions"] == ["select", "logs", "restart", "delete", "hide", "rename"]  # no stop: no pid
     assert drawn["pid"] is None and "pid" not in drawn["raw"]                # as written: absent
 
 
@@ -58,14 +58,11 @@ def test_row_state_of_an_interactive_row_and_of_a_first_prompt_wait():
     assert (drawn["words"], drawn["orange"], drawn["group"]) == ("waiting for your first prompt", False, "done")
 
 
-def test_driving_state_reads_the_switch_at_the_instant_given():
-    """On before its end with the wall-clock end shown; off at its end and after, with no end shown."""
-    on = Driving(keys_until=100.0, keys_until_wall=1_800_003_600.0, outside=Outside("select", "a script", 7.0))
-    assert state.driving_state(on, 99.9) == {"keys_on": True, "keys_until": 1_800_003_600.0,
-                                             "outside": {"command": "select", "caller": "a script", "at": 7.0}}
-    assert state.driving_state(on, 100.0)["keys_on"] is False                 # at exactly its end: off
-    assert state.driving_state(on, 100.0)["keys_until"] is None              # no end shown for an ended switch
-    assert state.driving_state(Driving(), 5.0) == {"keys_on": False, "keys_until": None, "outside": None}
+def test_driving_state_is_what_came_from_outside_last():
+    """The command, who sent it and when, for the notice; None before the first."""
+    told = Driving(outside=Outside("select", "a script", 7.0))
+    assert state.driving_state(told) == {"outside": {"command": "select", "caller": "a script", "at": 7.0}}
+    assert state.driving_state(Driving()) == {"outside": None}
 
 
 def test_settings_state_with_and_without_a_palette():
@@ -89,14 +86,14 @@ def hub():
     return h, pushed, store, log                                             # all a test reads
 
 
-def test_restore_takes_the_layout_left_or_the_home_view_and_never_the_switch():
-    """`as_left` reads the stored layout; `session_alone` the home view; the switch is off either way."""
+def test_restore_takes_the_layout_left_or_the_home_view():
+    """`as_left` reads the stored layout; `session_alone` the home view."""
     h, pushed, store, _log = hub()                                           # a fresh hub
     store.layout = {"selected": "0000000a", "tab": "diff", "wings": ["bar", "menu"], "file": "a.py"}  # left so
     h.restore(start="as_left")                                               # a start that opens as it was left
     assert (h.view.selected, h.view.tab, h.view.wings, h.view.file) == ("0000000a", Tab.DIFF,
                                                                         frozenset({Wing.BAR, Wing.MENU}), "a.py")
-    assert pushed[-1]["view"]["selected"] == "0000000a" and pushed[-1]["driving"]["keys_on"] is False
+    assert pushed[-1]["view"]["selected"] == "0000000a"
     h.restore(start="session_alone")                                         # the session alone
     assert h.view.selected is None and pushed[-1]["view"]["wings"] == []     # the home view
 
@@ -140,8 +137,8 @@ def test_apply_with_a_layout_that_cannot_be_saved_still_changes_the_view():
 def test_put_replaces_one_part_and_refuses_the_hubs_own():
     """A dotted part reaches into `panels`; `view` and `driving` are put only by the hub itself."""
     h, pushed, _store, _log = hub()                                          # a fresh hub
-    h.put("panels.folders", [{"path": "/home/user/project-1", "sessions": 3}])  # one panel
-    assert pushed[-1]["panels"]["folders"] == [{"path": "/home/user/project-1", "sessions": 3}]
+    h.put("panels.folders", [{"path": "/home/user/project-1", "shown": "~/project-1"}])  # one panel
+    assert pushed[-1]["panels"]["folders"] == [{"path": "/home/user/project-1", "shown": "~/project-1"}]
     assert pushed[-1]["panels"]["artifacts"] == [] and pushed[0]["panels"]["folders"] == []  # the old tree untouched
     for part in ("view", "driving", "panels", "nope"):                       # not parts a use case puts
         try:
@@ -152,14 +149,14 @@ def test_put_replaces_one_part_and_refuses_the_hubs_own():
             raise AssertionError(f"{part} was put")                          # never accepted
 
 
-def test_touch_clears_the_outside_notice_and_marks_input_in_the_terminal():
-    """A press ends the notice (pushed) and, with the focus in the terminal, counts as input since the attach."""
+def test_touch_clears_the_outside_notice():
+    """A press ends the notice (pushed); wherever it was made, the quiet period begins at it."""
     h, pushed, _store, _log = hub()                                          # a fresh hub
     h.drive(lambda d: dataclasses.replace(d, outside=Outside("tab", "a script", 1.0)))  # a notice is shown
     assert pushed[-1]["driving"]["outside"] == {"command": "tab", "caller": "a script", "at": 1.0}
     h.touch(in_terminal=False)                                               # a press in the bar
-    assert pushed[-1]["driving"]["outside"] is None and h.driving.input_since_attach is False
+    assert pushed[-1]["driving"]["outside"] is None
     assert h.driving.last_input == 1000.0                                    # the fake clock's monotonic instant
     count = len(pushed)                                                      # pushes so far
     h.touch(in_terminal=True)                                                # a key in the terminal
-    assert h.driving.input_since_attach is True and len(pushed) == count     # nothing drawn changed: no push
+    assert len(pushed) == count                                              # nothing drawn changed: no push

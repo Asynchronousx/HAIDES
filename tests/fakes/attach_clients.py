@@ -6,16 +6,17 @@ from ade.adapters.attach_clients import AttachClients                        # t
 
 
 class FakeAttachClients:
-    """`clients[session_id]` lists the other clients' pids of that session; `asked` records each ask as
-    (session_id, name, own_pid)."""
+    """`clients[session_id]` lists the other clients' pids of that session (None: not known); `asked` records each ask
+    as (session_id, name, own_pid)."""
     ADAPTER = AttachClients                                                  # checked against it
 
     def __init__(self):
         """Nobody attaches anywhere else."""
-        self.clients: dict[str, list[int]] = {}                              # session id → other clients' pids
+        self.clients: dict[str, list[int] | None] = {}                       # session id → other clients' pids, or None
         self.asked: list[tuple[str, str | None, int | None]] = []            # every ask, in order
 
-    async def others(self, session_id: str, name: str | None, own_pid: int | None) -> list[int]:
-        """The scripted pids of `session_id`, other than `own_pid`."""
+    async def others(self, session_id: str, name: str | None, own_pid: int | None) -> list[int] | None:
+        """The scripted pids of `session_id`, other than `own_pid`; None when they are not known."""
         self.asked.append((session_id, name, own_pid))                       # recorded
-        return [pid for pid in self.clients.get(session_id, []) if pid != own_pid]  # as scripted
+        pids = self.clients.get(session_id, [])                              # as scripted
+        return None if pids is None else [pid for pid in pids if pid != own_pid]  # the own one is never another

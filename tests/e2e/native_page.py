@@ -1,4 +1,4 @@
-"""What the checks of the bar's three lists share, the browser scrolling them:
+"""What the checks of the bar's two lists share, the browser scrolling them:
 a list read as the person sees it, a turn of the browser's own wheel (`Input.dispatchMouseEvent`,
 `mouseWheel`) followed in the page until the place is the same over two frames (never after a fixed sleep), and a row's
 place against the rows' room (the list's box less the line of `… n more` while it is shown over the last line).
@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json                                                                  # values written into page scripts
 
-SESSIONS, FILES, ARTIFACTS = "#sessions .rows", "#files .tree", "#artifacts .pages"  # the bar's three lists' regions
+SESSIONS, FILES = "#sessions .rows", "#files .tree"                          # the bar's two lists' regions
 READ = """((sel) => { const el = document.querySelector(sel), body = el.querySelector(':scope > .list-body');
   const more = el.querySelector(':scope > .list-more'), b = body.getBoundingClientRect(), rows = [...body.children];
   const r1 = (v) => Math.round(v * 10) / 10, q = rows.map((r) => r.getBoundingClientRect());
@@ -17,7 +17,7 @@ READ = """((sel) => { const el = document.querySelector(sel), body = el.querySel
     below: q.filter((r) => r.bottom > edge + 0.5).length, cut: q.filter((r) => r.bottom > b.bottom + 1).length,
     gap: r1(b.bottom - last.bottom), over: el.classList.contains('list-overflow'), edge: r1(edge),
     first: q.findIndex((r) => r.bottom > b.top + 0.5),
-    whole: rows.filter((r, i) => q[i].top >= b.top - 0.5 && q[i].bottom <= edge + 0.5).map((r) => r.dataset.key || r.dataset.path || r.dataset.url || r.textContent),
+    whole: rows.filter((r, i) => q[i].top >= b.top - 0.5 && q[i].bottom <= edge + 0.5).map((r) => r.dataset.key || r.dataset.path || r.textContent),
     boxes: q.map((r) => [r.left, r.top, r.width, r.height].map(r1)) }; })"""   # what the person sees of one list
 STABLE = """((sel) => new Promise((done) => { const body = document.querySelector(sel + ' > .list-body');
   const seen = [body.scrollTop]; let n = 0; setTimeout(() => done(body.scrollTop), 5000);
@@ -29,7 +29,7 @@ CENTRE = ("((sel) => { const r = document.querySelector(sel + ' > .list-body').g
           " return [r.left + r.width / 2, r.top + r.height / 2]; })")        # where the wheel turns
 IN_ROOM = """((sel, key) => { const el = document.querySelector(sel), body = el.querySelector(':scope > .list-body');
   const more = el.querySelector(':scope > .list-more'), b = body.getBoundingClientRect();
-  const row = [...body.children].find((r) => (r.dataset.key || r.dataset.path || r.dataset.url) === key);
+  const row = [...body.children].find((r) => (r.dataset.key || r.dataset.path) === key);
   if (!row) return 'gone'; const r = row.getBoundingClientRect();
   const edge = !more.hidden ? more.getBoundingClientRect().top : b.bottom;
   if (r.top >= b.top - 0.5 && r.bottom <= edge + 0.5) return 'in';

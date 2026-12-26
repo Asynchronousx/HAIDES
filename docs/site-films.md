@@ -1,58 +1,92 @@
-# The site's films
+# The site's film and its pictures
 
-The page in `site/` plays two films, each a copy of a film build kept under `site/media/`, each with a poster under
-`site/media2/`:
-
-| on the page | film | poster | what names its length |
-|---|---|---|---|
-| the first screen (`#film`) | `site/media/haides.mp4` | `site/media2/poster.jpg` | its `aria-label`, «HAIDES in 1 minute 28» |
-| the tour (`#tour-film`) | `site/media/haides-long.mp4` | `site/media2/tour-poster.jpg` | its `aria-label`, «The HAIDES tour, 4 minutes 31», and the line under «See it in action» |
+The site has four pages: `site/index.html`, `site/calm.html`, `site/privacy.html` and `site/tour.html`, with one style
+sheet. The last one is an address of 0.1.0: it leads to the film on the front page at once.
 
 This document lives outside `site/` on purpose: GitHub Pages publishes that folder whole.
 
-## Swapping a film
+## The film
 
-From the repository's root. `FILMS` is the folder the film builds write to (it holds `short/` and `long/`), `CUT` the
-folder of the chosen cut inside it:
+One film, a copy of a film build in two encodings, on a screen of its own on the front page (`#tour`):
 
-    cp "$FILMS/short/$CUT/haides-short-1080-sound.mp4" site/media/haides.mp4       # the first screen's film
-    cp "$FILMS/long/$CUT/haides-long-1080-sound.mp4" site/media/haides-long.mp4    # the tour
+| files | poster | what names its length |
+|---|---|---|
+| `site/media/haides.webm`, `site/media/haides.mp4` | `site/media2/film.jpg` | the `max` of its seek bar (`#seek`), the headline over it, the link to it under the first window, the title of `site/tour.html`, and the README's link |
 
-Then read each film's length with the tests' own reader (the `mvhd` box, no player needed):
+`site/film.js` plays it. It starts by itself, silent, once more than half of it is in view, and nothing of it but its
+poster is fetched before; its sound comes when it is asked for and fades as the film leaves the view; pause, back to
+the beginning, position and whole screen are its own small controls. Where the system asks for less motion it stands
+still with its play button in sight, and without the script the browser's own controls are there.
+
+To swap it, from the repository's root, with `FILM` the folder of the new build:
+
+    cp "$FILM/haides.webm" "$FILM/haides.mp4" site/media/    # the film, in both encodings
+    cp "$FILM/film.jpg" site/media2/                         # a picture of it, 1920 × 1080, from its own frames
+
+Then read its length with the tests' own reader (the `mvhd` box, no player needed) and write it in the places of the
+table, rounded to the second:
 
     .venv/bin/python -c "from pathlib import Path; from tests.unit.test_site import film_seconds; \
-      print(film_seconds(Path('site/media/haides.mp4')), film_seconds(Path('site/media/haides-long.mp4')))"
+      print(film_seconds(Path('site/media/haides.mp4')))"
 
-and make the page say it, rounded to the second (88.0 s is «1 minute 28», 271.2 s «4 minutes 31»):
+## The first steps
 
-- the first screen: `aria-label="HAIDES in … minute(s) …"` on `#film`;
-- the tour: `aria-label="The HAIDES tour, … minutes …"` on `#tour-film` and «The whole tour, … minutes …» under its
-  heading; when the tour itself changed, every `data-t` (the chapters, the five «Watch it in the tour» panels, the six
-  small cards) re-derived from the tour build's own chapter list (its `chapters.txt`: the chapter's start, plus the
-  offset the part uses today), and the time each one shows (`m:ss`, the second rounded down) with it. Never shift the
-  values by hand.
+«Easy from the first click» (`#start`) is a recording of the app in 22 seconds, without sound, and beside it four steps:
+`site/media2/start.webm` and `site/media2/start.mp4`, with the poster `site/media2/start.webp`. The README's first
+animation of «Get started» shows the same recording. `site/start.js` plays it while it is in view and lights the step
+that it shows; a press on a step goes there. Each step says in the page at which second the recording comes to it
+(`data-from`), and which part of the window a phone shows then (`data-near`: from where, in hundredths, and how near).
+When the recording is taken again, read both again on the new one.
 
-`OPEN_AT` in `site/site.js` (5.6) is the second the first screen's film opens at: the logo picture of its 6.0 s
-opening, which `site/media2/poster.jpg` shows. Every cut so far shares that opening; should it change, both follow it.
+## The window that plays, and that can be tried
+
+The first screen and «What you get» show the app's window step by step, a picture a step, each taken while the app did
+exactly that. Nothing on the page draws the app, and nothing of the app runs in it.
+
+| script | what it holds |
+|---|---|
+| `site/plays.js` | the first screen: what happens in the session of each CLI while nobody presses anything |
+| `site/live.js` | the first screen: the sessions beside the window, which of them asks, how long it waits for a press, and what a press opens |
+| `site/steps.js` | «What you get»: the steps of each line, their words, and where a person presses |
+| `site/stage.js` | «What you get»: it plays a line by itself, or it waits for the visitor, never both |
+| `site/hand.js` | the pointer that shows what a person does |
+| `site/fog.js` | the fog of the page, on the bar too, and its switch: on at every visit, «off» for this visit alone |
+| `site/hound.js` | the hound between the words of «Download HAIDES», and the two fires |
+
+`site/mist.js`, `site/dog.js` and `site/gate.js` are the app's own `ade/web/js/start_mist.js`,
+`ade/web/js/start_dog.js` and `ade/web/js/start_gate.js`, copied whole.
+
+A place to press is written in hundredths of the picture (`at`, `to`). So when the look of the app changes, every
+picture is taken again, all in one go, and each place is read again on the new ones. When one of the three borrowed
+modules changes, copy it again.
 
 ## The pictures
 
-Every still is cut from the film builds' own frames (their PNG frames, 3840 × 2160; a window-only frame where a crop
-would cut a caption), never from the encoded films, and never edited:
+Each one is the app's own window, captured at two or three pixels a point over recorded sessions and made-up projects.
+What stands in a terminal is that CLI's own screen, recorded on its own and laid where the terminal is. The pictures
+are made last, after the last change to the look.
 
-- `site/media2/poster.jpg`: the first screen's film at `OPEN_AT` (frame 168 at 30 frames a second), 1920 × 1080.
-- `site/media2/tour-poster.jpg`: the tour's chapter «The list», the whole frame, 1920 × 1080.
-- `site/media2/list.jpg`, `ready.jpg`, `alone.jpg`, `diff.jpg`, `reopen.jpg`: the five feature panels, 1200 × 750.
-- `site/media2/t-*.jpg`: the six small cards, 640 × 400.
+- `site/media3/`: the steps, 1760 × 990, named by the scripts above. `near-…` are the first screen's on a phone, cut
+  nearer; `use-own-frame.webp` and `use-own-window.webp` are what the pointer carries, and the window it becomes.
+- `site/media2/first.webp`: the README's first animation, the six CLIs that walk into one window, a scene of the film.
+- `site/media2/loop.webp` and `site/media2/lead.webp`: the two animations of «Get started» in the README, one for its
+  first three steps, from the start of the app to the answered question, and one for its fourth.
+- `site/media2/card-….webp`, 1200 × 750 or 960 × 600, and `site/media2/yours.webp`: the nine pictures of the README's
+  «What you get», in the order of the page's lines and with the same words.
+- `…-still.webp`: the picture that stands in the place of an animation where the system asks for less motion.
 
-An ffmpeg with an H.264 decoder can take a frame from a film instead (`ffmpeg -ss S -i <film> -frames:v 1 -q:v 3
-<picture>`); a build that has only the OpenH264 encoder cannot read the film.
+The README's pictures are one set for GitHub's light and dark theme. What only the README shows (the wordmark, the row
+of signs, the three download buttons, the signs of its table) is in `.github/assets/`, drawn with its words as
+outlines. The guide's pictures are made by `tests/shots/guide_images.py` over the tests' fake app.
 
 ## Then
 
     .venv/bin/python -m pytest -q tests/unit/test_site.py tests/unit/test_docs_links.py
 
-`test_every_time_the_page_names_lies_inside_its_film` fails while a label or a line says another length than its
-film's, or a `data-t` lies past the tour's end or shows another time than the one it jumps to;
-`test_the_site_stays_within_its_size_budget` fails above 28 MB a file or 45 MB for the site. Look at the page once,
+`test_the_films_length_stands_in_one_place` fails while the seek bar ends elsewhere than the film, and
+`test_every_length_that_is_named_is_the_film_s` while a headline or a link says another length;
+`test_each_step_has_its_picture_and_its_place` while a step names a picture that is not there, or a picture is there
+that no step names; `test_the_readme_shows_the_sites_features_in_the_same_words` while the README and the page say
+different things of the same picture; `test_the_site_stays_within_its_size_budget` above 12 MB a file or 40 MB for the
+site; `test_the_first_steps_follow_the_recording` while a step begins after the recording's end. Look at the pages once,
 served from `site/` on a loopback port, at a wide and a phone-sized window.

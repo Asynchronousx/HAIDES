@@ -1,10 +1,11 @@
 """The start card (the pane's card while nothing is selected), in headless Chrome on the fake app at 1440×900. No
 session is started.
 
-C1. (scene `alive`: nothing selected at the start, the last session `TURN` listed) the mark lit with its aura, 64 px,
-    over the name HAIDES in the text colour, 19 px high; no title and no line drawn (the backend's title is the card's
+C1. (scene `alive`: nothing selected at the start, the last session `TURN` listed) the mark lit with its aura, 128 px,
+    over the name HAIDES in the text colour, 22 px high; no title and no line drawn (the backend's title is the card's
     accessible name); three lines one under the other, each 32 px and one line of text: «New session», «Resume where I
-    left», «Settings», each with its live key (`n`, `↵`, `,`) in the text colour; the session's name beside «Resume»,
+    left», «Settings», each with its live key (`n`, `↵`, `,`) in the text colour; the folder and the CLI a new session
+    would start with beside «New session», dim; the session's name beside «Resume»,
     dim, cut with `…`; a name of 24 characters would fit whole at 13 px; nothing attached.
 C2. Under the pointer a line takes the raised ground and nothing else.
 C3. A press on «New session» opens the new-session panel; on «Settings» the settings panel; on «Resume» the last
@@ -119,9 +120,9 @@ def test_the_start_card(tmp_path, request):
     print(f"seen: {json.dumps(seen, ensure_ascii=False)}")                   # every value, before any is judged
     role, c = seen["roles"], seen["card"]                                    # C1
     # Catches: the pressed mark kept, a mark without its aura or of another size, the name in dim, the old title.
-    assert c["mark"]["cls"] == "card-mark card-first" and c["mark"]["size"] == [64, 64] and c["mark"]["aura"]
+    assert c["mark"]["cls"] == "card-mark card-first" and c["mark"]["size"] == [128, 128] and c["mark"]["aura"]
     assert (c["mark"]["rest"], c["mark"]["lit"]) == (role["dim"], role["accent"])
-    assert c["wordmark"] == {"height": 19, "fill": role["text"], "name": "HAIDES", "above": True}
+    assert c["wordmark"] == {"height": 22, "fill": role["text"], "name": "HAIDES", "above": True}
     assert (c["title"], c["lines"], c["label"]) == (False, False, "No session selected")
     # Catches: an action missing or out of order, a key that is not the key map's, a line that wraps or grows.
     lines = [(a["key"], a["keyColour"], a["word"], a["wordColour"], a["height"], a["oneLine"]) for a in c["acts"]]
@@ -130,7 +131,8 @@ def test_the_start_card(tmp_path, request):
                      (",", role["text"], "Settings", role["text"], 32, True)]
     # Catches: «Resume» that does not say which session, a name in the text colour, or one that wraps instead of cut.
     assert c["acts"][1]["name"] == {"text": LONG, "colour": role["dim"], "cut": True}
-    assert [a["name"] for a in c["acts"][::2]] == [None, None] and c["block"] == 140  # four lines of 32, gaps of 4
+    assert c["acts"][0]["name"] == {"text": "~/alive · Claude Code", "colour": role["dim"], "cut": False}
+    assert c["acts"][2]["name"] is None and c["block"] == 140  # four lines of 32, gaps of 4
     # Catches: a column too narrow for «Resume where I left» and a name of 24 characters at 13 px.
     assert seen["fits"]["size"] == "13px" and seen["fits"]["need"] <= seen["fits"]["column"]
     # Catches: a session attached before the person picks.
@@ -144,11 +146,11 @@ def test_the_start_card(tmp_path, request):
     # Catches: ↵ with nothing selected saying «no session is selected» although the card offers a session.
     assert seen["enter"]["resumed"] == TURN
     # Catches: «Resume» offered with nothing to resume, or the block shrinking so that the mark moves.
-    for name in ("none", "first"):                                           # C5, C6
+    for name, start in (("none", "~/dots · Claude Code"), ("first", "Claude Code")):                                          # C5, C6
         two = seen[name]["card"]                                             # as drawn
-        assert [(a["key"], a["word"], a["name"]) for a in two["acts"]] == [("n", "New session", None),
-                                                                            (",", "Settings", None)], name
+        assert [(a["key"], a["word"], a["name"] and a["name"]["text"]) for a in two["acts"]] == [
+            ("n", "New session", start), (",", "Settings", None)], name
         assert (two["block"], two["mark"]["top"], two["attached"]) == (140, c["mark"]["top"], None), name
         # Catches: a first start or a list with rows given another mark, or the name in another tone.
-        assert (two["mark"]["cls"], two["mark"]["size"], two["mark"]["aura"]) == ("card-mark card-first", [64, 64], True)
+        assert (two["mark"]["cls"], two["mark"]["size"], two["mark"]["aura"]) == ("card-mark card-first", [128, 128], True)
         assert two["wordmark"]["fill"] == role["text"] and two["title"] is False, name

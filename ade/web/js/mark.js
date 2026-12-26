@@ -1,23 +1,23 @@
 // The HAIDES mark and wordmark (the person: «the logo should be always visible somewhere»), drawn here and nowhere
 // else. Four drawings: the hand-tuned 16-unit mark (`markIcon`, at `--mark`, its own size: About's line in the help
 // panel), the hand-tuned 24-unit mark (`markIconRow`, at `--mark-row`: the top bar's, the person:
-// «most importantly the H logo is too small»), the 16 copied from the logo's third round, the 24 drawn on its rules; the
+// «most importantly the H logo is too small»), both drawn to the 36-unit mark's parts on whole pixels; the
 // 36-unit mark (`aboutMark`, the About panel's top) and the wordmark's outlines (`wordmark`). The stem,
 // the bar and the quiet pane take `--dim`, the lit square `--accent` with a soft aura of its own colour: the window's
 // one glow. Each drawing carries its own aura filter under an id of its own (a `url(#…)` that resolves into another
 // drawing, hidden, draws no aura), and lets the glow out of its box (`overflow: visible`: the lit square starts two
 // units from the top, the blur reaches about three). `markControl` is the 24-unit mark as a small control, «About
-// HAIDES»: a press opens About (`ade:panel` with `about`, routed by `js/main`) and never takes the focus, as help's
+// HAIDES»: a press opens About (`ade:panel-press` with `about`, `js/panel_route`) and never takes the focus, as help's
 // does. It has one place, the window's top bar's left end (`js/topbar`), in every layout. One other place is the
 // start card's (`js/card_empty`, `cardMark`): the 36-unit mark in colour with its aura, the name under it; it is the
 // empty pane's, never a control.
 import { control } from "./look.js";                                 // the small control
 
 const SVG = "http://www.w3.org/2000/svg";                            // the namespace of inline drawings
-const REST16 = "M2 2H4V14H2ZM4 7H8V9H4ZM9 9H14V14H9ZM10 10V13H13V10Z";  // the stem, the bar, the quiet pane (even-odd)
-const LIT16 = "M9 2H14V7H9Z";                                        // the lit square, a path of its own
-const REST24 = "M3 3H6V22H3Z M6 11H12V14H6Z M13 14H21V22H13Z M15 16V20H19V16Z";  // the same, 24 units (even-odd)
-const LIT24 = "M13 3H21V11H13Z";                                     // its lit square: every edge on a whole pixel
+const REST16 = "M2 2H5V14H2ZM5 7H9V9H5ZM10 9H14V14H10ZM11 10V13H13V10Z";  // the stem (3 wide, as the others' part), the bar, the quiet pane (even-odd)
+const LIT16 = "M10 2H14V7H10Z";                                      // the lit square, a path of its own
+const REST24 = "M3 3H8V22H3Z M8 10H13V14H8Z M15 15H21V22H15Z M17 17V20H19V17Z";  // the same, 24 units (even-odd): the stem 5 wide, as the 36-unit mark's
+const LIT24 = "M15 3H21V10H15Z";                                     // its lit square: every edge on a whole pixel
 const REST36 = [                                                     // the 36-unit mark: the stem, the bar, the pane
   ["rect", { x: 0, y: 0, width: 9, height: 36, rx: 1.5 }],
   ["rect", { x: 8, y: 14, width: 12, height: 8 }],
@@ -166,8 +166,9 @@ export function wordmark(name) {
  * @returns {HTMLElement} the control, placed by the caller (which adds its place's class)
  */
 export function markControl() {
-  const el = control(markIconRow(), "About HAIDES", () => document.dispatchEvent(new CustomEvent("ade:panel", {
-    detail: "about" })));                                            // About, routed by `js/main`
+  const el = control(markIconRow(), "About HAIDES", () => document.dispatchEvent(new CustomEvent("ade:panel-press", {
+    detail: "about" })));                                            // About, or it closes (`js/panel_route`)
+  el.dataset.opens = "about";                                        // told as open while it is
   el.classList.add("mark-ctl");                                      // named for the sheets and the checks
   el.addEventListener("mousedown", (event) => event.preventDefault());  // a press never takes the focus
   return el;                                                         // placed by the caller

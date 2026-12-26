@@ -34,13 +34,37 @@ function failed(contents, fields = {}) {
     error: 'net::ERR_NETWORK_CHANGED', ...fields });                         // the listener the window set
 }
 
+test('a page that loads has the keys only in the window that has them', () => {
+  // Catches: a page loaded again behind another window taking the keyboard: what is typed there reaches its session.
+  const { win } = rig();
+  win.webContents.focus = () => win.asked.push('keys');                      // recorded
+  commit(win.webContents);                                                   // another window has the keyboard
+  assert.ok(!win.asked.includes('keys'));
+  win.focused = true; commit(win.webContents);                               // loaded in front
+  assert.equal(win.asked.at(-1), 'keys');
+});
+
+test('a renderer that died gives the keyboard back to the window in use, once, as its page loads again', () => {
+  // Catches: Chromium's own focus of a page after a crash: what is typed for one session goes into another.
+  const { win } = rig(), other = new win.constructor({});             // a second window of the app
+  const dies = () => win.webContents.emit('render-process-gone', fakeEvent(), { reason: 'crashed' });
+  const taken = () => { other.asked = []; win.emit('focus'); return other.asked.includes('focus'); };  // given back?
+  assert.equal(taken(), false);                                              // its person came to it
+  other.focused = true; dies();
+  assert.deepEqual([taken(), taken()], [true, false]);                       // by the load, then by its person
+  dies(); win.webContents.emit('did-finish-load');
+  assert.equal(taken(), false);                                              // loaded: whoever comes stays
+  other.focused = false; win.focused = true; dies();
+  assert.equal(taken(), false);                                              // it was the one in use
+});
+
 test('the window: the product\'s title, kept; the guard\'s preferences; shown at once, in the same turn', () => {
   // Catches: the page's own <title> replacing the product's name, or nothing on screen until the page has painted.
   const { win } = rig();                                                     // made
   assert.equal(win.options.title, 'Made');                                   // the product's name
   assert.equal(win.options.show, false);                                     // made hidden, then shown below
   assert.deepEqual(win.options.webPreferences, { contextIsolation: true, sandbox: true, nodeIntegration: false,
-    spellcheck: false, preload: '/x/preload.js' });                          // guard.webPreferences
+    spellcheck: false, focusOnNavigation: false, preload: '/x/preload.js' });  // the guard's
   const title = fakeEvent();                                                 // the page's <title>
   win.emit('page-title-updated', title, 'ade');                              // asked
   assert.equal(title.prevented, true);                                       // refused
@@ -245,10 +269,12 @@ test('the exact options: the kept size and ground, the frame\'s own, fullscreen 
   const BrowserWindow = fakeWindowClass([]);                                 // recorded
   const base = { BrowserWindow, title: 'Made', preload: '/x/preload.js', origin: () => null, openExternal: () => Promise.resolve(),
     isQuitting: () => false, onLost: () => {}, onLoaded: () => {} };         // what every window needs
-  const kept = { width: 1000, height: 700, ground: '#112233', accent: '#445566', dim: '#778899', bar: 36,
-    maximized: false, fullscreen: false };                                   // a kept state
-  const look = encodeURIComponent(JSON.stringify({ ground: '#112233', accent: '#445566', dim: '#778899', bar: 36 }));
-  const prefs = { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, preload: '/x/preload.js',
+  const kept = { width: 1000, height: 700, ground: '#112233', accent: '#445566', dim: '#778899', text: '#99aabb',
+    style: 'minimal', bar: 36, maximized: false, fullscreen: false };        // a kept state
+  const look = encodeURIComponent(JSON.stringify({ ground: '#112233', accent: '#445566', dim: '#778899',
+    text: '#99aabb', bar: 36, style: 'minimal' }));                          // the name's colour, the signs' style
+  const prefs = { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false,
+    focusOnNavigation: false, preload: '/x/preload.js',
     additionalArguments: [`--ade-kept=${look}`] };                           // the guard's, and the kept look
   assert.deepEqual(createWindow({ ...base, kept, frame: 'own' }).options, { width: 1000, height: 700, title: 'Made',
     show: false, backgroundColor: '#112233', titleBarStyle: 'hidden',
@@ -275,6 +301,8 @@ test('the kept look, the launch page\'s fields, is the renderers\' one added arg
   assert.equal(arg, keptArgument(kept));                                     // written by its one function
   assert.deepEqual(JSON.parse(decodeURIComponent(arg.slice(KEPT_SWITCH.length))), { ground: '#20282a',
     accent: '#10b8b8', dim: '#97a2a2', bar: 40, mark });                     // the launch page's fields, no size
+  const [with_] = createWindow({ ...base, kept: { ...kept, scene: { began: 5 } } }).options.webPreferences.additionalArguments;
+  assert.deepEqual(JSON.parse(decodeURIComponent(with_.slice(KEPT_SWITCH.length))).scene, { began: 5 });  // the picture's moment
   assert.equal('additionalArguments' in createWindow(base).options.webPreferences, false);  // no kept look: none
   assert.equal('additionalArguments' in guard.webPreferences('/x/preload.js'), false);  // the guard's stay as they are
 });
@@ -316,12 +344,12 @@ test('the title: exactly the name, «1 needs you», or «<n> need you» for 2 to
   const win = createWindow({ BrowserWindow: fakeWindowClass([]), title: 'Made', preload: '/x/preload.js',
     origin: () => ORIGIN, openExternal: () => Promise.resolve(), isQuitting: () => false, onLost: () => {} });
   const passes = (title) => { const e = fakeEvent(); win.emit('page-title-updated', e, title); return !e.prevented; };
-  for (const good of ['Made', 'Made · 1 needs you', 'Made · 2 need you', 'Made · 47 need you',
-    'Made · 999 need you']) assert.equal(passes(good), true, good);   // the three forms
-  for (const bad of ['ade', `${ORIGIN}/secret/`, '', 'Made ', 'made', 'Made · 1 need you', 'Made · 0 need you',
-    'Made · 2 needs you', 'Made · 1000 need you', 'Made · 02 need you', 'Made · -2 need you',
-    'Made · 2.5 need you', 'Made · 2 need you ', 'Made - 2 need you', 'Made · two need you',
-    'Made · 2 need you · Made', 'Made · · 2 need you']) assert.equal(passes(bad), false, bad);  // cancelled
+  for (const good of ['Made', 'Made, 1 needs you', 'Made, 2 need you', 'Made, 47 need you',
+    'Made, 999 need you']) assert.equal(passes(good), true, good);   // the three forms
+  for (const bad of ['ade', `${ORIGIN}/secret/`, '', 'Made ', 'made', 'Made, 1 need you', 'Made, 0 need you',
+    'Made, 2 needs you', 'Made, 1000 need you', 'Made, 02 need you', 'Made, -2 need you',
+    'Made, 2.5 need you', 'Made, 2 need you ', 'Made - 2 need you', 'Made, two need you',
+    'Made, 2 need you · Made', 'Made · · 2 need you']) assert.equal(passes(bad), false, bad);  // cancelled
   assert.equal(titled('Made', undefined), false);                            // no title at all
 });
 

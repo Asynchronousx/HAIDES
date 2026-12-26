@@ -31,6 +31,23 @@ def test_families_are_each_listed_once_sorted_and_unescaped(path_dir):
     assert [c["argv"] for c in calls(record)] == [[":spacing=mono", "family"]]  # monospace families only
 
 
+def test_the_systems_own_monospace_is_listed_once_though_it_has_no_spacing(path_dir):
+    """A variable font has no `spacing`: `fc-list` leaves it out and `fc-match` names it. Would catch: the font the system
+    names as its monospace missing in Settings, or there twice; a list lost because `fc-match` fails."""
+    folder, record = path_dir                                                # the stand-in's place
+    standin(folder, "fc-list", record=record, stdout=SAMPLE)                 # without it
+    standin(folder, "fc-match", record=record, stdout="Made Variable Mono,Made Variable Mono Light")  # by its first name
+    found = asyncio.run(FontLister().monospace_families())
+    assert found[2:4] == ["Made Variable Mono", "Made-Up Mono Bold"] and "Made Variable Mono Light" not in found
+    assert asyncio.run(FontLister().system_monospace()) == "Made Variable Mono"
+    assert ["-f", "%{family}", "monospace"] in [c["argv"] for c in calls(record)]
+    standin(folder, "fc-match", record=record, stdout="Hack Nerd Font Mono")  # one that is listed anyway
+    assert asyncio.run(FontLister().monospace_families()).count("Hack Nerd Font Mono") == 1
+    standin(folder, "fc-match", record=record, stdout="", code=1)            # it fails: the list as it is
+    assert len(asyncio.run(FontLister().monospace_families())) == 6
+    assert asyncio.run(FontLister().system_monospace()) is None
+
+
 def test_no_fc_list_is_none_and_an_empty_list_is_empty(path_dir):
     """No `fc-list`: None (the free-text field); an `fc-list` that lists nothing: `[]`.
     Would catch: the two answers swapped, so the panel offers no field on a machine with no fonts listed."""

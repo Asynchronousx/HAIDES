@@ -1,11 +1,12 @@
 // The agent view's row, at the top of the session list (`state.view.agents`: the backend's place for Claude Code's
 // agent view, set when it opens and kept until the program ends by itself or the person removes the row). It looks
-// like a session row, by the same classes (`.row`, two `.line`s): the number's place empty, the name «Agent view», no
+// like a session row, by the same classes (`.row`, two `.line`s): the name «Agent view», no
 // dot, no counts; its second line the fixed words «Background sessions» (`SUBTITLE`: what the view holds, never the
 // folder; the switcher's entry reads them too), the trash's armed words alone in their place while it is pressed once;
-// its hint and its accessible name «Claude Code's agent view · » and the folder as pushed (`where`). It is lit
+// its accessible name «Claude Code's agent view, » and the folder as pushed (`where`), both in the box that a rest of
+// the pointer brings (`js/row_box`). It is lit
 // (`.selected`, a selected session row's look) while the pane runs the view, and then no session row is
-// (`js/sessions`). Not drawn while the filter's line is open; never renamed.
+// (`js/sessions`). Not drawn while the filter's line is open or an account is left out; never renamed.
 // A press (`press`): with the view not in the pane, `agent-view` with the kept folder, model and effort (each left out
 // when null), then the keys to the pane; with the view in the pane, only the keys to the pane; in the edit mode,
 // nothing. Its edit-mode control is the trash of a session row, whose second press sends `agent-view-close`
@@ -13,30 +14,42 @@
 // `js/sessions` places its element first in `.rows`; `js/keys` reaches it from the first session row; `js/switcher`
 // draws a plain copy of it (`entry`) first among its entries and chooses it by `press`.
 import { sendCommand } from "./api.js";                              // the one way out
+import { write } from "./aria.js";                                   // what a reader is told
 import * as edit from "./edit.js";                                   // the edit mode; the row's trash
 import { refused, say } from "./keymenu.js";                         // a refusal, said with no panel open too
 import { span } from "./look.js";                                    // the look's small builders
 import { afterSelect, loginRuns, viewOf } from "./pane_views.js";    // the view in the pane; a login it ends
 import * as panels from "./panels.js";                               // the open panel closed first
 import { getState } from "./store.js";                               // the last push: the place, the pane
+import { place } from "./twice.js";                                  // where a key bound to its act presses
+import { narrowed } from "./whole_order.js";                         // whether the list draws every session
 
 export const KEY = "agents";                                         // its `data-key`: never a session's, never sent
 export const SUBTITLE = "Background sessions";                       // its second line, fixed: what the view holds
-const NAME = "Agent view";                                           // its name, where a session's stands
-const HINT = "Claude Code's agent view";                             // its hint's and accessible name's start
+export const NAME = "Agent view";                                    // its name, where a session's stands
+const SAID = "Claude Code's agent view";                             // its accessible name's start
 const ACT = {                                                        // its trash: removed from the list, twice
   title: "Remove the agent view from the list", command: "agent-view-close",  // the hint; the name a refusal says
-  send: () => sendCommand("agent-view-close"), again: "again to remove · esc",  // the call; the armed words
+  send: () => sendCommand("agent-view-close"), again: "again to remove · esc cancel",  // the call; the armed words
+  keyed: true,                                                       // a key bound to it presses the trash
 };
 let el = null;                                                       // the row's element, built once
 
 /**
- * Whether the row is drawn: a place is set and the filter's line is closed.
+ * What its trash pressed once says, for the room there is (`js/hide_words` `fitRow`).
+ * @returns {string[]} the longest first
+ */
+export function forms() {
+  return [ACT.again, "again to remove", "again: remove"];            // the last one stands whole in the narrowest bar
+}
+
+/**
+ * Whether the row is drawn: a place is set and nothing narrows the list.
  * @param {object|null} state `model/state.State`
  * @returns {boolean} drawn
  */
 export function shown(state) {
-  return Boolean(state && state.view.agents && state.view.filter === null);  // a place, the whole list
+  return Boolean(state && state.view.agents && !narrowed(state));  // a place, the whole list
 }
 
 /**
@@ -51,12 +64,12 @@ export function lit(state) {
 /**
  * What the row shows, as plain values (compared by `js/sessions` to decide a redraw), or null when it is not drawn.
  * @param {object} state `model/state.State`
- * @returns {object|null} `{lit, where, pending}`: `where` the folder as pushed, for the hint
+ * @returns {object|null} `{lit, where, pending}`: `where` the folder as pushed, for its accessible name
  */
 export function drawn(state) {
   if (!shown(state)) return null;                                    // no row
   const pending = edit.armedRow() === KEY ? edit.armedWords() : "";  // its trash pressed once
-  return { lit: lit(state), where: state.view.agents.where, pending };  // the folder: the hint's end
+  return { lit: lit(state), where: state.view.agents.where, pending };  // the folder: its name's end
 }
 
 /**
@@ -68,37 +81,35 @@ export function element(v) {
   if (!el) el = build();                                             // once
   const where = el.querySelector(".where");                          // its second line's text
   setIf(el, "className", `row${v.lit ? " selected" : ""}`);          // lit: a selected row's look
-  setIf(el, "title", hintOf(v.where));                               // the folder in the hint, as pushed now
-  if (el.getAttribute("aria-label") !== el.title) el.setAttribute("aria-label", el.title);  // its accessible name too
+  write(el, { "aria-label": saidOf(v.where) });                      // heard with the folder, as pushed now
   setIf(where.firstChild, "data", v.pending ? "" : SUBTITLE);        // the fixed words, or none while armed
-  setIf(where.lastChild, "textContent", v.pending);                  // `again to remove · esc`, alone
+  setIf(where.lastChild, "textContent", v.pending);                  // `again to remove · esc cancel`, alone
   setIf(where.lastChild, "hidden", !v.pending);                      // only while armed
   return el;                                                         // first in the list
 }
 
 /**
- * A plain copy of the row for another list (`js/switcher`'s entries): its two lines as the row draws them, the
- * number's place empty, «Agent view», no dot, the fixed words; its hint with the folder; no edit control and no armed
- * words. A new element each call; its press is `press`.
+ * A plain copy of the row for another list (`js/switcher`'s entries): its two lines as the row draws them,
+ * «Agent view», no dot, the fixed words; its name to a reader with the folder; no edit control
+ * and no armed words. A new element each call; its press is `press`.
  * @param {{where: string}} agents `state.view.agents`
  * @returns {HTMLElement} the entry, classed by its list
  */
 export function entry(agents) {
   const copy = document.createElement("div");                        // one entry, two lines
   copy.dataset.key = KEY;                                            // the same key as the row
-  copy.title = hintOf(agents.where);                                 // its hint, the folder at its end
-  copy.setAttribute("aria-label", copy.title);                       // its accessible name
-  copy.append(line(span("num"), span("name", NAME)), line(span("where", SUBTITLE)));  // no dot, no counts
+  write(copy, { "aria-label": saidOf(agents.where) });               // heard with the folder at its end
+  copy.append(line(span("name", NAME)), line(span("where", SUBTITLE)));  // no dot, no counts
   return copy;                                                       // placed by its list
 }
 
 /**
- * The row's hint and accessible name: the view's name, then the folder as the push gives it.
+ * The row's accessible name: the view's name, then the folder as the push gives it.
  * @param {string} where `state.view.agents.where`
- * @returns {string} the hint
+ * @returns {string} what a screen reader says
  */
-function hintOf(where) {
-  return `${HINT} · ${where}`;                                       // the folder one hover away
+function saidOf(where) {
+  return `${SAID}, ${where}`;                                       // the folder one breath away
 }
 
 /**
@@ -148,7 +159,7 @@ function build() {
   row.dataset.key = KEY;                                             // read by the list's listener and the harness
   const where = span("where");                                       // the fixed words, or the armed words
   where.append(document.createTextNode(""), span("pending"));        // its two parts
-  row.append(line(span("num"), span("name", NAME), edit.rowControl(KEY, ACT)), line(where));  // no dot, no counts
+  row.append(line(span("name", NAME), edit.rowControl(KEY, ACT)), line(where));  // no dot, no counts
   return row;                                                        // patched by `element`
 }
 
@@ -173,3 +184,9 @@ function line(...parts) {
 function setIf(target, name, value) {
   if (target[name] !== value) target[name] = value;                  // only what changed
 }
+
+place(ACT.command, () => {                                           // a key bound to it: a press of the row's trash
+  if (!shown(getState()) || !el || !el.getClientRects().length) return false;  // no row in sight to say it in
+  edit.pressControl(KEY, ACT);                                       // the first, or the second
+  return true;
+});

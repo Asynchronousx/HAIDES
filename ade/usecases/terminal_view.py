@@ -19,7 +19,7 @@ from typing import Awaitable, Callable                                       # t
 from ade.adapters.clock import Clock                                         # the next turn
 from ade.model.driving import PtyKind, is_view                               # the pane's kinds; a view's
 from ade.model.session import Row                                            # a session
-from ade.usecases.view import ViewHub                                        # the selection
+from ade.usecases.terminal_types import PaneHub                              # the selection
 
 GivenBack = Callable[[Row | None], Awaitable[None]]                          # a view's end: the row it opened over, if still selected
 
@@ -41,7 +41,7 @@ def follows(kind: PtyKind | None, alive: bool, attached: Row | None, given: Row 
 class ViewEnds:
     """What a view's own end gives the pane back to; one chooser, for the view's pty alone."""
 
-    def __init__(self, hub: ViewHub, clock: Clock, attach: Callable[..., Awaitable[None]]):
+    def __init__(self, hub: PaneHub, clock: Clock, attach: Callable[..., Awaitable[None]]):
         """`attach` is the attach rule (`Terminal.attach`), what an end with no chooser runs."""
         self._hub, self._clock, self._attach = hub, clock, attach            # the selection; the turn; the rule
         self._chosen: tuple[int, GivenBack] | None = None                    # (the view's pty number, its chooser)

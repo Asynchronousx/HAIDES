@@ -32,7 +32,7 @@ from tests.fakes.scenes.link_reveal import INSIDE, OUTSIDE                   # a
 
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
 URL = "https://made-up.invalid/guide"                                        # an address: confirmed without a read
-SENTENCE = "outside this session's folder · shown in the file manager"       # the click's words on the message line
+SENTENCE = "outside this session's folder: shown in the file manager"       # the click's words on the message line
 SAID_MS = 5000                                                               # the page's five seconds (`js/keymenu`)
 LINE = """(t => { const l = document.querySelector('#term .link-hover');
   if (!l || l.hidden || l.title !== t) return null; return [...l.children].map((s) => { const r = s.getBoundingClientRect(), c = getComputedStyle(s);

@@ -1,5 +1,5 @@
-"""The paths a session worked on: a file tool's call whose result came back without `is_error: true`. Pure; imports
-nothing of the app.
+"""The paths a session worked on, and those of them it wrote: a file tool's call whose result came back without
+`is_error: true`. Pure; imports nothing of the app.
 
 `Read`, `Write` and `Edit` name their file in `file_path`, `NotebookEdit` in `notebook_path` (Claude Code's own tool
 schema names it so; the recorded `NotebookEdit` lines carry made-up names). A refused call is taken to carry
@@ -13,6 +13,7 @@ from typing import Iterable, Mapping, Sequence                               # p
 
 WORK_FIELDS: Mapping[str, str] = {"Read": "file_path", "Write": "file_path", "Edit": "file_path",
                                   "NotebookEdit": "notebook_path"}           # tool → the input field with its path
+WRITE_FIELDS: Mapping[str, str] = {tool: field for tool, field in WORK_FIELDS.items() if tool != "Read"}  # those that write
 
 
 def _blocks(line: Mapping[str, object]) -> list[Mapping[str, object]]:
@@ -22,14 +23,14 @@ def _blocks(line: Mapping[str, object]) -> list[Mapping[str, object]]:
     return [b for b in content if isinstance(b, Mapping)] if isinstance(content, list) else []  # objects only
 
 
-def work_calls(line: Mapping[str, object]) -> list[tuple[str, str]]:
-    """`(id, path)` of every call of `WORK_FIELDS` in an assistant line that names its id and its path."""
+def work_calls(line: Mapping[str, object], tools: Mapping[str, str] = WORK_FIELDS) -> list[tuple[str, str]]:
+    """`(id, path)` of every call of one of `tools` in an assistant line that names its id and its path."""
     if line.get("type") != "assistant":                                      # calls are the model's
         return []                                                            # a prompt, a result, a meta line
     out = []                                                                 # in the line's order
     for block in _blocks(line):                                              # each block
         name = block.get("name") if block.get("type") == "tool_use" else None  # the tool a call names
-        field = WORK_FIELDS.get(name) if isinstance(name, str) else None     # a file tool's path field
+        field = tools.get(name) if isinstance(name, str) else None           # the tool's path field
         tool_input, call_id = block.get("input"), block.get("id")            # its arguments; its id
         path = tool_input.get(field) if field and isinstance(tool_input, Mapping) else None  # its path
         if isinstance(path, str) and path and isinstance(call_id, str) and call_id:  # both named

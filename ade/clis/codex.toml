@@ -1,0 +1,110 @@
+# Codex, by OpenAI. Every line below was run with the versions named here; the format is described in
+# `ade/model/cli_description.py`. A line holds what follows the program: arguments, never text for a shell.
+name = "codex"
+label = "Codex"
+program = "codex"
+versions = ["0.179.0", "0.180.0"]
+
+# What stands for it in the window beside other CLIs: a drawing of this app's own, never its maker's logo.
+sign = "M2.3 3.2 6.1 7 2.3 10.8M7.9 10.8h4"
+
+# Where it stands among the CLIs a person can add.
+place = 1
+
+# No `waits`: a question with choices, asked in its plan mode, is told as a turn that ended.
+
+# What Codex sets for the commands of a session. An app that has the first was started from one: it hands none of them
+# on.
+marks = ["CODEX_SESSION_ID", "CODEX_THREAD_ID", "CODEX_TOOL_CALL_ID", "CODEX_CI", "CODEX_VERSION",
+         "CODEX_APPLY_PATCH_PRESERVE_LINE_ENDINGS", "NO_COLOR", "PAGER", "GIT_PAGER", "GH_PAGER"]
+
+# Its window title is `<a sign> <name> | <folder>`; before the first prompt it is the folder alone.
+title = "{name} | {folder}"
+
+[lines]
+start = []
+# `--` first: a prompt that starts with a dash is still a prompt.
+prompt = ["--", "{prompt}"]
+resume = ["resume", "{id}"]
+overview = ["agents"]
+# It makes the worktree at once, below its own folder, on the last commit and on no branch, before its first word to the
+# terminal, which says nothing of it. Outside a repository it ends with git's words. Measured with 0.179.0 on
+# 22 December 2026.
+worktree = ["--worktree"]
+# Escape ends a turn, at work and at an approval: at rest 0.05 s later. A command that runs then goes on to its end all
+# the same, and `/stop` ends it: typed in a new window of the session, since the old one may hold a person's words.
+# Measured with 0.179.0 on 22 December 2026.
+interrupt = ["\u001b"]
+end_commands = "/stop"
+
+# Its sessions live here, and go on when their terminals close. Started twice, it says «alreadyRunning».
+[server]
+start = ["app-server", "daemon", "start"]
+check = ["app-server", "daemon", "version"]
+running = '"status":"running"'
+
+# Told to its terminal (OSC 7577) when the first turn of a session has finished. Not told on Windows, for an account in
+# another folder, nor when the session may write everywhere.
+[id]
+from = "report"
+shape = "{hex:8}-{hex:4}-{hex:4}-{hex:4}-{hex:12}"
+
+# There it is found by the name in the window's title: Codex writes each name it gives a session at the end of this
+# file. The first one is found by a model, about two seconds after the first words, and later with a slow one. Measured
+# with 0.179.0 on 22 December 2026.
+[id.file]
+path = "session_index.jsonl"
+id = "id"
+name = "thread_name"
+
+# One JSON answer with every model it knows; those it does not offer to people say «hide».
+# It names efforts too, and none is given here. Measured with 0.179.0 on 22 December 2026: with
+# `-c model_reasoning_effort=high` on its line Codex does without its server and does not say so, and the session ends
+# with its window; with `--remote unix://` beside it the effort holds, but the session's id is never told.
+[models]
+list = ["debug", "models"]
+read = "json"
+at = "models"
+id = "slug"
+name = "display_name"
+only = { visibility = "list" }
+model = ["--model", "{model}"]
+
+# Its own settings. A model of a server of one's own stands there alone: its list names its maker's. A project's file
+# counts once a person trusts the folder, which Codex asks at the start.
+[models.set]
+file = "config.toml"
+here = ".codex/config.toml"
+model = "model"
+
+# Its own record of a session, each turn with the mode it began in. Only a turn of the usual mode ends with nothing asked:
+# one of the plan mode ends with a question of Codex's own, and nothing tells it. Measured with 0.179.0 on
+# 24 December 2026.
+[answer]
+file = "sessions/*/*/*/rollout-*-{id}.jsonl"
+began = { type = "event_msg", "payload.type" = "task_started" }
+prompt = { type = "event_msg", "payload.type" = "item_completed", "payload.item.type" = "UserMessage" }
+prompt_text = "payload.item.content.text"
+ended = { type = "event_msg", "payload.type" = "task_complete" }
+ended_text = "payload.last_agent_message"
+cut = { type = "event_msg", "payload.type" = "turn_aborted" }
+mode = "payload.collaboration_mode_kind"
+plain = ["default"]
+freedom = "payload.approval_policy"
+unasked = ["never"]
+
+[account]
+variable = "CODEX_HOME"
+folder = ".codex"
+login = ["login"]
+status = ["login", "status"]
+# «Remove stored authentication credentials»: it asks nothing. Read in the help of 0.179.0 on 23 December 2026, not run.
+logout = ["logout"]
+
+# Its maker's own line, shown to a person who does not have it and never run by the app. Read on 24 December 2026 at
+# that page, and
+# https://github.com/openai/codex#readme for Windows.
+[install]
+page = "https://learn.chatgpt.com/docs/codex/cli"
+unix = "curl -fsSL https://chatgpt.com/codex/install.sh | sh"
+windows = 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"'

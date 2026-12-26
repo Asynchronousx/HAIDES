@@ -1,6 +1,6 @@
-"""`packaging/backend.spec`: the frozen backend carries the page and the product's two files (`product.json`,
-`pyproject.toml`) beside its package, at the bundle's top folder, so that About and `ade about` read their copies
-there. The spec is read with `ast` (it is never run here: no packaging command runs in the tests).
+"""`packaging/backend.spec`: the frozen backend carries the page, the files that describe the coding CLIs, and the
+product's two files (`product.json`, `pyproject.toml`) beside its package, at the bundle's top folder, so that About and
+`ade about` read their copies there. The spec is read with `ast` (it is never run here: no packaging command runs in the tests).
 """
 import ast                                                                   # the spec, parsed
 from pathlib import Path                                                     # the repository
@@ -32,8 +32,9 @@ def datas() -> "list[tuple[tuple[str, ...], str]]":
     return out
 
 
-def test_the_frozen_backend_carries_the_page_and_the_two_product_files():
-    """The page at `ade/web`, `product.json` and `pyproject.toml` at the bundle's top folder."""
-    # Catches: a frozen app whose About can only say a file is missing (the copies left out of the bundle).
-    assert datas() == [(("ROOT", "ade", "web"), "ade/web"), (("ROOT", "product.json"), "."),
-                       (("ROOT", "pyproject.toml"), ".")]
+def test_the_frozen_backend_carries_the_page_the_clis_and_the_two_product_files():
+    """The page at `ade/web`, the CLIs' files at `ade/clis`, `product.json` and `pyproject.toml` at the bundle's top."""
+    # Catches: a frozen app whose About can only say a file is missing, or that knows no CLI but Claude Code (the
+    # copies left out of the bundle).
+    assert datas() == [(("ROOT", "ade", "web"), "ade/web"), (("ROOT", "ade", "clis"), "ade/clis"),
+                       (("ROOT", "product.json"), "."), (("ROOT", "pyproject.toml"), ".")]

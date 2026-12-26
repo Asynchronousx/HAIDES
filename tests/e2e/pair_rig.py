@@ -43,13 +43,14 @@ async def press_head(person, control: str, page=None) -> None:
         await target.send("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, **extra})  # at that place
 
 
-def run_pair(tmp_path, request, scenes: "tuple[str, ...]", checks) -> dict:
-    """Start the fake app with `scenes`, open Chrome on it, run `checks(person, app)`; what it saw. Both end after."""
+def run_pair(tmp_path, request, scenes: "tuple[str, ...]", checks, tmp: "Path | None" = None) -> dict:
+    """Start the fake app with `scenes`, open Chrome on it, run `checks(person, app)`; what it saw. Both end after.
+    With `tmp`, the app's own folder is made there."""
     shots = request.config.getoption("--shots")                              # a person's folder, or the test's
     evidence = Path(shots).resolve() if shots else tmp_path / "evidence"     # where the screenshots land
 
     async def body():
-        app, url = await scene_app(*scenes)                                  # the scenes' fakes
+        app, url = await scene_app(*scenes, tmp=tmp)                         # the scenes' fakes
         person = AutoPerson(url, evidence, tmp_path / "chrome-profile")      # headless, its own profile
         try:
             await person.start()                                             # Chrome, then the page on the code

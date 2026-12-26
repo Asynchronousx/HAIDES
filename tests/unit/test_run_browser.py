@@ -2,12 +2,14 @@
 short summary (`FAILED` and `ERROR` lines), each run again alone up to twice, a test that passes alone named a start-up
 failure and one that fails twice named a failure alone; the number passed read from pytest's own summary line. A run
 that broke for any other cause (no id read, an exit code of 2 to 5, a signal, a run with no summary) is never a pass.
-Over a fake `run`: no browser starts here.
+The parts of a run hold each test file once. Over a fake `run`: no browser starts here.
 """
 import importlib.util                                                        # tools/ is not a package
 import re                                                                    # the check's own read of the summary
 import sys                                                                   # the module registered while it loads
 from pathlib import Path                                                     # files
+
+import pytest                                                                # a part that is none
 
 REPO = Path(__file__).resolve().parents[2]                                   # the repository's root
 SPEC = importlib.util.spec_from_file_location("tools_run_browser", REPO / "tools" / "run_browser.py")
@@ -104,3 +106,22 @@ def test_the_whole_run_takes_the_runners_own_arguments():
     run = FakeRun((0, "2 passed in 1.00s\n"), {})                            # a clean run
     runner.main(["-x", "--deselect", "tests/e2e/test_x.py::test_y"], run=run)  # with arguments
     assert run.calls == [["tests/e2e/", "-x", "--deselect", "tests/e2e/test_x.py::test_y"]]
+
+
+def test_the_parts_of_a_run_hold_each_test_file_once():
+    # Catches: a file that no part runs, which no red check would ever tell, or one that two parts run.
+    files = sorted(f"tests/e2e/{file.name}" for file in (REPO / "tests" / "e2e").glob("test_*.py"))  # as they are here
+    asked = []                                                               # what each part gives pytest
+    for part in ("1/3", "2/3", "3/3"):                                       # as the workflow names them
+        runner.main(["--part", part, "-x"], run=lambda args: asked.append(list(args)) or (0, "5 passed in 9.91s\n"))
+    assert all(args[-1] == "-x" for args in asked)                           # pytest's own arguments go on
+    given = [args[:-1] for args in asked]                                    # the files alone
+    assert sorted(sum(given, [])) == files                                   # each once
+    assert max(map(len, given)) - min(map(len, given)) <= 1                  # none much longer than another
+
+
+@pytest.mark.parametrize("part", ["", "0/3", "4/3", "1", "1/0", "a/b", "1/9999"])
+def test_a_part_that_is_none_is_refused_before_anything_runs(part):
+    # Catches: a run of no test at all, which would be a pass.
+    with pytest.raises(SystemExit, match="no such part"):                    # said
+        runner.main(["--part", part] if part else ["--part"], run=lambda args: pytest.fail("a test was run"))  # none

@@ -6,7 +6,7 @@ use case's first call. Every expected value is written out here, never produced 
 """
 import asyncio                                                               # the use cases are async
 
-from ade.adapters.claude_cli import CliError, CliResult, CommandLine         # a list read that fails
+from ade.model.command_line import CliError, CliResult, CommandLine          # a list read that fails
 from ade.model.settings import EVENTS_KEPT                                   # the bound, checked below
 from tests.usecases.rig import Rig, entry                                    # the real wiring over the fakes
 
@@ -15,8 +15,10 @@ WORKING = {"state": "working", "status": "busy"}                             # �
 APPROVAL = {"state": "blocked", "status": "waiting", "waitingFor": "permission prompt"}  # «needs approval»
 YOUR_TURN = {"state": "done", "status": "idle"}                              # «your turn»
 FIRST = "1800000000000"                                                      # the fake clock's wall at its start, ms
-NEEDS_A = {"kind": "needs", "key": A, "title": "made-up text 0000000a needs you", "body": "project-1 · needs approval"}
-NEEDS_B = {"kind": "needs", "key": B, "title": "made-up text 0000000b needs you", "body": "project-1 · needs approval"}
+NEEDS_A = {"kind": "needs", "key": A, "name": "made-up text 0000000a", "title": "made-up text 0000000a needs you",
+           "body": "project-1, needs approval"}
+NEEDS_B = {"kind": "needs", "key": B, "name": "made-up text 0000000b", "title": "made-up text 0000000b needs you",
+           "body": "project-1, needs approval"}
 
 
 async def poll(rig: Rig, *entries: dict) -> list[dict]:
@@ -48,6 +50,24 @@ def test_nothing_at_the_first_poll_then_each_event_once_kept_until_the_bound_dro
         assert EVENTS_KEPT == 10                                             # the bound this test was written for
         assert numbered(rig.hub.state()["events"]) == [f"{FIRST}-{n}" for n in range(3, 13)]  # the last ten
     asyncio.run(body())
+
+
+def test_what_ended_while_the_app_was_closed_waits_for_the_first_page(tmp_path):
+    # Catches: an event that is pushed before there is a page, which takes what it finds for shown; or a start that
+    # tells of every session that waits, as it did before the app was closed.
+    async def body():
+        rig = Rig(tmp_path)
+        rig.backend.notices.use_before(lambda: [A])                          # it worked; B waited then already
+        rig.backend.notices.wait_for_page()                                  # a served start
+        early = await poll(rig, entry(A, **YOUR_TURN), entry(B, **APPROVAL))
+        rig.backend.notices.page_joined()
+        await rig.clock.advance(0.5)                                         # its first state is being drawn
+        at_once = rig.hub.state()["events"]
+        await rig.clock.advance(1.0)
+        first = [(event["kind"], event["key"]) for event in rig.hub.state()["events"]]
+        await poll(rig, entry(A, **APPROVAL), entry(B, **APPROVAL))          # from here on without any wait
+        return early, at_once, first, len(rig.hub.state()["events"])
+    assert asyncio.run(body()) == ([], [], [("finished", A)], 2)
 
 
 def test_a_read_that_failed_or_was_misshapen_is_not_compared(tmp_path):
@@ -90,8 +110,8 @@ def test_the_setting_is_read_at_each_poll_and_off_then_all_gives_nothing_old(tmp
         rig.settings.set_person_only("notify", "all")                        # both
         await poll(rig, entry(A, **WORKING), entry(B, **WORKING))            # both work again
         events = await poll(rig, entry(A, **WORKING), entry(B, **YOUR_TURN))  # B finishes
-        assert events[-1] == {"number": f"{FIRST}-2", "kind": "finished", "key": B,
-                              "title": "made-up text 0000000b finished", "body": "project-1 · your turn"}
+        assert events[-1] == {"number": f"{FIRST}-2", "kind": "finished", "key": B, "name": "made-up text 0000000b",
+                              "title": "made-up text 0000000b finished", "body": "project-1, your turn"}
     asyncio.run(body())
 
 

@@ -6,7 +6,8 @@
 // (`page:back`, after a pending press, a rename field, the filter's line and an open panel); every other key of the
 // list does nothing. A press on a row only selects it, on its name too (`select` with neither `open` nor `now`: the
 // arrows' rule, which wakes and restarts nothing); a double press on its name renames it.
-// Rename in place (a double press on a name, the mode on or off; ↵ in the mode): the name becomes a field; ↵ sends
+// Rename in place (a double press on a name, the mode on or off; ↵ in the mode): the name becomes a field (empty for a
+// session that nobody has named, what it is called the field's hint); ↵ sends
 // `rename` (an empty field gives Claude Code's name back: the backend decides), Esc cancels, and so does a focus that
 // leaves it; the terminal's request for the keys, once the presses attached the row, does not take them from it.
 // Its keydown stops every key but the window's own chords
@@ -19,16 +20,20 @@
 // menu (`js/sessions_menu`) takes too. `js/keys` asks this module, through the
 // functions `js/main` hands it (no import cycle), whether the mode holds a key; `js/keymenu` hears `ade:edit`.
 import { sendCommand } from "./api.js";                              // the one way out
-import { chordOf } from "./keys.js";                                 // a key's name in the key map
+import { write } from "./aria.js";                                   // what a reader is told
+import { chordOf, runsHere } from "./keys.js";                       // what a key runs; a key's name in the key map
 import { refused, say } from "./keymenu.js";                         // an answer the person should read
 import { control, icon, span } from "./look.js";                     // the look's small builders
 import * as panels from "./panels.js";                               // a row's select, a panel closed first
 import { getState, subscribe } from "./store.js";                    // the last push: the selection, the chords
+import { tell } from "./told.js";                                    // the line a screen reader hears
 import * as twice from "./twice.js";                                 // a pending second press, cancelled first
 import { WAIT_MS } from "./twice.js";                                // a second press's five seconds
 
-const LETS = new Set(["page:up", "page:down", "page:edit", "page:back", "page:filter", "page:history", "hide",
-  "pin", "delete", "unfold", "zoom-in", "zoom-out", "zoom-reset"]);   // the values that act in the mode as outside
+const LETS = new Set(["page:up", "page:down", "page:edit", "page:back", "page:filter", "page:clis", "page:cli-row", "page:history",
+  "page:group-fold", "page:group-unfold",                            // a group folded, or open again
+  "hide", "page:move-up", "page:move-down", "pin", "delete", "unfold", "zoom-in", "zoom-out", "zoom-reset"]);  // values
+                                                                     // that act in the mode as outside
                                                                      // it (`h`, the history's panel)
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock", "NumLock", "OS"]);  // no key
 const HIDE = "Hide this session: it stops and goes to the history, where it can be restored (d, twice)";  // the
@@ -39,6 +44,7 @@ let tag = null;                                                      // the head
 let pencil = null;                                                   // the pencil beside `+`
 let field = null;                                                    // the rename field, while open
 let renamingKey = null;                                              // the row it renames
+let renamed = null;                                                  // that row, as pushed when the field opened
 let before = "";                                                     // the name it stands in for
 
 /**
@@ -49,6 +55,7 @@ let before = "";                                                     // the name
 export function headParts() {
   pencil = control(icon("pencil"), "Edit the list: rename and hide (m)", toggle);  // a small control
   pencil.classList.add("pencil");                                    // named for the harness and the sheet
+  write(pencil, { "aria-pressed": on });                             // on or off, to a reader too
   tag = span("label label-edit", "edit");                            // the head's label vocabulary
   tag.hidden = true;                                                 // nothing of the mode outside it
   return [pencil, tag];                                              // placed by `js/sessions_head`
@@ -136,29 +143,60 @@ function draw(value) {
   on = value;                                                        // the page's own state
   tag.hidden = !on;                                                  // nothing of it outside the mode
   pencil.classList.toggle("on", on);                                 // lit while on
+  write(pencil, { "aria-pressed": on });                             // and told so
   document.getElementById("sessions").classList.toggle("editing", on);  // the rows' controls drawn
   document.dispatchEvent(new CustomEvent("ade:edit", { detail: on }));  // the menu's entries follow
+  tell(`edit mode ${on ? "on" : "off"}`);                            // the keys do other things now: heard
 }
 
 /**
- * Open the rename field in place of the row's name, its text the name drawn, all of it selected.
+ * Open the rename field in place of the row's name, its text the name drawn, all of it selected; a session that nobody
+ * has named has none to edit: what it is called, its id, is the field's hint.
  * @param {string|null} key the row to rename
  */
 function rename(key) {
   const name = key ? document.querySelector(`#sessions .row[data-key="${CSS.escape(key)}"] .name`) : null;
   if (!name) return say("rename: no session is selected");           // nothing to rename
   cancel(false);                                                     // one field at a time
+  const row = getState().rows.find((r) => r.key === key);            // as last pushed
   before = name.textContent;                                         // what it stands in for
   field = document.createElement("input");                           // the field
   field.className = "rename-field";                                  // styled by `edit.css`
-  field.value = before;                                              // the name as drawn
+  renamed = row || null;                                             // whose conversation it is
+  if (row && row.unnamed) field.placeholder = before;                // an id: a name is typed, not edited
+  else field.value = before;                                         // the name as drawn
   field.setAttribute("aria-label", "Rename the session");            // its name
   field.addEventListener("keydown", onFieldKey);                     // ↵, Esc; nothing else leaves it
   field.addEventListener("blur", onBlur);                            // a focus that leaves cancels
   renamingKey = key;                                                 // `js/sessions` leaves it alone
   name.replaceChildren(field);                                       // in place
+  tellRenaming();                                                    // before the focus comes
   field.focus();                                                     // typing goes there
   field.select();                                                    // the whole name, to type over
+}
+
+/**
+ * A push, before its rows are drawn: a session asleep that is being renamed may have woken under another key, on a row
+ * of its own. The field goes there with what was typed; what is typed next would act on the list.
+ * @param {object} state `model/state.State`
+ * @returns {function(): void} what is left to do once the rows are drawn
+ */
+export function follow(state) {
+  const same = (row) => row.session_id === renamed.session_id && row.source === renamed.source;  // its conversation
+  const stays = !field || !renamed || state.rows.some((row) => row.key === renamingKey);  // none, or its row is there
+  const now = stays || !renamed.session_id ? null : state.rows.find(same);
+  if (!now) return () => {};                                         // it stays, or it is gone and the field with it
+  const f = field, at = [f.selectionStart, f.selectionEnd];          // as it is being typed
+  f.removeEventListener("blur", onBlur);                             // taken off its old row: no cancel
+  renamingKey = now.key;                                             // `js/sessions` leaves that name alone
+  return () => {
+    const name = document.querySelector(`#sessions .row[data-key="${CSS.escape(now.key)}"] .name`);
+    if (!name) return cancel(false);                                 // not listed: the filter holds it back
+    name.replaceChildren(f);                                         // in its place there
+    f.focus();
+    f.setSelectionRange(...at);                                      // the caret where it was
+    f.addEventListener("blur", onBlur);                              // a focus that leaves cancels again
+  };
 }
 
 /**
@@ -192,8 +230,22 @@ function save() {
   close();                                                           // the name back until the push
   focusList();                                                       // the list's keys
   sendCommand("rename", { session: key, label }).then((answer) => {  // the label, or its refusal
-    if (!answer.ok) say(refused("rename", answer.error));            // said, the name unchanged
+    if (answer.ok) return;                                           // the push draws it
+    say(refused("rename", answer.error));                            // said, the name unchanged
+    if (!field && document.activeElement?.closest("#sessions")) again(key, label);  // nobody went on meanwhile
   });
+}
+
+/**
+ * The field open again on what was refused, to be mended: nothing typed is lost to a name that is taken or too long.
+ * @param {string} key the row
+ * @param {string} typed what was refused
+ */
+function again(key, typed) {
+  rename(key);                                                       // in place, if its row is still there
+  if (!field) return;                                                // it is not
+  field.value = typed;                                               // as it was typed
+  field.setSelectionRange(typed.length, typed.length);               // the caret at its end
 }
 
 /**
@@ -214,7 +266,15 @@ function close() {
   field = renamingKey = null;                                        // closed first: a blur now does nothing
   f.removeEventListener("blur", onBlur);                             // not a cancel any more
   const row = (getState() ? getState().rows : []).find((r) => r.key === key);  // as last pushed
-  if (name) name.textContent = row ? (row.name || row.folder) : before;  // its name as the list draws it
+  if (name) name.textContent = row ? row.name : before;              // its name as the list draws it
+  tellRenaming();                                                    // a name again
+}
+
+/**
+ * Tell the page that a row's name became the rename field, or a name again (`ade:rename`): `js/sessions_said` listens.
+ */
+function tellRenaming() {
+  document.dispatchEvent(new CustomEvent("ade:rename", { detail: renamingKey }));  // the row, or null
 }
 
 /**
@@ -232,7 +292,8 @@ function focusList() {
  * selects, opens and attaches nothing.
  * @param {string} key the row's key
  * @param {object} [act] what it does: `title` (its hint), `command` (the name a refusal is said with), `send()` (the
- *   call itself, its name a literal where it is written, as the guard reads every name), `again` (the armed words);
+ *   call itself, its name a literal where it is written, as the guard reads every name), `again` (the armed words),
+ *   `keyed` (true: a key bound to the command presses this control);
  *   default: the session's hide
  * @returns {HTMLElement} the control, placed by `js/sessions` after the row's dot
  */
@@ -262,7 +323,7 @@ export function removeAct(key, act = hideAct(key)) {
  */
 function hideAct(key) {
   return { title: HIDE, command: "hide", send: () => sendCommand("hide", { session: key }),  // its hint, its call
-    again: "again to hide · esc" };                                  // the armed words
+    again: "" };                                                     // its words are `js/hide_words`', as `d`'s
 }
 
 /**
@@ -283,7 +344,7 @@ export function armedRow() {
 
 /**
  * The words the row pressed once draws in place of its own (its act's), or "" with none armed.
- * @returns {string} e.g. `again to hide · esc`
+ * @returns {string} e.g. `again to remove · esc cancel`; "" for a session's hide too (`js/sessions` has its words)
  */
 export function armedWords() {
   return armed ? armed.act.again : "";                               // as its act says
@@ -295,7 +356,7 @@ export function armedWords() {
  * @param {string} key the row
  * @param {object} act what its second press does (`rowControl`)
  */
-function pressControl(key, act) {
+export function pressControl(key, act) {
   if (armed && armed.key === key) {                                  // its second press
     disarm();                                                        // spent
     return removeAct(key, act);                                      // sent once, by the one path
@@ -333,6 +394,7 @@ function watchArmed() {
     if (!armed || MODIFIERS.has(event.key)) return;                  // nothing armed, or no key at all
     const chord = chordOf(event), state = getState();                // the window's chords act as anywhere
     if (chord && state && state.window_keys.includes(chord)) return;  // (zoom, the reserved chord): left alone
+    if (armed.act.keyed && runsHere(event) === armed.act.command) return;  // its own key: the second press
     disarm();                                                        // cancelled
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); }  // Esc does nothing else
   }, true);                                                          // capture: before any other listener

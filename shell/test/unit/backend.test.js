@@ -2,7 +2,7 @@
 // `shell/backend.js` on a faked spawn and a faked clock: which command, the lines, the first address, the ends and
 // the quit. Each test's first comment line says what wrong behaviour it would catch.
 const test = require('node:test');                                           // Node's own runner
-const assert = require('node:assert/strict');                               // exact comparisons
+const assert = require('node:assert/strict');                                // exact comparisons
 const path = require('node:path');                                           // the packaged command
 const { Backend, command, ownAddress, STDERR_KEPT } = require('../../backend');  // under test
 const words = require('../../words');                                        // the messages
@@ -15,22 +15,31 @@ const AGAIN = 'http://127.0.0.1:41234/another-code';                         // 
 function rig(childOptions) {
   const child = new FakeChild(childOptions);                                 // what the spawn hands out
   const clock = new FakeClock();                                             // time moves when told
-  const heard = { first: [], show: 0, ends: [], said: [] };                  // what the module did
+  const heard = { first: [], show: 0, ends: [], said: [], waits: [] };       // what the module did
   const backend = new Backend({
     argv: ['/made/up/backend', '--scene', 'parent'], env: { PATH: '/usr/bin' }, spawn: fakeSpawn(child), timers: clock,
     say: (kind) => heard.said.push(kind), onFirst: (url, origin) => heard.first.push([url, origin]),
     onShow: () => { heard.show += 1; }, onEnd: (end) => heard.ends.push(end),
+    onNeedYou: (n) => heard.waits.push(n),
   });
   backend.start();                                                           // spawned at once
   return { backend, child, clock, heard };                                   // for the test
 }
 
-const settle = () => new Promise((done) => setImmediate(done));             // promises run
+const settle = () => new Promise((done) => setImmediate(done));              // promises run
 
 test('packaged: the variable is ignored and the command is <resources>/backend/ade --shell', () => {
   // Catches: a packaged app that obeys the variable, or derives the path from the slug.
   const got = command({ packaged: true, resourcesPath: '/opt/x/resources', env: { ADE_SHELL_BACKEND: '["/bin/false"]' } });
   assert.deepEqual(got.argv, [path.join('/opt/x/resources', 'backend', 'ade'), '--shell']);
+});
+
+test('packaged on the third host the program is the product\'s slug, as the packaging names it; nowhere else', () => {
+  // Catches: a package of that host whose window looks for a program that is not in it, or the first's name moved.
+  const at = (host) => command({ packaged: true, resourcesPath: '/r', env: {}, host, slug: 'made' }).argv[0];  // there
+  assert.equal(at('windows'), path.join('/r', 'backend', 'made.exe'));       // the command a person types there
+  assert.equal(at('macos'), path.join('/r', 'backend', 'ade'));              // the first host's
+  assert.equal(at(undefined), path.join('/r', 'backend', 'ade'));            // no host named: the first
 });
 
 test('from source: the variable is a JSON array used exactly as given, nothing appended', () => {
@@ -48,11 +57,20 @@ test('from source with the variable unset, not JSON, not an array, empty or with
 });
 
 test('the backend is spawned with its words as given, its environment, and three pipes', () => {
-  // Catches: a shell: true spawn, a lost environment, or a standard input the backend refuses (not a pipe).
+  // Catches: a shell: true spawn, a lost environment, a standard input the backend refuses (not a pipe), or a console
+  // window of its own beside the app's on the third host.
   const child = new FakeChild();                                             // handed out
   const spawn = fakeSpawn(child);                                            // recorded
   new Backend({ argv: ['/b', '--x'], env: { A: '1' }, spawn, timers: new FakeClock(), onFirst() {}, onShow() {}, onEnd() {} }).start();
-  assert.deepEqual(spawn.calls, [{ file: '/b', args: ['--x'], options: { env: { A: '1' }, stdio: ['pipe', 'pipe', 'pipe'] } }]);
+  assert.deepEqual(spawn.calls, [{ file: '/b', args: ['--x'],
+    options: { env: { A: '1' }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true } }]);  // the shell's own folder
+});
+
+test('the backend stands in the folder it is given', () => {
+  // Catches: the folder dropped on the way, so that the child stands where the window was started from.
+  const spawn = fakeSpawn(new FakeChild());                                  // recorded
+  new Backend({ argv: ['/b'], env: {}, cwd: '/the/apps/own', spawn, timers: new FakeClock(), onFirst() {}, onShow() {}, onEnd() {} }).start();
+  assert.equal(spawn.calls[0].options.cwd, '/the/apps/own');                 // as given
 });
 
 test('a collaborator given as undefined takes its default (the real spawn, the real clock)', () => {
@@ -93,6 +111,26 @@ test('a first line that is not ADDRESS is passed over; the first ADDRESS loads',
   assert.deepEqual([heard.first, heard.ends], [[], []]);                     // nothing done
   child.out(`ADDRESS ${GOOD}\n`);                                            // the address
   assert.equal(heard.first[0][0], GOOD);                                     // loaded
+});
+
+test('NEED_YOU <n>: how many wait, as said; none once it has ended, however it ended', () => {
+  // Catches: another line taken for the number; the number of a backend that is gone left on the icon.
+  const { child, heard } = rig();                                            // started
+  child.out('NEED_YOU 2\nNEED_YOU\nNEED_YOU x\nNEED_YOU -1\n NEED_YOU 4\nLOSING 3\nNEED_YOU 1\n');
+  assert.deepEqual([heard.waits, heard.show], [[2, 1], 0]);
+  child.end(null, 'SIGKILL');                                                // it said no 0
+  assert.deepEqual(heard.waits, [2, 1, 0]);
+});
+
+test('LOSING <n>: whether its end would cost a session something: the last line counts, and nothing once it has ended', () => {
+  // Catches: a question for sessions that have come to rest; one about a backend that is gone; a word taken for a number.
+  const { backend, child, heard } = rig();                                   // started
+  assert.equal(backend.losing(), false);                                     // nothing said yet
+  child.out('LOSING 2\n'); assert.equal(backend.losing(), true);
+  child.out('LOSING\nLOSING none\nLOSING -1\nLOSING 0 \n'); assert.equal(backend.losing(), true);  // none of its own lines
+  child.out('LOSING 0\n'); assert.equal(backend.losing(), false);
+  child.out('LOSING 1\n'); child.end(0);
+  assert.deepEqual([backend.losing(), heard.show], [false, 0]);              // no line of these shows the window
 });
 
 for (const bad of ['https://example.org/', 'file:///x', 'http://127.0.0.1:1/a/b']) {
@@ -169,7 +207,7 @@ test('nothing for 60 s: the child is ended, then the message with the kept stand
   assert.equal(child.stdin.ended, true);                                     // ended politely first
   child.end(0);                                                              // it ends
   await settle();                                                            // said
-  assert.equal(heard.ends[0].kind, 'no-address');                           // the kind
+  assert.equal(heard.ends[0].kind, 'no-address');                            // the kind
   assert.match(words.noAddress('Made', 60, heard.ends[0].stderr), /no address within 60 s[\s\S]*reading the login shell/);
 });
 

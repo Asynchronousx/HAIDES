@@ -18,7 +18,9 @@ pytestmark = pytest.mark.browser                                             # c
 ROWS = """(() => [...document.querySelectorAll('#sessions .row')].filter((r) => !r.hidden).map((r) => {
   const s = window.__ade.state().rows.find((x) => x.key === r.dataset.key);
   return {key: r.dataset.key, still: r.classList.contains('still'), dot: r.querySelector('.dot').className,
-          words: r.querySelector('.words').textContent, orange: r.querySelector('.words').classList.contains('orange'),
+          words: ['.words', '.words-more'].map((part) => r.querySelector(part).textContent).join('')
+            + r.querySelector('.where-ends').textContent.slice(r.querySelector('.words').textContent ? 0 : 3),
+          orange: r.querySelector('.words').classList.contains('orange'),
           recorded: s.recorded, actions: s.actions}; }))()"""                 # each row as drawn and as pushed
 PANE = """(() => { const t = window.__ade.state().terminal;
   return {kind: t.kind, card: t.card && t.card.kind, need_you: window.__ade.state().need_you,

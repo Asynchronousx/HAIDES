@@ -16,7 +16,7 @@ from __future__ import annotations
 import json                                                                  # transcript lines
 from pathlib import Path                                                     # the app's folder
 
-from tests.usecases.changes_rig import TOOLS, edit                           # recorded line shapes, re-aimed
+from tests.usecases.changes_rig import TOOLS, answered, edit                 # recorded line shapes, re-aimed
 
 HOME = "/home/user"                                                          # the fake app's home (FIXTURE_HOME)
 FOLDER = f"{HOME}/strip"                                                     # the three rows' folder
@@ -67,8 +67,9 @@ def _answer(text: str) -> dict:
 
 
 def _talk(n: int) -> bytes:
-    """A subagent's transcript: a prompt and an edit in the folder."""
-    return _line(_prompt(f"made-up subtask {n}")) + _line(edit(f"{FOLDER}/sub/made_up_{n}.py", FOLDER))
+    """A subagent's transcript: a prompt, an edit in the folder and its answer."""
+    lines = _prompt(f"made-up subtask {n}"), *answered(edit(f"{FOLDER}/sub/made_up_{n}.py", FOLDER))  # as written
+    return b"".join(map(_line, lines))                                       # three lines
 
 
 def _conversations(reader, now: float) -> None:

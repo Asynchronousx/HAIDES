@@ -1,6 +1,8 @@
 'use strict';
 // `shell/backend.js` on a REAL child: the fake app in the shell's mode (`--scene whole --scene parent`), started
-// through the module over the check's own folders and an emptied environment, its whole tree recorded while it runs.
+// through the module over the check's own folders and an emptied environment, its whole tree recorded while it runs. The
+// fake app is the first system's (its terminals are); on another one the child is a server of Node's that speaks the
+// same lines (`../child_app.js`), and the whole app there is `tests/windows/lab_shell.py`'s and `tests/native`'s to start.
 const test = require('node:test');                                           // Node's own runner
 const assert = require('node:assert/strict');                               // exact comparisons
 const childProcess = require('node:child_process');                          // the real spawn
@@ -9,10 +11,12 @@ const http = require('node:http');                                           // 
 const os = require('node:os');                                               // a temporary folder
 const path = require('node:path');                                           // joined
 const { Backend } = require('../../backend');                                // under test
-const { alive, recorder } = require('../proc');                              // the process tree
+const { LISTED, alive, recorder } = require('../proc');                      // the process tree; whether this system is the first
 
 const REPO = path.resolve(__dirname, '..', '..', '..');                      // the repository's root
 const PY = path.join(REPO, '.venv', 'bin', 'python');                        // this tree's own interpreter
+const FAKE_APP = [PY, '-m', 'tests.fakes.app', '--scene', 'whole', '--scene', 'parent'];  // on the first system
+const NODES_OWN = [process.execPath, path.join(__dirname, '..', 'child_app.js')];  // on the others
 const NO_CLAUDE = '#!/bin/sh\necho \'a test tried to start claude: refused by the shell checks\' >&2\nexit 97\n';
 
 /**
@@ -41,14 +45,14 @@ function status(url) {
 
 test('a real fake app: a first address that answers; `address` gives another; the input closed ends it, code 0', async (t) => {
   // Catches: a module that works only on its fakes (pipes, lines and the polite end against the real backend's side).
-  assert.ok(fs.existsSync(PY), `this tree's interpreter: ${PY}`);            // the check needs it
+  assert.ok(!LISTED || fs.existsSync(PY), `this tree's interpreter: ${PY}`);  // the check needs it
   const { root, env } = ownEnv();                                            // the check's own
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));          // removed after
   const firsts = [];                                                         // the window's load
   const ends = [];                                                           // ends not asked for
   let shown = 0;                                                             // later addresses
   const backend = new Backend({
-    argv: [PY, '-m', 'tests.fakes.app', '--scene', 'whole', '--scene', 'parent'], env,
+    argv: LISTED ? FAKE_APP : NODES_OWN, env,
     spawn: (file, args, options) => childProcess.spawn(file, args, { ...options, cwd: REPO }),  // the root's modules
     onFirst: (url) => firsts.push(url), onShow: () => { shown += 1; }, onEnd: (end) => ends.push(end),
   });

@@ -12,13 +12,13 @@
 // in four states (`in`, `shown`, `out`, `gone`); the pointer back during the out turns it back from where it is. Another
 // edge, a panel opened, the setting turned off, a region shown for real end a peek at once; under reduced motion
 // nothing moves. Over a panel already open only the left edge opens: the list, from which a row is pressed.
-// The key menu's grip (`js/menu_grip`, drawn while the person's setting hides the menu) opens the lower edge's peek at
-// once, with no rest and whatever the setting «Edge peek» says: it is the menu's own way back; the peek then closes as
-// any other, a moment after the pointer left it.
+// The lower edge is wider in the pane: the margin under its last line of text belongs to it (`FOOT_PX`), so that a pointer
+// need not touch the window's very edge, where a desktop has its dock or its own hold on the window's size.
 import { sendCommand } from "./api.js";                              // the one way out: the right edge's read
 import * as filepane from "./filepane.js";                          // draws the file a fold put away
 
 const ZONE_PX = 2;                                                   // within this of an edge, the pointer is at it
+const FOOT_PX = 8;                                                   // and of the lower one in the pane, in the 100 % scale
 const REST_MS = 300;                                                 // resting this long at an edge opens its region
 const LEAVE_MS = 300;                                                // out of the peek this long, it closes
 const REGIONS = { left: "bar", bottom: "keymenu", right: "filepane" };  // edge → region id
@@ -28,6 +28,7 @@ const IN = "peek-in", OUT = "peek-out";                              // the two 
 const MOTION_MS = 150, MARGIN_MS = 250;                              // a slide's length; how late its end may come
 const $ = (side) => document.getElementById(REGIONS[side]);          // an edge's region
 let on = false;                                                      // the setting as pushed (nothing before a state)
+let foot = FOOT_PX;                                                  // the lower edge's zone in the pane, in window pixels
 let panelOpen = false;                                               // a panel takes the centre in this page
 let open = null;                                                     // the edge whose region is shown, or null
 let resting = null;                                                  // {side, timer}: the edge the pointer rests at
@@ -68,19 +69,8 @@ export function mount() {
 export function render(state) {
   const was = on;                                                    // the setting as last pushed
   on = state.settings.values.edge_peek === "on";                     // `on` at a first start
-  if (was && !on) shut();                                            // turned off: nothing stays shown (the grip's
-                                                                     // peek, opened with the setting off, stays)
-}
-
-/**
- * The key menu's grip: show the menu as the lower edge's peek, at once, whatever the setting says; not over an open
- * panel (no edge but the left opens there; the grip is not drawn then), and not when the menu is shown or peeked
- * already.
- */
-export function peekMenu() {
-  if (panelOpen || !$("bottom").hidden || open === "bottom") return;  // a panel; shown for real; peeked already
-  stopResting();                                                     // nothing else opens from here
-  show("bottom");                                                    // over the centre, sliding in
+  foot = FOOT_PX * (Number(state.settings.vars["--zoom"]) || 1);     // as large as the page is drawn
+  if (was && !on) shut();                                            // turned off: nothing stays shown
 }
 
 /**
@@ -273,9 +263,21 @@ function edgeAt(p) {
   const at = {                                                       // within the zone of each edge
     left: p.x < ZONE_PX && under,                                    // the first two columns of pixels
     right: p.x >= window.innerWidth - ZONE_PX && under,             // the last two
-    bottom: p.y >= window.innerHeight - ZONE_PX,                    // the last two rows
+    bottom: p.y >= window.innerHeight - ZONE_PX || atFoot(p),       // the last two rows, or the pane's margin
   };
   return CORNER_FIRST.find((side) => at[side] && can(side)) || null;  // the first that may open
+}
+
+/**
+ * Whether the pointer is in the margin under the pane's last line of text. The session alone has none: its text goes to
+ * the window's edge.
+ * @param {{x: number, y: number}} p the pointer
+ * @returns {boolean} in it
+ */
+function atFoot(p) {
+  if (p.y < window.innerHeight - foot || document.getElementById("app").hasAttribute("data-alone")) return false;
+  const pane = document.getElementById("pane").getBoundingClientRect();  // read only when the pointer is that low
+  return p.x >= pane.left && p.x < pane.right && p.y < pane.bottom;  // its columns; nothing of ours under it
 }
 
 /**

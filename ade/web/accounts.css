@@ -1,0 +1,115 @@
+/*
+  The box under the person icon of the top bar (js/account_box): the accounts, an account's own view (js/accounts_menu),
+  and the form that adds one (js/account_form). Linked after clis.css, whose signs stand in it.
+*/
+
+/* The box: fixed under the icon (the module writes its top, the icon's bottom plus `--s6`, and its right, the icon's
+   right edge), over the page's layers (the scroll thumbs stand at 30), framed as the page's lists are: the ground, one
+   line, the page's corner, no shadow. Its width is its own measure; a narrow window keeps 12 px on each side, and in a
+   low one the box ends 12 px over the window's edge and scrolls, the lit line always in sight. */
+#tb-menu {
+  position: fixed;
+  z-index: 40;
+  width: var(--account-menu);
+  max-width: calc(100vw - 2 * var(--s12));
+  max-height: calc(100vh - var(--topbar) - 2 * var(--s12) - 2px);  /* its own sides and lines are 14 px */
+  padding: var(--s6) 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--ground);
+  outline: none;
+  white-space: normal;
+}
+/* Its lines: the head (the method strong, the state dim), those that a press or ↵ runs (one raised at most: the one
+   lit, by the pointer or by the keys; in a form the one under the pointer, while the keys stay in the field), the
+   address once asked (text that can be selected), a rule, a dim note that wraps, and a refusal in the problem colour
+   (style.css's `.problem`, not drawn while empty). */
+#tb-menu .tb-menu-head { display: flex; gap: var(--s10); padding: var(--s6) var(--s14); }
+#tb-menu .tb-menu-strong { font-weight: var(--weight-strong); }
+#tb-menu .tb-menu-line { padding: var(--s6) var(--s14); cursor: pointer; }
+#tb-menu .tb-menu-line:is(.lit, .raised), #tb-menu[role="dialog"] .tb-menu-line:hover { background: var(--raised); }
+#tb-menu .tb-menu-address { padding: var(--s6) var(--s14); overflow-wrap: anywhere; user-select: text; }
+#tb-menu .tb-menu-rule { height: 1px; margin: var(--s6) 0; background: var(--line); }
+#tb-menu .tb-menu-note, #tb-menu .tb-menu-said { padding: var(--s2) var(--s14) var(--s6); }
+#tb-menu .tb-menu-note { text-wrap: pretty; }  /* its last line never one word alone */
+#tb-menu .tb-menu-head .tb-menu-end { margin-left: auto; }
+/* What stands in an account's own view begins where the accounts' names do, after the signs' column. */
+#tb-menu:has(> .tb-menu-foot) > :is(.loading, .tb-menu-head, .tb-menu-line:not(.tb-menu-row, .account),
+  .tb-menu-address, .tb-menu-name) {
+  padding-left: calc(2 * var(--s14) + var(--s10)); }
+#tb-menu > .loading { padding: 0 var(--s14); }  /* an account's first answer awaited (loading.css) */
+
+/* A line of the list: a column for the CLI's sign (clis.css) or the tick, its name, cut where it is too long, what is
+   said of it, dim, then `add` and the three dots, each in a column of its own from line to line. The name's
+   part reaches to `add` or the dots, which reach 6 px beyond their words, and all of them to the line's edges. A
+   line that stands for a CLI alone (`still`) is no control. */
+#tb-menu .tb-menu-row { display: flex; align-items: center; padding: 0; }
+#tb-menu .tb-menu-main { display: flex; flex: 1; align-items: center; gap: var(--s10); min-width: 0;
+  padding: var(--s6) var(--s6) var(--s6) var(--s14); }
+#tb-menu .tb-menu-main:last-child { padding-right: var(--s14); }
+#tb-menu .tb-menu-col { display: inline-flex; flex: none; align-items: center; justify-content: center;
+  width: var(--s14); height: var(--s14); }
+#tb-menu .tick .icon { flex: none; --sign: var(--s12); color: var(--accent-word); }
+#tb-menu .tb-menu-part { flex: none; padding: var(--s6); color: var(--dim); cursor: pointer; }
+#tb-menu .tb-menu-part:last-child { padding-right: var(--s14); }
+#tb-menu .tb-menu-hold { margin: 0 var(--s14) 0 var(--s6); }
+#tb-menu .tb-menu-hold, #tb-menu .tb-menu-part .icon { flex: none; width: var(--s16); height: var(--s16); }
+#tb-menu .tb-menu-part .icon { display: block; }
+
+/* What a first press says, under its account (menu.css): from where the names begin. */
+#tb-menu .said-under { padding-left: calc(2 * var(--s14) + var(--s10)); }
+
+/* What stays at the lower edge while the lines over it scroll: the last line, and the one that says what a press does,
+   cut and never wrapped in the list, two lines high at least under an account's acts, so that nothing moves. The box's
+   own room under it is the foot's. */
+#tb-menu:has(> .tb-menu-foot) { padding-bottom: 0; }
+#tb-menu .tb-menu-foot { position: sticky; bottom: 0; padding-bottom: var(--s6); background: var(--ground); }
+#tb-menu .tb-menu-hint.one { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tb-menu .tb-menu-hint.own { min-height: calc(2 * var(--line-height)); }
+
+/* The head of an account's own view: the chevron that leads back, an icon as every other, then its name. The form's
+   lines of CLIs have the same shape. */
+#tb-menu .account { display: flex; align-items: center; gap: var(--s10); }
+#tb-menu .tb-menu-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tb-menu .tb-menu-end { flex: none; margin-left: auto; color: var(--dim); }
+#tb-menu .account .icon { flex: none; }
+#tb-menu .account .icon:last-child { --sign: var(--s12); margin-left: auto; color: var(--dim); }
+#tb-menu .account .tb-menu-end + .icon:last-child { margin-left: calc(var(--s8) - var(--s10)); }  /* 8 after them */
+
+/* The form: a button for each CLI, as the panels' choices (panel.css), wrapping; the field for a name, 32 px, its line
+   the panels' fields'; the act filled as every panel's, its key before its word. Where the keys are, one line says it:
+   the field's, or the chosen button's (accent.css). */
+#tb-menu .tb-menu-clis { display: flex; flex-wrap: wrap; gap: var(--s8); padding: var(--s6) var(--s14); outline: none; }
+#tb-menu .account + .tb-menu-clis { padding-top: var(--s12); }  /* their edge clear of the open session's bar's line */
+#tb-menu .tb-menu-name { padding: var(--s6) var(--s14); }
+#tb-menu .tb-menu-field {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--field);
+  padding: 0 var(--s12);
+  border: 1px solid var(--dim);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}
+#tb-menu .tb-menu-field::placeholder { color: var(--dim); }
+#tb-menu .tb-menu-act { padding: var(--s4) var(--s14) var(--s6); }
+#tb-menu .tb-menu-act .act { margin: 0; white-space: pre; }
+
+/* How a CLI that is not here is got (js/account_install): its sign and name with the link to its maker's page, then its
+   install line, each word whole and an address in whole parts, with the copy at its right, in the accent for a moment
+   once it was copied. */
+#tb-menu .tb-menu-line.still { cursor: default; }
+#tb-menu .install { display: flex; align-items: flex-start; gap: var(--s10); padding-top: 0; }
+#tb-menu .tb-menu-command { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#tb-menu .install .icon { flex: none; --sign: var(--s12);
+  margin-top: calc((var(--line-height) - var(--s12)) / 2); color: var(--dim); }  /* the middle of the first line */
+#tb-menu .install .icon[data-icon="check"] { color: var(--accent-word); }
+
+/* The way out of a CLI's sign-in, at the end of the pane's line over it: New session's `esc cancel`, on a line of text.
+   Its box is taller than its words, and moves nothing. */
+.term-note .act { min-height: 0; margin: calc(-1 * var(--s4)) 0; padding: var(--s4) 0; }

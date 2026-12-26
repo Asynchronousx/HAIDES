@@ -67,7 +67,7 @@ def test_an_entry_left_hidden_or_lost_gives_nothing():
     rows = [background("0000000a", 0xA2), background("0000000c", 0xC2)]     # their short ids, new conversations
     out = read(rec, rows, claimed=frozenset(row.key for row in rows))        # own by another claim
     assert named(out, 0xA2) == (OPEN, None, None) and named(out, 0xC2) == (OPEN, None, None)
-    assert named(out, 0xC) == (LOST, LABEL, PIN)                             # it gave nothing: its pin stays
+    assert named(out, 0xC) == (HIDDEN, LABEL, None)                          # no row can draw it: in the history
 
 
 def test_a_conversation_with_its_own_entry_keeps_its_own_label_and_pin():
@@ -82,9 +82,20 @@ def test_of_two_entries_left_on_the_same_row_the_one_listed_last_gives():
     # Catches: the older name of a row taken over the one the person saw last, or both entries' pins moved.
     rec = record_of(left(0xA, "background", short="0000000a", label="old one", pinned=NOW - 40, listed=NOW - 20),
                     left(0xB, "background", short="0000000a", label="new one", pinned=NOW - 30, listed=NOW - 9))
-    out = read(rec, [background("0000000a", 0xC)], first=True)              # lost, not hidden: the pins visible
+    out = read(rec, [background("0000000a", 0xC)], first=True)
     assert named(out, 0xC) == (OPEN, "new one", NOW - 30)                    # the one listed last gave
-    assert named(out, 0xB) == (LOST, "new one", None) and named(out, 0xA) == (LOST, "old one", NOW - 40)
+    assert named(out, 0xB) == (HIDDEN, "new one", None) and named(out, 0xA) == (HIDDEN, "old one", None)
+
+
+def test_a_conversation_whose_row_runs_another_one_is_in_the_history_also_when_an_older_program_left_it_lost():
+    # Catches: a conversation in neither list nor history, for its row is drawn with the one that followed it (0.1.1
+    # kept it lost when the `/clear` came while the app was closed); one that is merely asleep taken for it.
+    rec = record_of(left(0xA, "background", LOST, short="0000000a"), left(0xD, "background", LOST, short="0000000d"),
+                    left(0xB, "background", short="0000000a", label="now", pinned=None))
+    rows = [background("0000000a", 0xB)]                                     # the row, and what it has run since
+    out = read(rec, rows)
+    assert named(out, 0xA)[0] == HIDDEN and named(out, 0xB)[0] == OPEN
+    assert named(out, 0xD)[0] == LOST and [entry.id for entry in record.drawn(out, rows)] == ["0000000d"]
 
 
 def test_one_entry_left_gives_once_to_the_first_row_listed():
@@ -118,7 +129,7 @@ def test_the_first_read_after_a_start_carries_for_a_background_row_and_draws_not
     rec = record_of(left(0xA, "background", short="0000000a"))               # open when the app stopped
     rows = [background("0000000a", 0xA2)]                                    # a new conversation on its short id
     out = read(rec, rows, first=True)                                        # the first whole read
-    assert named(out, 0xA2) == (OPEN, LABEL, PIN) and named(out, 0xA) == (LOST, LABEL, None)
+    assert named(out, 0xA2) == (OPEN, LABEL, PIN) and named(out, 0xA) == (HIDDEN, LABEL, None)
     assert record.drawn(out, rows) == ()                                     # its key is the listed row's
 
 

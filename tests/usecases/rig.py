@@ -42,12 +42,15 @@ class Rig:
     `log`, `browser`, `file_manager`, `default_app`, `transcripts_reader` are the fakes themselves."""
 
     def __init__(self, root: Path, entries: "list[dict] | None" = None, claim=None, record=None, diff_seen=None,
-                 forks=KEPT, ready=None):
+                 forks=KEPT, ready=None, held=None, parent=None, host=None):
         """Build everything; nothing is read or started (as `launcher.build`). `entries` replaces the fixture's;
         `claim` the fakes' claim policy (`model.own.claimed`: the real rule), `record` the fake `record.json` (two
         starts over one file); both of the own rule. `diff_seen` replaces the fake `diff_seen.json` (two starts over
         one file, or the real store in the test's folder). `forks` replaces the fake job files (None: no source), set only when given.
-        `ready` replaces the fake `ready.json` (two starts over one file, or the real store in the test's folder)."""
+        `ready` replaces the fake `ready.json` (two starts over one file, or the real store in the test's folder).
+        `held` gives, from these adapters, what the CLIs that a file describes need (None: there is none of them).
+        `parent` is the fake process that makes the windows (None: there is none). `host`: the system it stands on, when
+        it is not the first."""
         self.ptys: list[FakePty] = []                                        # every pty made, in order
         adapters = fake_adapters(root)                                       # one fake per adapter
         adapters.new_pty = self._new_pty                                     # kept as they are made
@@ -55,6 +58,9 @@ class Rig:
         adapters.record = adapters.record if record is None else record      # a file another start wrote
         adapters.diff_seen = adapters.diff_seen if diff_seen is None else diff_seen  # the case's own store
         adapters.ready = adapters.ready if ready is None else ready          # the case's own `ready.json`
+        adapters.parent = parent                                             # the window's process; None: a browser
+        adapters.host = adapters.host if host is None else host              # whose rules hold
+        adapters.held = None if held is None else held(adapters)             # the described CLIs' own
         if forks is not KEPT:                                                # the case's own job files, or none
             adapters.forks = forks                                           # the forks' parents
         if entries is not None:                                              # the case's own list
@@ -105,8 +111,8 @@ class Rig:
         return page, sink                                                    # for the test
 
     async def settle(self) -> None:
-        """Let tasks the loop holds run (a few turns, no time passes on the fake clock)."""
-        for _ in range(5):                                                   # enough for a chain of awaits
+        """Let tasks the loop holds run (some turns, no time passes on the fake clock)."""
+        for _ in range(40):                                       # enough for a chain of tasks that wait in a row
             await asyncio.sleep(0)                                           # one turn
 
 

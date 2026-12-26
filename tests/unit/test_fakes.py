@@ -5,8 +5,8 @@ import inspect                                                               # a
 
 import pytest                                                                # an expected refusal
 
-from ade.adapters.claude_cli import CommandLine                              # a line to redact
 from ade.adapters.log import LogFieldError                                   # the refusal
+from ade.model.command_line import CommandLine                               # a line to redact
 from tests.fakes.browser import FakeBrowser                                  # under test
 from tests.fakes.claude_cli import FakeClaudeCli                             # under test
 from tests.fakes.clock import FakeClock                                      # under test
@@ -88,13 +88,15 @@ STAGE_2_ADAPTERS = {"clock": "Clock", "env": "Env", "log": "Log", "browser": "Br
                     "git_reader": "GitReader", "fs_reader": "FsReader", "fs_watch": "FsWatch",
                     "highlighter": "Highlighter", "font_lister": "FontLister",
                     "terminal_profiles": "TerminalProfiles"}                 # module → its one class, written out
+CLAUDES = {"claude_cli": "claude.cli", "transcript_reader": "claude.transcript_reader"}  # behind the port: a fake's
+                                                                             # name → its adapter's
 
 
 @pytest.mark.parametrize("module,name", sorted(STAGE_2_ADAPTERS.items()))
 def test_every_adapter_of_stage_2_has_a_fake(module, name):
     """`tests/fakes/<module>.py` holds a class whose `ADAPTER` is the adapter's class (the signature check of
     `tests/test_contracts.py` then covers it). Would catch: a use case with an adapter it cannot fake."""
-    adapter = getattr(importlib.import_module(f"ade.adapters.{module}"), name)  # the real class
+    adapter = getattr(importlib.import_module(f"ade.adapters.{CLAUDES.get(module, module)}"), name)  # the real class
     fakes = [cls for _, cls in inspect.getmembers(importlib.import_module(f"tests.fakes.{module}"), inspect.isclass)
              if getattr(cls, "ADAPTER", None) is adapter]                    # the classes standing for it
     assert len(fakes) == 1, f"tests/fakes/{module}.py: {fakes}"              # exactly one
@@ -106,7 +108,7 @@ def test_the_fake_app_runs_on_fakes_alone(tmp_path):
     real classes. Would catch: the fake app running git, a pty or a watcher on the real disk."""
     adapters = fake_adapters(tmp_path)                                       # built, nothing started
     built = {field: getattr(adapters, field) for field in adapters.__dataclass_fields__
-             if field not in ("port", "window", "parent")}                   # adapters; two run options aside; no parent
+             if field not in ("port", "window", "parent", "host", "held")}   # adapters; three values aside; no parent
     real = sorted(field for field, value in built.items()
                   if not type(value if field != "new_pty" else value()).__name__.startswith("Fake"))
     assert real == ["control", "peer"]                                       # the control file, the tables' reader
@@ -115,3 +117,6 @@ def test_the_fake_app_runs_on_fakes_alone(tmp_path):
     assert adapters.window is True                                           # a run option: a window, unless a scene
                                                                              # says none
     assert adapters.parent is None                                           # no shell's parent unless a scene sets one
+    assert adapters.held is None                                             # no CLI is described unless a test does
+    assert adapters.host == "linux"                                          # the first system's paths and keys, wherever
+                                                                             # the tests run

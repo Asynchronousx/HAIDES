@@ -28,6 +28,9 @@ ALLOWED: "dict[str, dict[str, str]]" = {
         "ade/adapters/macos/default_app.py#_head:os.open": "the first host's read-only open (`O_RDONLY | "
             "O_NONBLOCK`), for the first bytes of a file that is opened or refused by what it is; the matcher reads "
             "every `os.open` as a write",
+        "ade/adapters/macos/files.py#_spelled:os.open": "a read-only open (`O_RDONLY | O_DIRECTORY`) of a folder, whose "
+            "path the system then says: nothing is written, and nothing in it is read; the matcher reads every `os.open` "
+            "as a write",
         "ade/adapters/fs_reader.py#_read:os.open": "a read-only open (`O_RDONLY | O_NONBLOCK`) of a file to show, so "
             "that a pipe swapped in after a look never blocks the worker; the open file is looked at, then read; the "
             "matcher reads every `os.open` as a write",
@@ -39,6 +42,10 @@ ALLOWED: "dict[str, dict[str, str]]" = {
             "child (task 22d425, as the terminal's); the matcher reads `x.open(<non-literal>)` as a file opened",
         "ade/usecases/shell_tab.py#TabShells._start:pty.open": "`Pty.open(argv, cwd, env, cols, rows)` starts the "
             "Shell tab's child (as the drawer's and the terminal's); the matcher reads `x.open(<non-literal>)` as a file opened",
+        "ade/usecases/held_view.py#HeldView.start:self._pty.open": "`Pty.open(argv, cwd, env, cols, rows)` starts the "
+            "program of a session the backend keeps open; the matcher reads `x.open(<non-literal>)` as a file opened",
+        "ade/usecases/overheard.py#Overheard.open:self._pty.open": "`Pty.open(argv, cwd, env, cols, rows)` starts the "
+            "program of a CLI that is checked; the matcher reads `x.open(<non-literal>)` as a file opened",
         "ade/cli/ade.py#_open:_OPENER.open": "`OpenerDirector.open(request, timeout=…)` is the client's one HTTP "
             "request to the loopback, through its own opener (no proxy, no redirect) kept local to that call "
             "(stage 4's integration, item A); the matcher reads `timeout=` as a keyword `Path.open` does not take",
@@ -46,6 +53,19 @@ ALLOWED: "dict[str, dict[str, str]]" = {
     "page": {
         "ade/web/vendor/": "xterm.js and its fit addon as their tarballs ship them, pinned by checksum in VENDOR.md; "
                            "outside the guard's rules (plan §2)",
+    },
+    "sheet-value": {
+        "ade/web/switcher.css#animation: switch-open 90ms steps(3)": "the Ctrl+Tab box comes in three steps, as the "
+            "cells it is drawn in: its own drawing, picked on pictures, and nothing else moves so",
+        "ade/web/switcher.css#transition: opacity 110ms, display 110ms allow-discrete, inset 0s 110ms, width 0s 110ms, "
+            "max-height 0s 110ms": "the same box goes softly and a little sooner than anything else, so that the session "
+            "behind it is there when the keys are let go; and where it stood, though the gate round it is gone at once",
+        "ade/web/switcher.css#animation: switch-cell 1ms step-start backwards": "one cell of its trail: a step, no time",
+        "ade/web/switcher.css#animation-delay: calc(var(--n) * 5ms)": "each cell of its trail 5 ms after the one before",
+        "ade/web/order.css#animation: drag-lands var(--drag-join) linear": "a session that joins a group fills the line "
+            "at one pace, for as long as js/drag_motion's own table says",
+        "ade/web/order.css#filter: drop-shadow(0 var(--s4) var(--s8) color-mix(in srgb, var(--ground) 40%, black))":
+            "the shade under a session held in the hand is darker than any ground of a palette",
     },
     "build-tag": {
         "docs/diary/": "the build's diary, kept as it was written at the time; it is not part of the exported tree",

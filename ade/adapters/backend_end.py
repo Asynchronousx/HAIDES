@@ -5,7 +5,8 @@ leaves every session running.
 The two proofs, before any signal: the backend answers its control file's token (`proof`, asked by the
 caller through the client: a pid reused by another program cannot hold the token), and the process's command line,
 read from `/proc/<pid>/cmdline` split on NUL (the arguments' own boundaries, which `ps -o args=` loses), is a Python
-interpreter running `-m ade`, or the console script `haides`, with nothing after but `--no-window` (`is_backend`). The
+interpreter running `-m ade`, or the console script `haides`, with nothing after but `--no-window` (`is_backend`). A
+window's backend (`--shell`) is refused in words of its own (`refused`): the window would be left without one. The
 process is held by a pidfd from before the proofs to the signal, so its number cannot pass to another process in
 between; a system with no pidfd gets `os.kill`. `tests/unit/test_one_signal.py` pins both calls to this module.
 """
@@ -25,6 +26,7 @@ from ade.adapters.control_file import ControlFile                            # w
 PROGRAM = ("-m", "ade")                                                      # what the interpreter runs
 SCRIPT = "haides"                                                            # or the console script, by its name
 FLAGS = ("--no-window",)                                                     # all that may follow either
+WINDOW = "--shell"                                                           # what follows a window's backend, packaged or not
 END_S, PAUSE_S = 10.0, 0.05                                                  # the bound of the wait; a pause in it
 MAX_BYTES = 64 * 1024                                                        # a command line, read whole
 _PYTHON = re.compile(r"python[0-9.]*")                                       # `python`, `python3`, `python3.14`
@@ -46,6 +48,14 @@ def is_backend(argv: Sequence[str], program: Sequence[str] = PROGRAM) -> bool:
     return rest in ((), FLAGS)                                               # the backend alone, or with no window
 
 
+def refused(pid: int, argv: Sequence[str]) -> str:
+    """Why the process that holds the token gets no signal, for the person: it is the backend of a window, which ends
+    with the app around it and not before, or it is no backend that runs by itself."""
+    if argv and argv[-1] == WINDOW:                                          # whichever program it is: it answered the token
+        return f"the backend runs in the app's window (process {pid}); quit the app to end it: nothing was sent"
+    return f"process {pid} is not haides's backend: nothing was sent"        # an editor, a client, a number passed on
+
+
 class BackendEnd:
     """Ends the backend a control file names, after its two proofs."""
 
@@ -64,14 +74,15 @@ class BackendEnd:
             if not proof():                                                  # the token unanswered
                 raise ValueError("the backend did not answer its control file's token: nothing was sent")
             if not self._gone(pid, held):                                    # it has not ended by itself meanwhile
-                if not is_backend(self._command_line(pid), self._program):   # another program holds it
-                    raise ValueError(f"process {pid} is not haides's backend: nothing was sent")
+                argv = self._command_line(pid)                               # as it was started
+                if not is_backend(argv, self._program):                      # a window's, or another program holds it
+                    raise ValueError(refused(pid, argv))                     # which of the two
                 self._term(pid, held)                                        # the one signal
             return await self._ended(pid, held, control)                     # bounded
         finally:
-            self._release(held)                                              # released
+            self._release(held)                                              # whatever happened
 
-    # The host's four steps: the second host's half (`adapters/macos/backend_end`) gives its own.
+    # ---- the host's own steps: the second host's half (`macos/backend_end`) gives its own for each ----------------------
     def _hold(self, pid: int) -> int | None:
         """The process held from before the proofs to the signal: a pidfd, or None (none here, or gone already)."""
         return _pidfd(pid)                                                   # Linux 5.3 and later

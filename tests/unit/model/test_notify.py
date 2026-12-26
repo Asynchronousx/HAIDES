@@ -1,14 +1,17 @@
 """`model/notify`: which desktop notifications a poll gives, from the rows of the last
 whole poll and of this one, compared by their words as `model.session.state_words` gives them. «needs you» for a
 background row whose words are orange now and were not (or that was not listed); «finished» for one listed at both
-polls whose words went from «working» to «your turn»; nothing at the first poll, for an interactive row, or for a row
+polls whose words went from «working» to «your turn» or «at rest»; «failed» for one that worked or waited
+and failed; nothing at the first poll, for an interactive row, or for a row
 that left the list; the setting lets through none, «needs you» only, or both. One table, each line a pair of polls;
 every expected value is written out here, never produced by the code under test.
 """
+from dataclasses import replace                                              # a row said otherwise
+
 import pytest                                                                # tables of cases
 
 from ade.model import notify                                                 # under test
-from ade.model.session import row_from_entry                                 # a row as the list gives it
+from ade.model.claude.entry import row_from_entry                            # a row as the list gives it
 
 NO = object()                                                                # a field left out of the entry
 WORKING = {"state": "working", "status": "busy"}                             # «working»
@@ -16,6 +19,8 @@ APPROVAL = {"state": "blocked", "status": "waiting", "waitingFor": "permission p
 QUESTION = {"state": "blocked", "status": "waiting", "waitingFor": "input needed"}  # «asks a question»
 NEEDS_YOU = {"state": "blocked", "status": "idle"}                           # «needs you»
 YOUR_TURN = {"state": "done", "status": "idle"}                              # «your turn»
+QUIET = {"state": "working", "status": "idle"}                               # «at rest», and it may go on by itself
+FAILED = {"state": "failed", "pid": NO}                                      # «failed», no process
 STOPPED = {"state": "stopped", "pid": NO}                                    # «stopped», no process
 
 
@@ -26,6 +31,11 @@ def row(key: str = "0000000a", name=NO, cwd: str = "/home/user/project-1", **sta
              "sessionId": f"00000000-0000-4000-8000-{key:0>12}", "name": f"made-up {key}" if name is NO else name,
              **state}                                                        # the fixture's field order
     return row_from_entry({k: v for k, v in entry.items() if v is not NO and v is not None})  # absent when left out
+
+
+def told(key: str, state: str):
+    """A row of a CLI that says in its terminal what it does: `idle`, as some end a turn; `open`: nothing."""
+    return replace(row(key, **YOUR_TURN), state=state, status=None)
 
 
 def interactive(**state):
@@ -49,6 +59,21 @@ CASES = [  # (rows of the last whole poll, or None; rows now; setting) → [(kin
      [row(A, **APPROVAL)], [row(A, **QUESTION)], "all", []),
     ("working → your turn gives «finished»",
      [row(A, **WORKING)], [row(A, **YOUR_TURN)], "all", [("finished", A)]),
+    ("working → at rest gives «finished»: the word is its CLI's own",
+     [row(A, **WORKING)], [told(A, "idle")], "all", [("finished", A)]),
+    ("working → open gives nothing: nobody knows",
+     [row(A, **WORKING)], [told(A, "open")], "all", []),
+    ("working → quiet at work gives nothing: it may go on by itself",
+     [row(A, **WORKING)], [row(A, **QUIET)], "all", []),
+    ("needs approval → at rest gives nothing: a person answered it so",
+     [row(A, **APPROVAL)], [told(A, "idle")], "all", []),
+    ("working or waiting → failed gives «failed»",
+     [row(A, **WORKING), row(B, **APPROVAL)], [row(A, **FAILED), row(B, **FAILED)], "all",
+     [("failed", A), ("failed", B)]),
+    ("your turn → failed gives nothing: no turn was under way",
+     [row(A, **YOUR_TURN)], [row(A, **FAILED)], "all", []),
+    ("needs over a failed turn: nothing",
+     [row(A, **WORKING)], [row(A, **FAILED)], "needs", []),
     ("working → needs approval gives «needs you» and no «finished»",
      [row(A, **WORKING)], [row(A, **APPROVAL)], "all", [("needs", A)]),
     ("your turn → your turn gives nothing",
@@ -85,6 +110,12 @@ def test_the_events_of_a_pair_of_polls(before, now, setting, expected):
     assert [(kind, r.key) for kind, r in notify.changes(last, now, setting)] == expected
 
 
+def test_one_that_says_nothing_for_a_while_is_told_when_its_end_is_known():
+    # Catches: the end of a turn that is told to nobody because the CLI took back its words for a moment.
+    kept = notify.words_of([told(A, "open")], notify.words_of([row(A, **WORKING)]))  # between the two
+    assert [kind for kind, _ in notify.changes(kept, [told(A, "idle")], "all")] == ["finished"]
+
+
 def test_words_of_keeps_each_rows_words_by_its_key():
     # Catches: a snapshot keyed by place (a new row on top would shift every comparison) or holding the rows' raw state.
     kept = notify.words_of([row(A, **WORKING), row(B, **APPROVAL)])          # two rows
@@ -93,13 +124,15 @@ def test_words_of_keeps_each_rows_words_by_its_key():
 
 def test_the_event_says_the_name_and_the_rows_second_line():
     # Catches: a notification that says nothing of which session, quotes its conversation, or names a row otherwise
-    # than the list does (its name, else its folder's name).
+    # than the list does (its name, else the first signs of its id, and then its folder too).
     named = notify.event("1800000000000-1", "needs", row(A, **APPROVAL))     # a row with a name
-    assert named == {"number": "1800000000000-1", "kind": "needs", "key": A, "title": "made-up 0000000a needs you",
-                     "body": "project-1 · needs approval"}
+    assert named == {"number": "1800000000000-1", "kind": "needs", "key": A, "name": "made-up 0000000a",
+                     "title": "made-up 0000000a needs you", "body": "project-1, needs approval"}
+    rests, failed = notify.event("1", "finished", told(A, "idle")), notify.event("2", "failed", row(A, **FAILED))
+    assert (rests["body"], failed["title"]) == ("project-1, your turn", "made-up 0000000a failed")
     bare = notify.event("1800000000000-2", "finished", row(B, name=None, cwd="/home/user/billing", **YOUR_TURN))
-    assert bare == {"number": "1800000000000-2", "kind": "finished", "key": B, "title": "billing finished",
-                    "body": "billing · your turn"}
+    assert bare == {"number": "1800000000000-2", "kind": "finished", "key": B, "name": "0000000b in billing",
+                    "title": "0000000b in billing finished", "body": "billing, your turn"}
 
 
 def test_a_number_is_the_first_instant_and_the_count():

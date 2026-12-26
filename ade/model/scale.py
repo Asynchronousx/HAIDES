@@ -25,9 +25,12 @@ MEASURES: Mapping[str, int] = {                                              # n
     "--bar-min": 240, "--bar-max": 360,
     # The other lengths the sheets draw, one name each.
     "--icon": 16,                                                            # a small control's icon
+    "--bar-sign": 12,                                                        # a sign in a bar of the window: a head's
+                                                                             # words are 13 px there (the labels 14), never smaller
     "--hint": 20,                                                            # the line of `… n more`
     "--dline": 19,                                                           # a line of a file or a diff
-    "--branch-icon": 14,                                                     # the branch's icon beside Files
+    "--card-sign": 25,                                                       # the sign over a card's words: one of the
+                                                                             # sizes the family is drawn in
     "--strip": 34,                                                           # the subagent strip's height
     "--strip-entry": 26,                                                     # an entry of the strip
     "--strip-list": 320,                                                     # the strip's list, at least
@@ -43,12 +46,12 @@ MEASURES: Mapping[str, int] = {                                              # n
     "--about-mark": 56,                                                      # the mark's box in the About panel
     "--wordmark": 17,                                                        # the wordmark's height: capitals of 14 px
     "--card-mark": 56,                                                       # the empty pane's mark box
-    "--first-mark": 64,                                                      # the first start's mark box
-    "--first-wordmark": 19,                                                  # the first start's wordmark: capitals of 15 px
+    "--first-mark": 128,                                                     # the first start's mark box
+    "--first-wordmark": 22,                                                  # the first start's wordmark: capitals of 18 px
     "--start-column": 416,                                                   # the start card's actions: their column
     "--mark-row": 24,                                                        # the mark in the top bar: its 24 px drawing
     "--topbar": 36,                                                          # the window's top bar: its height
-    "--bar-wordmark": 11,                                                    # the top bar's name: its height
+    "--bar-wordmark": 14,                                                    # the top bar's name: its height
 }
 _LINE = "--line-height"                                                      # the line's own variable
 _HALVES_PER_LINE = 3                                                         # the leading, 1.5, in half pixels per px

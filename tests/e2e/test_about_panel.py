@@ -40,7 +40,7 @@ HELP_LINE = """(() => { const box = document.querySelector('#panel .panel-help')
     after: line.nextElementSibling && line.nextElementSibling.classList.contains('help-keys'),
     inKeys: !!line.closest('.help-keys'), mark: svg && [svg.getBoundingClientRect().width, svg.getBoundingClientRect().height],
     words: line.querySelector('.help-what').innerText, role: line.getAttribute('role'), centre: [r.left + r.width / 2, r.top + r.height / 2],
-    keys: box.querySelectorAll('.help-keys .help-row').length, chords: Object.keys(window.__ade.state().keys).length,
+    keys: box.querySelectorAll('.help-keys .help-row').length, chords: new Set(Object.values(window.__ade.state().keys)).size,
     heads: [...box.querySelectorAll('.help-head')].map((h) => h.innerText)}; })()"""  # help's first line, as drawn
 
 
@@ -95,8 +95,9 @@ def test_about_opened_by_the_mark_says_the_products_own_words(tmp_path, request)
     assert seen["about"]["rows"] == [["version", VERSION], ["creator", "Asynchronousx"],  # product.json's maintainer
                                      ["repository", "https://github.com/Asynchronousx/HAIDES"], ["licence", "AGPL-3.0-only"],
                                      ["", "HAIDES is an independent open-source project. It is not affiliated "
-                                      "with, endorsed by or sponsored by Anthropic. Claude and Claude Code are "
-                                      "trademarks of Anthropic, PBC."]]
+                                      "with, endorsed by or sponsored by the makers of the coding CLIs it runs. Claude "
+                                      "and Claude Code are trademarks of Anthropic, PBC; the names of the other CLIs "
+                                      "belong to their makers."]]
     assert seen["about"]["foot"] == "esc close" and seen["sent"] == [["about", {}]]
     # Catches (A2): a real value drawn as a placeholder (dim and dashed) now that every field is named, or a panel
     # that sends something or closes while it is read.
@@ -109,6 +110,7 @@ def test_about_opened_by_the_mark_says_the_products_own_words(tmp_path, request)
     h = seen["help"]                                                         # as drawn
     assert (h["before"], h["after"], h["inKeys"], h["mark"], h["role"]) == ("Keys", True, False, [16, 16], "button")
     assert h["words"] == "about HAIDES: version, creator, repository, licence"
+    # (`c`, the menu of the CLIs, is not listed: this window has one account, where that key does nothing.)
     assert h["keys"] == h["chords"] and h["heads"] == ["Keys", "The dot", "Limits", "Commands"]
     assert seen["from_help"] == [True, False]
     # Catches (A5): About left open over the session another row asks for.

@@ -1,28 +1,31 @@
-/* The session switcher (js/switcher): a box fixed over the page, centred on the window's width, its top at a fifth of
-   the window's height, as wide as the start card's column and never wider than the window less 12 px each side;
-   framed as the page's floating lists are (the window's ground, 1 px `line`, the corner, no shadow), over every layer
-   of the page (the notice at 22, the scroll thumbs at 30). Its entries are the list's rows, by the list's classes
-   (style.css's `.row`: two lines, the number's column, the dot, the dim second line), at most eight high, then its
-   own `… n more` (style.css's static `.list-more`); never shorter than the window allows. Under the pointer an entry
-   takes the raised ground, as a start card's line does. The mark (the entry ↵ chooses) is a panel's chosen line: the
-   raised ground and a 2 px line in the text colour at its left, its name in the text colour (a dim name of a row not
-   running too); with «Coloured labels» on, an inverse block. The entry where the person is keeps a selected row's
-   strong name and nothing else. The border's accent, while the box holds the keys, is accent.css's. While the box
-   is shown the pane's card (the start card, a quiet card of a session not attached) keeps its place unpainted, so
-   no line of it is cut by the box's edge and a press where one was takes nothing; the terminal is never hidden. */
+/* The session switcher (js/switcher): a box over the page, in the middle of the WINDOW, across and down, whatever stands
+   beside the session; as wide as the start card's column and never wider than the window less 12 px each side. Over the
+   start screen's gate it stands in its door (`--door`, js/start_scene): from column to column, in the middle between beam
+   and steps, and no higher. Framed in the quiet `line` (the window's ground, the corner, no shadow), over every layer of
+   the page (the notice at 22, the scroll thumbs at 30). Its entries are the list's rows, by the list's classes
+   (style.css's `.row`: two lines, the sign, the dot, the dim second line), at most eight high, whole ones alone, then its
+   own `… n more` (style.css's static `.list-more`).
+   The mark (the entry ↵ chooses) stands on a flat ground of the accent (`--cells`, accent.css) that begins 6 px inside the frame and
+   comes apart at its right end into loose cells, the last 6 px inside the frame too, none of them behind the dot
+   (js/switch_look); its name is strong. The other names are dim, and the entry where the person is keeps the text's
+   colour. The ground is there in the frame of the key; what moves after it ends within 120 ms, and nothing waits for it.
+   While the box is shown the pane's card (the start card, a quiet card of a session not attached) keeps its place
+   unpainted, so no line of it is cut by the box's edge and a press where one was takes nothing; the terminal is never
+   hidden. */
 .switcher {
+  --row: calc(var(--line-height) * 2 + var(--s16));
+  --high: var(--door-high, calc(100vh - var(--s12) * 2));  /* the most there is room for */
+  --cell: max(var(--pixel, 1px), round(var(--s4), var(--pixel, 1px)));  /* whole pixels of the screen (js/cells) */
   position: fixed;
-  top: 20vh;
-  left: 0;
-  right: 0;
+  inset: var(--door, 0);
+  place-self: center;
   z-index: 40;
   display: flex;
   flex-direction: column;
-  width: var(--start-column);
-  max-width: calc(100% - var(--s12) * 2);
-  max-height: calc(80vh - var(--s12));
-  margin: 0 auto;
-  padding: var(--s4) 0;
+  box-sizing: border-box;
+  width: var(--door-wide, min(var(--start-column), 100vw - var(--s12) * 2));
+  max-height: var(--high);
+  padding: var(--s6);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--ground);
@@ -32,27 +35,57 @@
      column, also BELOW the box (26,299 px lost at 3264×1836, software and real GPU alike; 0 with round corners).
      0.999 makes the box non-opaque to the compositor: 0 px lost, the box's own pixels within one level. */
   opacity: 0.999;
+  transition: none;  /* opened again while it fades: there at once */
+  animation: switch-open 90ms steps(3);
 }
-.switcher[hidden] { display: none; }
-.switcher-rows { display: flex; flex-direction: column; min-height: 0; }
-.switcher-rows .list-body { flex: 0 1 auto; max-height: calc((var(--line-height) * 2 + var(--s16)) * 8); }
-.switcher .switch-entry:hover { background: var(--raised); }
-.switcher .switch-entry.marked { background: var(--raised); box-shadow: inset 2px 0 0 var(--text); }
-.switcher .switch-entry.marked .name { color: var(--text); }
-.switcher .switch-entry.here .name { font-weight: var(--weight-strong); }
-:root[data-colours="coloured"] .switcher .switch-entry.marked { background: var(--text); box-shadow: none; }
-:root[data-colours="coloured"] .switcher .switch-entry.marked :is(.line, .num, .name, .dot, .where, .words, .waited) {
-  color: var(--ground);
+@keyframes switch-open { from { transform: translateY(var(--s6)); } }
+/* Closed: gone for the keys and the pointer at once; what was marked fades, in its place: the gate goes for the session. */
+.switcher[hidden] {
+  display: none;
+  opacity: 0;
+  pointer-events: none;
 }
-/* Its marked entry's dot in «Coloured labels» stands on the text's colour, as the list's selected row's: no glow, no
-   aura layer; a working one keeps today's breath by opacity (`breath-ground`, accent.css), still under less motion. */
-:root[data-colours="coloured"] .switcher .switch-entry.marked .dot { text-shadow: none; animation: none; }
-:root[data-colours="coloured"] .switcher .switch-entry.marked .dot::after { content: none; }
-:root[data-colours="coloured"] .switcher .switch-entry.marked .dot.alive {
-  animation: breath-ground var(--breath) ease-in-out infinite;
-  text-shadow: none;
+.switcher[hidden], .switcher[hidden] .list-body {
+  transition: opacity 110ms, display 110ms allow-discrete, inset 0s 110ms, width 0s 110ms, max-height 0s 110ms;
 }
-@media (prefers-reduced-motion: reduce) {
-  :root[data-colours="coloured"] .switcher .switch-entry.marked .dot.alive { animation: none; }
+.switcher[hidden] :is(.switch-entry:not(.marked), .list-more) { visibility: hidden; }
+.switcher-rows { display: flex; flex-direction: column; min-height: 0; container-type: inline-size; }  /* style.css */
+.switcher-rows .list-body {  /* eight, or as many as there is room for beside the padding, the frame and `… n more` */
+  flex: 0 1 auto;
+  max-height: min(var(--row) * 8, round(down, var(--high) - var(--s6) * 2 - 2px - var(--hint) - var(--s2), var(--row)));
 }
+.switcher .switch-entry { overflow: hidden; isolation: isolate; }  /* the cells under its words */
+.switcher .switch-entry .name { color: var(--dim); }
+.switcher .switch-entry.here .name { color: var(--text); }
+.switcher .switch-entry.marked { background: linear-gradient(var(--cells) 0 0) no-repeat 0 0 / calc(100% - var(--cell) * 19) 100%; }
+.switcher .switch-entry.marked .name { color: var(--text); font-weight: var(--weight-strong); }
+.switcher .switch-entry.marked .line + .line { color: color-mix(in srgb, var(--text) 80%, var(--cells)); }
+/* What asks keeps its orange, and what is ready its green, nearer to the text's colour: 4.5:1 or more on this ground in
+   each palette. */
+.switcher .switch-entry.marked .where :is(.orange, .waited) { color: color-mix(in srgb, var(--orange) 60%, var(--text)); }
+.switcher .switch-entry.marked .words.ready { color: color-mix(in srgb, var(--ready) 60%, var(--text)); }
+/* A mark before the dot, and the words of a state, have whole ground behind them, never loose cells. */
+.switcher .switch-entry.marked :is(.line > :is(.lead-mark, .out-mark), .where-state:has(.words:not(:empty))) {
+  background: var(--cells); box-shadow: 0 0 0 var(--cell) var(--cells); }
+.switch-end {  /* 20 columns, the first under the end of the full ground: no seam between the two */
+  position: absolute;
+  right: 0;
+  top: 0;
+  z-index: -1;
+  width: calc(var(--cell) * 20);
+  height: calc(var(--cell) * 16);
+  fill: var(--cells);
+  shape-rendering: crispEdges;
+}
+.switch-end path { animation: switch-cell 1ms step-start backwards; animation-delay: calc(var(--n) * 5ms); }
+@keyframes switch-cell { from { visibility: hidden; } }
+/* With the signs as thin lines («minimal») the ground is flat to its end, with no loose cells. */
+:root[data-style="minimal"] .switcher .switch-entry.marked { background: var(--cells); }
+:root[data-style="minimal"] .switch-end { display: none; }
+/* `… n more` begins where the entries' names do. */
+.switcher .list-more { padding-left: var(--names); }
 #app:has(> .switcher:not([hidden])) .pane-card { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  .switcher, .switch-end path { animation: none; }
+  .switcher[hidden], .switcher[hidden] .list-body { transition: none; }
+}

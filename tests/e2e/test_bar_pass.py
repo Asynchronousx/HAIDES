@@ -1,15 +1,14 @@
 """The left bar balanced and resizable (the person's words: «adaptive resize on the sessions/files because having blank
-space seems weird … the three should balance occupying 1/3 of the bar screen as they grow and should be other than
-toggable, resizable»), in headless Chrome on the fake app at 1440×900, row `00000002` selected. No session is
-started; every press and drag is a real one through the browser's protocol.
+space seems weird … should be other than toggable, resizable»), in headless Chrome on the fake app at 1440×900, row
+`00000002` selected. No session is started; every press and drag is a real one through the browser's protocol.
 
-1. Scene `bar_pass` (Sessions short, Files and Artifacts long): Sessions takes its rows only (every row in view, no
-   blank under the last), Files and Artifacts share the rest equally, nothing is left under them; Files folded by its
-   label gives its room to Artifacts, Sessions unchanged; Artifacts folded gives its room to Files.
-2. Scenes `bar_pass` and `bar_pass_crowd` (all three long): thirds, within a pixel. The divider over Files is drawn
-   with a grip (24×3, `dim`) and its line and grip take the accent while hovered; a drag of 60 px moves 60 px from Files to
-   Sessions, Artifacts unchanged; a drag past Files' floor leaves it its head; a double press gives the thirds back;
-   after another drag the page holds it while a new load of the page gives the thirds back.
+1. Scene `bar_pass` (Sessions short, Files long): Sessions takes its rows only (every row in view, no blank under the
+   last), Files the rest, nothing is left under it; Files folded by its label gives its room to Sessions, Sessions
+   folded gives its room to Files.
+2. Scenes `bar_pass` and `bar_pass_crowd` (both long): halves, within a pixel. The one divider is drawn with a grip
+   (24×3, `dim`) and its line and grip take the accent while hovered; a drag of 60 px moves 60 px from Files to
+   Sessions; a drag past Files' floor leaves it its head; a double press gives the halves back; after another drag the
+   page holds it while a new load of the page gives the halves back.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_bar_pass.py [--shots DIR]
 """
@@ -24,12 +23,13 @@ from tests.e2e.test_settings import click                                    # a
 from tests.e2e.test_window import until                                      # a page condition
 
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
-ROW = "00000002"                                                             # the row with the long tree and pages
+ROW = "00000002"                                                             # the row with the long tree
 BAR = """(() => { const h = (el) => Math.round(el.getBoundingClientRect().height * 10) / 10;
   const bar = document.getElementById('bar'), out = {};
   const lines = [...bar.querySelectorAll(':scope > .bar-divider')].filter((d) => !d.hidden).map(h);
-  out.room = Math.round((h(bar) - lines.reduce((a, b) => a + b, 0)) * 10) / 10; out.lines = lines;
-  for (const id of ['sessions', 'files', 'artifacts']) {
+  const foot = parseFloat(getComputedStyle(bar).paddingBottom);              // bar.css's `--foot`, under the last line
+  out.room = Math.round((h(bar) - foot - lines.reduce((a, b) => a + b, 0)) * 10) / 10; out.lines = lines;
+  for (const id of ['sessions', 'files']) {
     const s = document.getElementById(id), body = s.querySelector(':scope > * > .list-body');
     const rows = body ? [...body.children] : [], last = rows.length ? rows[rows.length - 1] : null;
     out[id] = {h: h(s), head: h(s.querySelector(':scope > .section-head')), list: body ? h(body) : null,
@@ -46,8 +46,7 @@ GRIP = """(() => { const d = [...document.querySelectorAll('#bar > .bar-divider'
           cursor: getComputedStyle(d).cursor}; })()"""                       # the first divider as drawn
 ROLE = ("((name) => { const d = document.createElement('div'); d.style.color = `var(--${name})`; document.body.append(d); "
         "const c = getComputedStyle(d).color; d.remove(); return c; })")     # a role variable as the page draws it
-DRAWN = ("!!document.querySelector('#files .tree-line') && "
-         "document.querySelectorAll('#artifacts .page').length > 30")        # the tree and the pages drawn
+DRAWN = "document.querySelectorAll('#files .tree-line').length > 30"          # the long tree drawn
 
 
 async def mouse(page, kind: str, x: float, y: float, buttons: int = 0) -> None:
@@ -68,24 +67,24 @@ async def drag(page, index: int, dy: float) -> None:
 
 
 async def shown(person) -> dict:
-    """The manager unfolded, the row selected, its tree and pages drawn; the bar as measured."""
+    """The manager unfolded, the row selected, its tree drawn; the bar as measured."""
     page = person.page                                                       # page 1
     await unfolded(person, ROW)                                              # the bar shown, the row selected
-    await until(page, DRAWN, 10.0)                                           # both lists drawn
+    await until(page, DRAWN, 10.0)                                           # listed
     await settle(0.5)                                                        # their split, at a frame
     return await page.eval(BAR)                                              # as drawn
 
 
-async def short_long_long(person, _app) -> dict:
-    """The balance with one short section; a fold of Files, then of Artifacts."""
+async def short_long(person, _app) -> dict:
+    """The balance with one short section; a fold of Files, then of Sessions."""
     page, seen = person.page, {}                                             # the page; per step
     seen["balance"] = await shown(person)                                    # the first split
-    await person.shot("bar-01-short-long-long")
+    await person.shot("bar-01-short-long")
     await click(person, "#files .label-files"); await settle(0.8)            # Files folded by its label
     seen["files_folded"] = await page.eval(BAR)
     await click(person, "#files .label-files"); await settle(0.8)            # unfolded
-    await click(person, "#artifacts .label-artifacts"); await settle(0.8)    # Artifacts folded by its label
-    seen["artifacts_folded"] = await page.eval(BAR)
+    await click(person, "#sessions .label-sessions"); await settle(0.8)      # Sessions folded by its label
+    seen["sessions_folded"] = await page.eval(BAR)
     return seen
 
 
@@ -103,9 +102,9 @@ async def the_look(person, seen: dict) -> None:
 
 
 async def all_long(person, _app) -> dict:
-    """Thirds; the look; drags, the floor, a double press, a drag kept by the page and not by a new load."""
+    """Halves; the look; drags, the floor, a double press, a drag kept by the page and not by a new load."""
     page, seen = person.page, {}                                             # the page; per step
-    seen["thirds"] = await shown(person)                                     # the first split
+    seen["halves"] = await shown(person)                                     # the first split
     await person.shot("bar-02-all-long")
     await the_look(person, seen)                                             # the divider drawn
     await drag(page, 0, 60)                                                  # 60 px down
@@ -115,7 +114,7 @@ async def all_long(person, _app) -> dict:
     x, y = await page.eval(LINE % 0)                                         # its line
     await double_press(person, x, y); await settle(0.5)                      # pressed twice
     seen["again"] = await page.eval(BAR)
-    await drag(page, 1, -40)                                                 # the divider over Artifacts, 40 px up
+    await drag(page, 0, -40)                                                 # the divider, 40 px up
     seen["held"] = await page.eval(BAR)
     again = await person.chrome.new_page(await page.eval("location.href"), 1440, 900)  # a new load of the page
     assert await person.wait_ready(page=again)                               # booted
@@ -132,56 +131,51 @@ def near(a: float, b: float, by: float = 1.0) -> bool:
 
 
 def heights(bar: dict) -> list:
-    """The three sections' heights."""
-    return [bar[s]["h"] for s in ("sessions", "files", "artifacts")]
+    """The two sections' heights."""
+    return [bar[s]["h"] for s in ("sessions", "files")]
 
 
-def thirds(bar: dict) -> bool:
-    """Three equal shares of the room, within a pixel, nothing left under them."""
+def halves(bar: dict) -> bool:
+    """Two equal shares of the room, within a pixel, nothing left under them but the bar's foot."""
     h = heights(bar)                                                         # px
     return max(h) - min(h) <= 1 and near(sum(h), bar["room"])
 
 
 def test_one_short_section_takes_its_rows_and_a_fold_gives_its_room_away(tmp_path, request):
     """Every value read once, then judged."""
-    seen = run_pair(tmp_path, request, ("bar_pass",), short_long_long)       # one run
+    seen = run_pair(tmp_path, request, ("bar_pass",), short_long)            # one run
     print(f"seen: {json.dumps(seen)}")                                       # every value, before any is judged
-    b, ff, af = seen["balance"], seen["files_folded"], seen["artifacts_folded"]  # the three moments
+    b, ff, sf = seen["balance"], seen["files_folded"], seen["sessions_folded"]  # the three moments
     # Catches the blank space he saw (the 3 to 2 split whatever the rows): a short list given more than its rows, or cut.
     assert b["sessions"]["cut"] == 0 and near(b["sessions"]["blank"], 0)
-    # Catches: two long sections that do not share the rest equally, or room left unused under them.
-    assert near(b["files"]["h"], b["artifacts"]["h"]) and near(sum(heights(b)), b["room"])
-    assert b["files"]["cut"] > 0 and b["artifacts"]["cut"] > 0
-    # Catches: a fold that keeps its room, or gives it to the short section.
-    assert near(ff["files"]["h"], ff["files"]["head"]) and ff["sessions"]["h"] == b["sessions"]["h"]
-    assert near(ff["artifacts"]["h"], ff["room"] - ff["sessions"]["h"] - ff["files"]["h"])
-    # Catches: Artifacts that does not fold through its label, or keeps its room folded.
-    assert near(af["artifacts"]["h"], af["artifacts"]["head"]) and af["sessions"]["h"] == b["sessions"]["h"]
-    assert near(af["files"]["h"], af["room"] - af["sessions"]["h"] - af["artifacts"]["h"])
+    # Catches: a long section that does not take the rest, or room left unused under it.
+    assert near(sum(heights(b)), b["room"]) and b["files"]["cut"] > 0
+    # Catches: a fold that keeps its room, in either section.
+    assert near(ff["files"]["h"], ff["files"]["head"]) and near(ff["sessions"]["h"], ff["room"] - ff["files"]["h"])
+    assert near(sf["sessions"]["h"], sf["sessions"]["head"]) and near(sf["files"]["h"], sf["room"] - sf["sessions"]["h"])
 
 
-def test_the_dividers_drag_and_a_double_press_or_a_new_load_balance_again(tmp_path, request):
+def test_the_divider_drags_and_a_double_press_or_a_new_load_balance_again(tmp_path, request):
     """Every value read once, then judged."""
     seen = run_pair(tmp_path, request, ("bar_pass", "bar_pass_crowd"), all_long)  # one run
     print(f"seen: {json.dumps(seen)}")                                       # every value, before any is judged
-    t, d, f = seen["thirds"], seen["dragged"], seen["floor"]                 # thirds; dragged; at the floor
+    t, d, f = seen["halves"], seen["dragged"], seen["floor"]                 # halves; dragged; at the floor
     roles = seen["roles"]                                                    # the colours the roles draw
-    # Catches: three long sections not given a third each (the 3 to 2 split, Artifacts bound to four lines).
-    assert thirds(t)
+    # Catches: two long sections not given a half each (the 3 to 2 split), or a second divider.
+    assert halves(t) and len(t["lines"]) == 1
     # Catches the divider «seen, unlike today»: no grip, or a line that does not light when hovered.
     assert seen["rest"]["grip"] == ["24px", "3px", roles["dim"], "block"] and seen["rest"]["line"] == roles["line"]
     assert seen["hover"]["line"] == roles["accent"] and seen["away"]["line"] == roles["line"]
     # Catches: a divider whose grip does not light with its line under the pointer (quiet: the accent).
     assert (seen["hover"]["grip"][2], seen["away"]["grip"][2]) == (roles["accent"], roles["dim"])
     assert seen["rest"]["cursor"] == "row-resize"
-    # Catches: a drag that moves more or less than the pointer, or takes room from Artifacts.
+    # Catches: a drag that moves more or less than the pointer.
     assert d["sessions"]["h"] == t["sessions"]["h"] + 60 and d["files"]["h"] == t["files"]["h"] - 60
-    assert d["artifacts"]["h"] == t["artifacts"]["h"]
-    # Catches: a drag that takes a section below its head (its head cut), or moves Artifacts.
-    assert f["files"]["list"] == 0 and f["files"]["h"] >= f["files"]["head"] and f["artifacts"]["h"] == t["artifacts"]["h"]
+    # Catches: a drag that takes a section below its head (its head cut).
+    assert f["files"]["list"] == 0 and f["files"]["h"] >= f["files"]["head"]
     assert near(f["sessions"]["h"] + f["files"]["h"], t["sessions"]["h"] + t["files"]["h"])
     # Catches: a double press that leaves the dragged split.
-    assert thirds(seen["again"])
+    assert halves(seen["again"])
     # Catches: a dragged split lost by the page that holds it, or kept by a new load (it is the page's alone).
-    assert seen["held"]["artifacts"]["h"] == seen["again"]["artifacts"]["h"] + 40 and seen["kept"] == seen["held"]
-    assert thirds(seen["reloaded"])
+    assert seen["held"]["files"]["h"] == seen["again"]["files"]["h"] + 40 and seen["kept"] == seen["held"]
+    assert halves(seen["reloaded"])

@@ -1,6 +1,6 @@
-"""The instant and the timers: the poll, the rest before an attach, the end of the keys switch.
+"""The instant and the timers: the poll, the rest before an attach.
 
-The only module that reads a clock (guard): the checks of the keys switch, the tree and the quiet period run on
+The only module that reads a clock (guard): the checks of the tree and the quiet period run on
 `tests.fakes.clock.FakeClock`.
 """
 from __future__ import annotations

@@ -1,6 +1,7 @@
 """Contract of `adapters.peer`, the reader of the TCP tables: the parser on WRITTEN tables whose lines carry
 DIFFERENT uids, so that each answer names the line it took; then one live case, a loopback connection this check
-opens itself on a free port, whose client end is this process's own account.
+opens itself on a free port, whose client end is this process's own account: asked of this host's own reader
+(`adapters/hosted`), whichever host runs the suite.
 
 The written lines use the kernel's columns, with an encoder of this file's own: each 32-bit word of an address in
 the host's byte order, a port in plain hexadecimal (the live case proves the real tables are read the same way).
@@ -13,7 +14,7 @@ import sys                                                                   # t
 
 import pytest                                                                # parametrised look-alikes
 
-from ade.adapters import hosted                                              # the host's own reader, live
+from ade.adapters import hosted                                              # this host's half, for the live case
 from ade.adapters.peer import Owner, PeerReader                              # under test
 from tests.fakes.peer import OWN_UID, FakePeerReader                         # the fake, the same answers
 
@@ -110,8 +111,8 @@ def test_a_tcp6_that_exists_but_cannot_be_read_is_unreadable_only_when_tcp_has_n
 
 
 def test_a_real_loopback_connection_is_this_process_s_own_account():
-    # Catches: a format read wrong on this machine (byte order, columns, the /proc path; `lsof`'s fields on the
-    # second host): the host's own reader is asked about a real connection.
+    # Catches: a format read wrong on this machine (byte order, columns, the /proc path, where a field lies in a row):
+    # the kernel's real tables are read.
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)            # the server's socket
     listener.bind(("127.0.0.1", 0))                                          # a free port, opened here
     listener.listen(1)                                                       # one connection
@@ -119,7 +120,7 @@ def test_a_real_loopback_connection_is_this_process_s_own_account():
     accepted, _ = listener.accept()                                          # the server's end
     try:
         own_host, own_port = client.getsockname()                            # the client's address and port
-        reader = hosted.peer()                                               # the kernel's tables, or `lsof`
+        reader = hosted.peer()                                               # the kernel's tables, by this host's half
         answer = asyncio.run(reader.owner(own_host, own_port, *listener.getsockname()))  # the four values
         assert answer == Owner(uid=os.geteuid()) and answer.uid == reader.own()  # this process's own account
     finally:

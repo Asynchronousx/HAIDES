@@ -7,7 +7,9 @@ LICENSE.
 The name HAIDES and the HAIDES logo are reserved. As section 7(e) of the licence allows, it grants no right
 under trademark law to use them: a modified version is distributed under another name and another logo.
 
-HAIDES is an independent open-source project. It is not affiliated with, endorsed by or sponsored by Anthropic.
-Claude and Claude Code are trademarks of Anthropic, PBC.
+HAIDES is an independent open-source project. It is not affiliated with, endorsed by or sponsored by the makers
+of the coding CLIs it runs. Claude and Claude Code are trademarks of Anthropic, PBC. Antigravity is a trademark of
+Google LLC. Codex is made by OpenAI, OpenCode by Anomaly, Pi by Earendil and Deep Agents Code by LangChain. The names
+stand here only to say which programs HAIDES runs.
 
 The third-party software HAIDES carries, and the licences it comes under, are listed in THIRD_PARTY_NOTICES.md.

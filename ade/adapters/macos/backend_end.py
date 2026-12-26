@@ -7,15 +7,15 @@ bounded wait, over the second host's own ways to hold a process and to read its 
   is never signalled. A process that is gone already, or has ended and waits to be reaped, cannot be registered
   (`ProcessLookupError`): it counts as gone, as a zombie does on the first host.
 - The command line is the kernel's own copy, `sysctl` `KERN_PROCARGS2` (the argument count, the program's path, then
-  each argument ending with NUL: their own boundaries, as `/proc/<pid>/cmdline` gives them), read through the system
+  each argument ending with NUL: their own boundaries, as `/proc/<pid>/cmdline` gives them), read through the C
   library, bounded by `KERN_ARGMAX`. A process that is gone, or another account's, reads as empty: refused by the rule.
 - A framework build of Python (Homebrew's, python.org's) runs as `…/Python.app/Contents/MacOS/Python`, whatever name
   started it; that program is named `python` for the rule (`is_backend`), which is the first host's.
 """
 from __future__ import annotations
 
-import ctypes                                                                # the system library's `sysctl`
-import ctypes.util                                                           # where that library is
+import ctypes                                                                # the C library's `sysctl`
+import errno                                                                 # «no such call»
 import os                                                                    # the system's words for an error
 import select                                                                # the kqueue
 import struct                                                                # the argument count
@@ -48,6 +48,9 @@ class MacBackendEnd(BackendEnd):
         except ProcessLookupError:                                           # gone, or a zombie
             queue.close()                                                    # nothing to watch
             return _Held(None, True)                                         # gone
+        except BaseException:                                                # refused by the system
+            queue.close()                                                    # not left open
+            raise                                                            # as the system says it
         return _Held(queue, False)                                           # watched
 
     def _gone(self, pid: int, held: _Held) -> bool:
@@ -61,8 +64,9 @@ class MacBackendEnd(BackendEnd):
         return interpreter_named(procargs(pid))                              # as the rule reads it
 
     def _term(self, pid: int, held: _Held) -> None:
-        """SIGTERM by number (`os.kill`, the first host's call): `end` sends it only while the watch saw no exit."""
-        _term(pid, None)                                                     # gone meanwhile is fine
+        """SIGTERM by number (`os.kill`, the first host's call), unless the watch saw the exit since the last look."""
+        if not self._gone(pid, held):                                        # asked once more: the command line took time
+            _term(pid, None)                                                 # gone meanwhile is fine
 
     def _release(self, held: _Held) -> None:
         """The kqueue, closed."""
@@ -99,11 +103,15 @@ def parsed(raw: bytes) -> list[str]:
     return [word.decode("utf-8", "surrogateescape") for word in words[:count]]  # exactly the arguments
 
 
-def _sysctl(mib: list[int], size: int) -> bytes:
-    """One `sysctl` read of `mib` into `size` bytes. Raises `OSError` with the system's error."""
-    library = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)     # the system library
-    names, buffer, length = (ctypes.c_int * len(mib))(*mib), ctypes.create_string_buffer(size), ctypes.c_size_t(size)
-    if library.sysctl(names, len(mib), buffer, ctypes.byref(length), None, 0) != 0:  # refused
+def _sysctl(names: list[int], size: int) -> bytes:
+    """One `sysctl` read of `names` into `size` bytes. Raises `OSError` with the system's error."""
+    ask = getattr(ctypes.CDLL(None, use_errno=True), "sysctl", None)         # from the C library of this process
+    if ask is None:                                                          # a system without the call
+        raise OSError(errno.ENOSYS, os.strerror(errno.ENOSYS))               # said as any refusal of the system
+    ask.argtypes = (ctypes.POINTER(ctypes.c_int), ctypes.c_uint, ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t),
+                    ctypes.c_void_p, ctypes.c_size_t)                        # as its header declares it
+    buffer, length = ctypes.create_string_buffer(size), ctypes.c_size_t(size)  # what may be written
+    if ask((ctypes.c_int * len(names))(*names), len(names), buffer, ctypes.byref(length), None, 0) != 0:  # refused
         code = ctypes.get_errno()                                            # why
         raise OSError(code, os.strerror(code))                               # as the system says it
-    return buffer.raw[:length.value]                                         # what it wrote
+    return ctypes.string_at(buffer, length.value)                            # what it wrote, no more

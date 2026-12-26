@@ -4,19 +4,10 @@
   "in_app_default_trim_db": -6.0
  },
  "measures": {
-  "ready": {
-   "peak": -12.8,
-   "above_2k": 0.0,
-   "audible": 0.491,
-   "dur": 0.52,
-   "knock_db": -34.8
-  },
-  "needs": {
-   "peak": -13.27,
-   "above_2k": 0.0,
-   "audible": 0.61,
-   "dur": 0.64,
-   "knock_db": -34.8
-  }
+  "peak": -12.8,
+  "above_2k": 0.0,
+  "audible": 0.491,
+  "dur": 0.52,
+  "knock_db": -34.8
  }
 }

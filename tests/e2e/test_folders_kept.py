@@ -5,7 +5,7 @@ browser's own `mouseMoved`, the list's children watched by a `MutationObserver`.
 A push that changes one count keeping the order, or nothing of the offer, keeps every folder line's node, adds and
 removes none, the pointer resting on a line still lights it (B1, B2); a count that moves a folder first moves the same
 nodes, makes none, and the keys' highlight stays on its folder, on none once it left the offer (B3); the highlight kept
-across a patch; `n more folders` kept while it stands, and `count()` in step with what stands before the rows when it
+across a patch; `n more folders` kept while it stands, its lines counted as what stands before the rows when it
 comes and goes (C8).
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_folders_kept.py
@@ -24,7 +24,7 @@ pytestmark = pytest.mark.browser                                             # c
 
 
 async def kept_across_pushes(person, _app) -> dict:
-    """B1 and B2 (one check), B3, the highlight across a patch, `n more folders` and `count()` (C8)."""
+    """B1 and B2 (one check), B3, the highlight across a patch, `n more folders` and the count of its lines (C8)."""
     page, seen = person.page, {}                                             # the page; per case
     await unfolded(person)                                                   # the manager
     await person.key("/"); await until(page, OPEN, 5.0); await settle(0.4)  # the offer; the field has the keys
@@ -61,7 +61,7 @@ def test_the_folder_lines_are_kept_across_pushes_and_the_highlight_follows_its_f
     assert c["same"] is True and c["made"] == [] and c["mutations"] == [] and c["hover"] is True
     assert c["lines"][3] == [PLAY_API, " · 2 sessions", False] and c["lines"][1] == [CAFE, " · 2 sessions", True]
     assert seen["nothing"]["same"] is True and seen["nothing"]["mutations"] == []  # a row's change: no line touched
-    # Catches (C8): `n more folders` made anew, or `count()` out of step with what stands before the rows.
+    # Catches (C8): `n more folders` made anew, or the count of its lines out of step with what stands before the rows.
     assert seen["more_comes"]["made"] == ["filter-folders-more"] and seen["more_comes"]["step"] == [6, 6]  # it alone
     assert seen["more_kept"]["same"] is True and seen["more_kept"]["mutations"] == [] and seen["more_kept"]["step"] == [6, 6]
     assert seen["more_goes"]["step"] == [5, 5]

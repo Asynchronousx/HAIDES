@@ -20,7 +20,7 @@ async def title_checks(person, app) -> dict:
     seen, page = {}, person.page                                             # what was found; the page
     await unfolded(person, "00000002")                                       # a session selected
     seen["session"] = await page.eval(TITLE)                                 # the session's name
-    await click(person, ".menu-settings")                                    # the settings panel
+    await click(person, ".tb-settings")                                    # the settings panel
     seen["settings"] = await until(page, f"document.getElementById('pane').dataset.panel === 'settings' && {TITLE}")
     await person.key("Escape")                                               # closed
     await until(page, "document.getElementById('panel').hidden")             # gone

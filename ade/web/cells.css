@@ -1,0 +1,37 @@
+/* A sign in cells, or as thin lines for who chose «minimal» (js/cells): its box is a whole number of the screen's own
+   pixels (`--pixel`, set by js/cells), at most the size of an icon, or of `--sign` where a sheet gives another (the
+   0.02 px are for a box that is whole already: 16 / 0.8 may come out as 19.99), the same both ways, so that nothing
+   moves with the choice. In cells it is filled in the colour of the text, never stroked, with no soft edge.
+   `cells-grown` is the same sign one size larger, shown in place of the first while what it belongs to is lit (`--lit`,
+   accent.css), and not where the growth is off (`--grow: 1`: pressed, less motion asked for, or a sign that only tells,
+   accent.css). A sign with one drawing alone does not grow, its colour answers: stretched, its cells would be uneven. */
+:is(.icon, .cli-cells).cells {
+  /* no sheet's width stands against it, or a cell would be uneven: a size of its own is `--sign`, and
+     `--sign-wide` across where a sign is wider than high */
+  width: round(down, calc(var(--sign-wide, var(--sign, var(--icon))) + 0.02px), var(--pixel, 1px)) !important;
+  height: round(down, calc(var(--sign, var(--icon)) + 0.02px), var(--pixel, 1px)) !important;
+  overflow: visible;
+  fill: currentColor;
+  stroke: none;
+  shape-rendering: crispEdges;
+}
+/* Never stretched, whatever the sheets say of a sign under the pointer. */
+:is(.icon, .cli-cells).cells:not(.lined) { transform: none !important; }
+/* As lines (`lined`): stroked in the colour of the text, round at its ends, its straight lines sharp on whole pixels by
+   where they are (js/lines); under the pointer it grows as any other drawing does (accent.css). */
+:is(.icon, .cli-cells).cells.lined { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round;
+  shape-rendering: auto; }
+.lines > .lines-full { fill: currentColor; }  /* a dot */
+.cli-cells.cells.lined { overflow: hidden; }  /* whatever a CLI's file draws stays in its sign's box */
+.cli-cells { --sign: 100%; flex: none; }  /* a coding CLI's: as large as its box (clis.css) */
+.cells-grown { display: none; }
+/* A drawing in three tones: `s` the darker one, `#`, and `l`; each made of the text's colour, and each at least 3:1 on
+   the ground and on a selected line, in every palette, grey as in the accent (tests/unit/test_cells_tones.py measures
+   it). On a light ground there is no room for a paler one: there the lightest is the text's colour itself. */
+.cells-toned > .cells-s { fill: light-dark(color-mix(in srgb, currentColor 45%, var(--text)), color-mix(in srgb, currentColor 72%, var(--ground))); }
+.cells-toned > [class="cells-#"] { fill: light-dark(color-mix(in srgb, currentColor 78%, var(--text)), currentColor); }
+.cells-toned > .cells-l { fill: light-dark(currentColor, color-mix(in srgb, currentColor 45%, var(--text))); }
+@container style(--lit: yes) and (not style(--grow: 1)) {
+  .cells.grows > .cells-rest { display: none; }
+  .cells.grows > .cells-grown { display: inline; }
+}

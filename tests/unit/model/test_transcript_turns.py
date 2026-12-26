@@ -1,10 +1,10 @@
-"""`model.transcript.digest`'s one new fact: the number of `user` and `assistant` lines, the mark of
+"""`model.claude.transcript.digest`'s one new fact: the number of `user` and `assistant` lines, the mark of
 «seen». A conversation file also takes lines nobody answered (`system`, `permission-mode`: the shapes of
 `tests/fixtures/transcript-lines.json`), so its size moves while nothing new was said. Expected values written out.
 """
 import json                                                                  # made-up lines
 
-from ade.model.transcript import digest                                      # under test
+from ade.model.claude.transcript import digest                               # under test
 
 PROMPT = {"type": "user", "message": {"role": "user", "content": "made-up prompt"}}
 RESULT = {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": "made-up"}]}}

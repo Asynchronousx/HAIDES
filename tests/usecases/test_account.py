@@ -1,9 +1,10 @@
 """The account row's use case (`usecases/account.Account`) through its two commands, `account` and `account-login`, on
 the fakes: the status read in the person's home and reduced for the row; the switch opens `claude auth login` in the
 pane as a pty of its own kind (`login`), in the person's home, over the selection or over none, and shows the Session
-tab; while it runs a poll leaves it open, a press on any row ends it and opens that row, its own end gives the pane
-back; a live launch refuses it in words, and so does a pty that cannot open. No `claude` is run (the fake answers what
-the test scripted) and no shell of the person is started (every pty is the fake one, which records its line).
+tab; while it runs a poll leaves it open, a press on any row ends it and opens that row (the note beside it says so,
+while there is a row), its own end gives the pane back; a live launch refuses it in words, and so does a pty that
+cannot open. No `claude` is run (the fake answers what the test scripted) and no shell of the person is started (every
+pty is the fake one, which records its line).
 """
 import asyncio                                                               # one loop per test
 from dataclasses import replace                                              # another tab shown
@@ -19,16 +20,16 @@ from tests.usecases.test_agents_pane import FOLDER, ViewRig, attached, pane  # t
 MADE_UP = "made-up@example.org"                                              # an address of no one
 OUTSIDE = Caller(Via.CONTROL, "made-up-caller")                              # an outside caller
 LOGIN = ("claude", "auth", "login")                                          # the documented command
-NOTE = "Claude Code login"                                                   # the pane's note beside it
+NOTE = "Claude Code login · esc cancel"                                     # the pane's note beside it: the way out
 A, B = "0000000a", "0000000b"                                                # the two live sessions of `attached`
 VIEWS = [                                                                    # a scripted status → the row's dict
     ({"loggedIn": True, "authMethod": "claude.ai", "email": MADE_UP},
-     {"state": "in", "who": MADE_UP, "method": "claude.ai", "expires": None, "shown": MADE_UP}),
+     {"state": "in", "who": MADE_UP, "method": "claude.ai", "expires": None, "plan": None, "shown": MADE_UP}),
     ({"loggedIn": True, "authMethod": "api_key"},
-     {"state": "in", "who": None, "method": "api_key", "expires": None, "shown": "api_key"}),
+     {"state": "in", "who": None, "method": None, "expires": None, "plan": None, "shown": "signed in with an API key"}),
     ({"loggedIn": False, "authMethod": "none", "apiProvider": "firstParty"},
-     {"state": "out", "who": None, "method": "none", "expires": None, "shown": "signed out"}),
-    (None, {"state": "unknown", "who": None, "method": None, "expires": None, "shown": "unknown"}),
+     {"state": "out", "who": None, "method": None, "expires": None, "plan": None, "shown": "signed out"}),
+    (None, {"state": "unknown", "who": None, "method": None, "expires": None, "plan": None, "shown": "unknown"}),
 ]
 
 
@@ -91,6 +92,18 @@ def test_with_nothing_selected_the_switch_opens_the_login_in_the_pane(tmp_path):
     assert opened[0].opened.env == rig.adapters.env.pty_environment()        # every pty's environment
     assert rig.terminal.kind is PtyKind.LOGIN and rig.hub.view.tab == Tab.SESSION  # in the pane, shown
     assert (pane(rig)["kind"], pane(rig)["alive"], pane(rig)["note"]) == ("login", True, NOTE)
+
+
+def test_with_no_session_listed_the_note_says_the_same_way_out(tmp_path):
+    # Catches: a first login, before any session, with no way out.
+    async def body():
+        rig = ViewRig(tmp_path, [])                                          # none
+        await rig.sessions.poll_once()                                       # read, empty
+        page, _sink = rig.join()                                             # one page
+        rig.terminal.report(page, "input", True)                             # it owns the size
+        return (await login(rig))["ok"], pane(rig)                           # the button
+    ok, seen = asyncio.run(body())                                           # one run
+    assert ok is True and (seen["kind"], seen["note"]) == ("login", NOTE)  # Esc needs no session
 
 
 def test_with_a_row_selected_the_login_opens_over_it_and_a_poll_leaves_it_open(tmp_path):
@@ -198,6 +211,6 @@ def test_both_commands_are_refused_to_an_outside_caller(tmp_path):
         rig, _page = await attached(tmp_path)                                # A attached
         return rig, [await rig.table.call(name, {}, OUTSIDE) for name in ("account", "account-login")]
     rig, answers = asyncio.run(body())                                       # one run
-    assert answers == [{"ok": False, "error": f"{name}: a person's command, refused at the control endpoint"}
+    assert answers == [{"ok": False, "error": f"{name}: only the person does this, in HAIDES's window: tell them what you need, and why"}
                        for name in ("account", "account-login")]             # refused before any handler, both
     assert [c for c in rig.cli.checks if c[0] == "auth_status"] == [] and logins(rig) == []  # nothing ran

@@ -1,5 +1,5 @@
 """The panels follow a selection, on the page: after a click on a row, Files, the Diff tab's summary
-and the Artifacts never show the previous session's content under the new title. On the fake app with the scene
+and the pages' word never show the previous session's content under the new title. On the fake app with the scene
 `whole` in headless Chrome at 1440×900: a click on row 6 («split the config reader», its folder `~/books` is gone),
 then on row 3 («write the api guide», `~/guide`: a tree, nine changed files, seven pages), the page sampled every
 50 ms for two seconds after each. Measured, not gating: the time from a click to the three panels filled. The
@@ -26,7 +26,7 @@ SAMPLER = """(() => { const text = (sel) => { const e = document.querySelector(s
   document.addEventListener('mousedown', () => { window.__clicked = performance.now(); }, true);
   window.__sampler = setInterval(() => window.__samples.push({ t: performance.now() - window.__clicked,
     title: text('#tabs .tab-session .tab-text'), files: text('#files'), diff: tab('.diff-summary'),
-    art: text('#artifacts') }), 50);
+    art: text('#tabs .tab-pages') }), 50);
   return 1; })()"""                                                          # every 50 ms: what the page shows
 
 
@@ -40,7 +40,7 @@ def filled(samples: list) -> "float | None":
     """Milliseconds from the click to the first sample with the guide's three panels drawn (50 ms grain)."""
     for s in samples:                                                        # in order
         if s["title"] == TITLES[GUIDE] and "refactor/made-up-api" in s["files"] and "9 files" in s["diff"] \
-                and "7 · this session" in s["art"]:                          # Files, the Diff tab, the Artifacts
+                and "Artifacts7" in s["art"]:                                # Files, the Diff tab, the pages
             return round(s["t"])                                             # since the mousedown
     return None                                                              # never within the two seconds
 
@@ -49,10 +49,10 @@ def each(samples: list) -> dict:
     """Milliseconds from the click to the first sample with each of the guide's panels drawn, and to the first with
     a panel's sign (`Loading…`, which never counts as drawn), each None when never seen (50 ms grain)."""
     words = {"Files": ("files", "refactor/made-up-api"), "Diff": ("diff", "9 files"),
-             "Artifacts": ("art", "7 · this session"), "a sign": ("files", "Loading…")}  # what tells each
+             "Artifacts": ("art", "Artifacts7"), "a sign": ("files", "Loading…")}  # what tells each
     guide = [s for s in samples if s["title"] == TITLES[GUIDE]]              # under the guide's title
-    return {name: next((round(s["t"]) for s in guide if text in s[region] or (name == "a sign" and text in s["art"])),
-                       None) for name, (region, text) in words.items()}      # the first sample of each
+    return {name: next((round(s["t"]) for s in guide if text in s[region]), None)
+            for name, (region, text) in words.items()}                       # the first sample of each
 
 
 async def sampled_click(person, key: str) -> list:
@@ -85,7 +85,7 @@ def test_the_panels_follow_a_click_at_once(tmp_path, request):
     assert any(s["title"] == TITLES[BOOKS] for s in books) and any(s["title"] == TITLES[GUIDE] for s in guide)
     # Catches: row 3's tree, its nine files and its seven pages still drawn under row 6's title after the click.
     assert wrong(books, TITLES[BOOKS], (("files", "refactor/made-up-api"), ("files", "~/guide"), ("diff", "9 files"),
-                                        ("art", "7 · this session"))) == []
+                                        ("art", "Artifacts7"))) == []
     # Catches: «the session's folder is gone» (row 6's note), row 6's folder or its «not a git repository» drawn
     # under row 3's title.
     assert wrong(guide, TITLES[GUIDE], (("files", "is gone"), ("files", "~/books"),

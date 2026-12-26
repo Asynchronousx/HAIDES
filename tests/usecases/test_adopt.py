@@ -44,14 +44,14 @@ def keys(rig) -> list:
 
 def test_elsewhere_answers_the_listed_sessions_outside_the_app_as_the_panel_draws_them(tmp_path):
     # Catches: an own session offered again, a stranger missing, made-up words («idle»), a folder not as the list
-    # writes it, or a nameless plain terminal's session with no name at all.
+    # writes it, or a nameless plain terminal's session called by its folder, or with no name at all.
     async def body():
         rig = await ready(tmp_path)
         return await rig.table.call("elsewhere", {}, PAGE_CALLER), keys(rig)
     answer, shown = asyncio.run(body())
     assert shown == [A]
     assert answer == {"ok": True, "result": [                                # the list's order, newest first
-        {"key": PLAIN, "name": "project-2", "folder": "/home/user/project-2", "words": "open in another terminal"},
+        {"key": PLAIN, "name": "00000000", "folder": "/home/user/project-2", "words": "open in another terminal"},
         {"key": B, "name": "made-up text 000000b7", "folder": "/home/user/project-2",
          "words": "started outside the app · asks a question"},
         {"key": C, "name": "made-up text 0000000c", "folder": "/home/user/project-1",
@@ -125,7 +125,7 @@ def test_an_adopted_session_comes_back_asleep_after_a_restart(tmp_path):
         second = await ready(tmp_path / "2", store, entries=[entry(A)])      # C ended while the app was off
         return keys(second), second.hub.state()["rows"]
     shown, rows = asyncio.run(body())
-    assert shown == [C, A] and rows[0]["words"] == "asleep · a click wakes it"
+    assert shown == [C, A] and rows[0]["words"] == "asleep: a click wakes it"
 
 
 def test_adopt_refuses_in_words_what_is_not_listed_and_what_is_own_already(tmp_path):
@@ -151,4 +151,4 @@ def test_an_outside_callers_adopt_waits_for_the_quiet_period(tmp_path):
         rig.terminal.report(page, "input", False)                            # a key pressed just now
         return await rig.table.call("adopt", {"session": C}, CALLER), keys(rig)
     answer, shown = asyncio.run(body())
-    assert answer == {"ok": False, "error": "the person is typing: inside the quiet period"} and shown == [A]
+    assert answer == {"ok": False, "error": "the person is at the keys of HAIDES now: try again in a few seconds"} and shown == [A]

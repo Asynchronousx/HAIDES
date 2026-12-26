@@ -17,10 +17,10 @@ import signal                                                                # S
 from pathlib import PurePosixPath                                            # an executable named by a path
 
 from ade.adapters import _process                                            # bounded runs, always reaped
-from ade.adapters.claude_cli import EXECUTABLE                               # `claude`, named in its one home (guard)
+from ade.adapters.claude.cli import EXECUTABLE                               # `claude`, named in its one home (guard)
 from ade.adapters.log import Log                                             # one line per hang-up sent
 
-PS_ONE = ("ps", "-o", "args=", "-p")                                         # one process's command line, by its pid
+PS_ONE = ("ps", "-ww", "-o", "args=", "-p")                                  # one process's whole line, by its pid
 TIMEOUT_S, MAX_BYTES = 1.0, 64 * 1024                                        # the bounds of one read
 GONE_CODE = 1                                                                # `ps -p` of no such process
 

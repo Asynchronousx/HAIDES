@@ -111,7 +111,7 @@ async def lost_checks(person) -> dict:
         "(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = "
         "function (type, ...rest) { return type === 'webgl2' ? null : g.call(this, type, ...rest); }; })()")})
     await page.send("Page.reload")                                           # a page with no WebGL2
-    await until(page, "document.documentElement.dataset.state === 'ready'", 30)
+    await until(page, "document.documentElement?.dataset.state === 'ready'", 30)
     await until(page, "window.__ade.size().cols > 0 && !!document.querySelector('#term .xterm-screen')", 15)
     await asyncio.sleep(0.8)                                                 # fitted
     seen["none"] = await page.eval(DRAWN)                                    # xterm's own renderer from the start

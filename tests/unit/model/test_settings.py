@@ -23,10 +23,10 @@ def test_empty_file_gives_the_defaults():
 
 def test_every_setting_within_its_limits_is_kept():
     """One value of each setting, away from its default."""
-    data = {"palette": "dark", "font": "DejaVu Sans Mono", "size": 24, "corners": "round", "colours": "coloured",
-            "cap": 1, "keys_minutes": 5, "quiet_seconds": 0, "start": "session_alone",
-            "poll_visible_s": 1, "poll_hidden_s": 30.5, "notify": "needs"}   # every field but zoom (colours)
-    assert validate(data) == Settings("dark", "DejaVu Sans Mono", 24, "round", "coloured", 1, 5, 0.0,
+    data = {"palette": "dark", "font": "DejaVu Sans Mono", "size": 24, "corners": "round",
+            "cap": 1, "quiet_seconds": 0, "start": "session_alone",
+            "poll_visible_s": 1, "poll_hidden_s": 30.5, "notify": "needs"}   # every field but the zoom
+    assert validate(data) == Settings("dark", "DejaVu Sans Mono", 24, "round", 1, 0.0,
                                       "session_alone", 1.0, 30.5, "needs")   # seconds as floats
     assert validate({"cap": None}).cap is None and validate({"size": 9}).size == 9  # no cap; the size's floor
 
@@ -34,7 +34,6 @@ def test_every_setting_within_its_limits_is_kept():
 @pytest.mark.parametrize("name, value", [
     ("size", 8), ("size", 25), ("size", "13"), ("size", 13.0), ("size", True),  # the range, the type
     ("cap", 0), ("cap", -1), ("cap", "2"), ("cap", False),                   # a cap below 1, or not a number
-    ("keys_minutes", 0), ("keys_minutes", 1.5),                              # at least a minute, whole
     ("quiet_seconds", -0.1), ("quiet_seconds", float("nan")), ("quiet_seconds", float("inf")), ("quiet_seconds", "5"),
     ("poll_visible_s", 0), ("poll_hidden_s", -2), ("poll_visible_s", True),  # a poll above zero
     ("start", "as left"), ("palette", ""), ("font", "  "), ("font", None),

@@ -6,7 +6,7 @@ terminal or a bring continues it here. Two pure pieces: the rule (`model.session
 import pytest                                                                # parametrised cases
 
 from ade.model import session, view                                          # under test
-from ade.model.session import row_from_entry                                 # rows as the list gives them
+from ade.model.claude.entry import row_from_entry                            # rows as the list gives them
 from tests.usecases.rig import entry, interactive                            # made-up entries, recorded shape
 
 S, T = "00000000-0000-4000-8000-0000000000b1", "00000000-0000-4000-8000-0000000000c2"  # two conversations

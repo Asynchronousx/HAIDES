@@ -1,4 +1,5 @@
-// The terminal widget in `#term`: xterm with `scrollback: 0`, the fit addon, one write per animation
+// The terminal widget in `#term`: xterm with `scrollback: 0` (or the lines a `reset` frame names, whose program the
+// backend answers: `js/terminal_replies`), the fit addon, one write per animation
 // frame, the pty told its size 120 ms after the last change, a zero-size container ignored. Its key handler keeps the
 // reserved chord from the session and sends a line feed for Shift+Enter: the one rule of keys the page holds. It writes
 // to its socket (`api.openTerminal`) only while its page owns the size, and clears itself on a `reset` frame (a pty
@@ -10,15 +11,23 @@
 // The size it tells is always a grid it has just fitted: once after the join's frames of each open of its socket, at
 // each report 120 ms after a change, when it becomes the owner and when its window is shown again; a host with no box
 // tells nothing. A `size` frame (the size the pty holds, another page's echo) is obeyed and never answered: two pages
-// that own nothing would answer each other for ever.
+// that own nothing would answer each other for ever. A grid that was another one for an instant, for a bar that came
+// and went, has lost what stood in the part cut off, and its size is no news to the program: `cut` says so beside it.
 import { FitAddon } from "../vendor/addon-fit.mjs";                  // fits the grid to the container
 import { Terminal } from "../vendor/xterm.mjs";                      // the widget, as the tarball ships it
-import { openTerminal, sendCommand } from "./api.js";                // the terminal socket; `unfold`
+import { openTerminal, sendCommand } from "./api.js";               // the terminal socket; `unfold`
+import { again as attachAgain } from "./apart_out.js";              // in a session's own window
 import { wire } from "./clipboard.js";                               // copy on select, paste on a right press
+import { id as ownWindow } from "./own_window.js";                  // a session's own window, or null
 import { useGpu } from "./gpu.js";                                   // drawn by the GPU when the browser gives WebGL2
 import { chordOf } from "./keys.js";                                 // the key map's name for a key
 import { linkHandler } from "./link_open.js";                        // a terminal's own links: Shift+click only
+import { followConsole } from "./term_console.js";                   // how it follows a new grid, by the system
 import { LINE_HEIGHT } from "./term_look.js";                        // a row's height, shared with the shells
+import * as leave from "./login_leave.js";                           // the way out of a CLI's sign-in
+import * as note from "./pane_note.js";                              // the line beside the widget
+import { beside } from "./press_beside.js";                          // a press on its margin
+import { shows, wireReplies } from "./terminal_replies.js";          // who answers the program that is shown
 
 const RESIZE_DELAY = 120;                                            // ms after the last change
 const enc = new TextEncoder();                                       // keys are sent as UTF-8 bytes
@@ -26,7 +35,11 @@ const PASTE_CHUNK = 64 * 1024;                                       // bytes pe
 const t = { term: null, fit: null, socket: null, host: null, note: null, current: null, closed: false };  // the widget
 const own = { owner: false, pressed: false };                        // told by the backend; this page just pressed
 const out = { pending: [], asked: false };                           // output chunks of this animation frame
-const last = { visible: null, onScreen: null, resizeTimer: 0, opened: false, joined: false };  // what was reported
+const last = { visible: null, onScreen: null, front: null, resizeTimer: 0, opened: false, joined: false };  // reported
+const grid = { told: "", strayed: false };                           // the one the pty has; another one since
+const program = { number: 0, strayed: false };                       // the one shown, counted; it left its session
+const AGENT_VIEW = /(^| · )claude agents$/;                          // how Claude Code's agent view names its window
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;                      // what is a key, or an order to the screen
 
 /**
  * Build this module's part of the page inside its region, once.
@@ -40,10 +53,14 @@ export function mount(el) {
   t.fit = new FitAddon();                                            // the fit addon
   t.term.loadAddon(t.fit);                                           // attached to the widget
   t.term.open(el);                                                   // drawn into the pane
+  wireReplies(t.term);                                               // its own answers, or none
   useGpu(t.term, refit);                                             // the GPU draws it, or xterm's own renderer
   wire(t.term, (text) => t.term.paste(text));                        // a right press pastes as Ctrl+V does
-  t.term.attachCustomKeyEventHandler(onKey);                         // Shift+Enter, the reserved chord
+  beside(el, focus);                                                 // round its text
+  t.term.attachCustomKeyEventHandler(onKey);                         // Shift+Enter, the reserved chord, a paste
   t.term.onData((data) => sendBytes(enc.encode(data)));              // keys, paste, replies to queries
+  t.term.onResize(() => { grid.strayed = true; });                   // until it is told
+  t.term.onTitleChange((title) => { program.strayed ||= AGENT_VIEW.test(title); });  // for good
   t.term.onBinary((data) => sendBytes(Uint8Array.from(data, (c) => c.charCodeAt(0) & 255)));  // mouse in binary mode
   t.note = document.createElement("div");                            // what the pane says beside the widget
   t.note.className = "term-note";                                    // above the widget
@@ -58,7 +75,8 @@ export function mount(el) {
   window.addEventListener("wheel", (ev) => {                         // capture: before the widget's own listener
     if (t.host.contains(ev.target) && t.term.modes.mouseTrackingMode !== "none") reportInput(true);  // then its report
   }, true);                                                          // anywhere else in the page: nothing
-  document.addEventListener("visibilitychange", shown);              // a hidden window: the slow poll, no `keys`
+  document.addEventListener("visibilitychange", shown);             // a hidden window: the slow poll, no `keys`
+  for (const kind of ["focus", "blur"]) window.addEventListener(kind, () => reportFront());  // in front, or not
   new ResizeObserver(refit).observe(el);                             // any change of the pane, hidden included
 }
 
@@ -68,12 +86,9 @@ export function mount(el) {
  */
 export function render(state) {
   t.current = state;                                                 // the keys map and the pane's facts
+  followConsole(t.term);                                             // the state names the system
   if (!t.closed) {                                                   // while closed, drawn again at the next open
-    const pane = state.terminal;                                     // the backend's words alone
-    const text = pane.note || "";                                    // beside a pty that is shown
-    if (t.note.textContent !== text) t.note.textContent = text;      // as written
-    t.note.hidden = !text || Boolean(pane.card);                     // silent, or a card in the pane's place
-    t.note.classList.toggle("opens", Boolean(pane.note_click));      // a click on it does something
+    note.draw(t.note, state.terminal);                               // the backend's words alone
   }
   reportPlace();                                                     // a panel or a wing may have moved it
 }
@@ -83,6 +98,50 @@ export function render(state) {
  */
 export function focus() {
   if (t.term) t.term.focus();                                        // keys go to the pane
+}
+
+/**
+ * The number of the program the pane shows: another one, or the same attached again, counts one more.
+ * @returns {number} what `typeText` compares
+ */
+export function paneNumber() {
+  return program.number;                                             // counted at each `reset`
+}
+
+/**
+ * Type a text for the person into the program the pane shows, as one paste of theirs, never sent. Refused, with
+ * nothing typed: a text that holds a control character (a line's end would send it), a page with no socket, another
+ * program in the pane since the person asked, a pane that went to Claude Code's agent view (another session may be
+ * shown there), and a program that takes no paste as one piece (each character would be a key, and a key can answer).
+ * @param {string} text one line, as the backend gave it
+ * @param {number} number `paneNumber()` when the person asked
+ * @returns {string} "" once typed, else why not
+ */
+export function typeText(text, number) {
+  if (CONTROL.test(text)) return "the text holds a control character";  // never the backend's own answer
+  if (t.closed) return "the window is reconnecting";                 // said by js/main too
+  if (number !== program.number) return "the terminal shows something else now";  // its session changed meanwhile
+  if (program.strayed) return "the terminal went to Claude Code's agent view: press the session in the list first";
+  if (!t.term.modes.bracketedPasteMode) return "this session shows no input now";  // it would be read as keys
+  reportInput(true);                                                 // this page writes from here
+  t.term.paste(text);                                                // one piece, as Ctrl+V gives it
+  return "";                                                         // typed
+}
+
+/**
+ * Type what the person typed before this terminal was there, as if they typed it now: characters, never a paste, for a
+ * CLI reads a «/» or a «!» at the beginning only then. A text with a line break is one piece where the program takes a
+ * paste so; elsewhere each break is a line feed, as Shift+Enter gives it, and sends nothing. No other control character.
+ * @param {string} text the words
+ * @returns {string} "" once typed, else why not
+ */
+export function typeAhead(text) {
+  if (t.closed) return "the window is reconnecting";                 // nothing would reach it
+  const plain = text.replace(/\r\n?/g, "\n").replace(/\t/g, " ").replace(/[^\P{Cc}\n]/gu, "");  // what a person types
+  reportInput(true);                                                 // this page writes from here
+  if (plain.includes("\n") && t.term.modes.bracketedPasteMode) t.term.paste(plain);  // one piece
+  else t.term.input(plain, true);                                    // in this turn, before any later key
+  return "";                                                         // typed
 }
 
 /**
@@ -185,7 +244,10 @@ export function selection() {
 
 /**
  * The widget's key handler: Shift+Enter is a line feed, Ctrl+J's byte; the reserved chord stays in
- * the page: it unfolds the manager and puts the focus in the list.
+ * the page: it unfolds the manager and puts the focus in the list. Esc ends a CLI's sign-in (`js/login_leave`). Beside
+ * an attach that ended ↵ does what the note says, as in the list. A chord that pastes in the system's own terminals
+ * (`state.paste_keys`: Ctrl+V on the third) is left to the browser, whose paste the widget takes as one piece where the
+ * program asks for it so; elsewhere there is none, and the program gets the key.
  * @param {KeyboardEvent} ev the key
  * @returns {boolean} false when the widget must not encode it
  */
@@ -196,11 +258,19 @@ function onKey(ev) {
     return false;                                                    // not the widget's plain Enter
   }
   const chord = chordOf(ev);                                         // the key map's name for it
+  leave.typed(chord);                                                // Ctrl+C ends a sign-in too
+  if (chord === "esc" && leave.escapes(t.current)) { leave.cancel(); return false; }  // a sign-in: Esc ends it
+  if (chord === "enter" && t.current && t.current.terminal.note_click === "open") {  // no program reads it any more
+    ev.preventDefault();                                             // nor does the one that comes
+    noteClick();                                                     // «↵ attaches again»
+    return false;
+  }
   if (chord && t.current && t.current.keys[chord] === "unfold") {    // the reserved chord
     sendCommand("unfold");                                           // the manager comes back
     document.dispatchEvent(new CustomEvent("ade:focus", { detail: "list" }));  // the focus goes to the list
     return false;                                                    // kept from the session
   }
+  if (chord && t.current && (t.current.paste_keys || []).includes(chord)) return false;  // a paste here: the browser's
   return true;                                                       // everything else: the widget encodes it
 }
 
@@ -273,12 +343,19 @@ function onFrame(frame) {
   if (!last.opened) { last.opened = true; reportPlace(true); }       // the socket is open: the first reports
   if (frame.type === "reset") {                                      // a new pty: the old screen goes
     out.pending = [];                                                // its bytes are no longer drawn
+    program.number += 1;                                             // another program from here on
+    program.strayed = false;                                         // on its own session
     t.term.reset();                                                  // the widget is clear
+    const other = shows(t.term, frame);                              // who answers it, and the lines above it
     t.socket.report({ type: "ack", n: frame.n });                    // only now may this page's bytes reach it
-    if (!last.joined) { last.joined = true; reportSize(); }          // the join's last frame: its grid, fitted
+    if (!last.joined || other) { last.joined = true; reportSize(); }  // the join's last frame, or a bar that came or
+                                                                     // went: its grid, fitted
   }
   if (frame.type === "owner") { own.owner = frame.owner; own.pressed = false; if (frame.owner) reportSize(); }
-  if (frame.type === "size" && !own.owner && frame.cols && frame.rows) t.term.resize(frame.cols, frame.rows);
+  if (frame.type === "size" && !own.owner && frame.cols && frame.rows) {
+    t.term.resize(frame.cols, frame.rows);
+    toldGrid();                                                      // it is the pty's
+  }
 }
 
 /**
@@ -323,6 +400,18 @@ function reportSize() {
   if (t.host.clientWidth === 0 || t.host.clientHeight === 0) return;  // no box: nothing fitted, nothing told
   t.fit.fit();                                                       // the grid the widget has now
   t.socket.report({ type: "resize", cols: t.term.cols, rows: t.term.rows });  // a text frame: never the pty
+  if (toldGrid()) t.socket.report({ type: "cut", value: true });     // the program draws it all again
+}
+
+/**
+ * The widget has the grid that the pty has, or is told of now.
+ * @returns {boolean} whether it is the one of before, and was another one meanwhile
+ */
+function toldGrid() {
+  const now = `${t.term.cols}x${t.term.rows}`, cut = grid.strayed && now === grid.told;
+  grid.told = now;
+  grid.strayed = false;
+  return cut;
 }
 
 /**
@@ -344,8 +433,21 @@ function reportPlace(force = false) {
   const onScreen = visible && laidOut && !(t.current && t.current.terminal.card);  // and no card: it keeps its box
   if (force || visible !== last.visible) t.socket.report({ type: "visible", value: visible });  // the poll's speed
   if (force || onScreen !== last.onScreen) t.socket.report({ type: "on_screen", value: onScreen });  // for `keys`
-  last.visible = visible;                                            // reported
-  last.onScreen = onScreen;                                          // reported
+  last.visible = visible;                                           // reported
+  last.onScreen = onScreen;                                         // reported
+  reportFront(force);                                               // and who has the keyboard
+}
+
+/**
+ * In a session's own window: report whether that window has the keyboard, when it changed (or always, with `force`).
+ * What happens in a session is not noticed while its person has it in front.
+ * @param {boolean} [force] report even when nothing changed
+ */
+function reportFront(force = false) {
+  const front = !document.hidden && document.hasFocus();            // the desktop's answer
+  if (ownWindow === null || (!force && front === last.front)) return;  // the main window's notices ask it by itself
+  last.front = front;                                               // reported
+  t.socket.report({ type: "front", value: front });
 }
 
 /**
@@ -356,7 +458,9 @@ function reportPlace(force = false) {
 function noteClick() {
   const pane = t.current && !t.closed ? t.current.terminal : null;   // the pane as pushed; nothing once closed
   const key = t.current && t.current.view.selected;                  // the selected row
-  if (pane && pane.note_click === "open" && key) sendCommand("select", { session: key, open: true });  // explicit
+  const open = Boolean(pane && pane.note_click === "open" && key);  // attached again
+  if (open && ownWindow !== null) attachAgain();                    // in the session's own window
+  if (open && ownWindow === null) sendCommand("select", { session: key, open: true });  // explicit
   if (pane && pane.note_click === "redraw") sendCommand("redraw");   // its size, told again
 }
 

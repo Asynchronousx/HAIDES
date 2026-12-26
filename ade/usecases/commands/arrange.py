@@ -6,31 +6,42 @@ from __future__ import annotations
 
 import asyncio                                                               # a blocking browser check, in a thread
 import inspect                                                               # an awaitable setting's result
-import posixpath                                                             # a file's path, lexically
 from typing import Callable, Mapping                                         # who builds what; transitions
 
+from ade.model.led import led_keys                                           # those «Leading» draws
 from ade.model.command import Arg, Kind, Spec                                # an entry
 from ade.model.session import Row, next_waiting, nobody_waits                # a session; where `w` goes, or why not
-from ade.model.settings import COLOURS, CORNERS, DEFAULTS, EDGE_PEEK, ZOOM_MAX, ZOOM_MIN  # quiet or coloured; square
-                                                                             # or round; on or off; the zoom's range
-from ade.model.view_state import view_state                                 # the answers' shapes
+from ade.model.settings import CORNERS, DEFAULTS, EDGE_PEEK, STYLES, ZOOM_MAX, ZOOM_MIN  # square
+                                                                             # or round; on or off; the signs; the zoom's range
+from ade.model.source import source_of                                       # an account's id, from its key
+from ade.model.view_state import view_state                                  # the answers' shapes
+from ade.model.view_filter import set_hidden_sources                         # every account, for `w`
 from ade.model.view import (Section, Tab, View, Wing, close_file, collapse_section, fold, fold_file,  # the view
                             pick_worktree, picked, select, set_centre, set_shell_height, set_tab, set_widths, set_wing, show_subagent,
-                            toggle_branch, unfold_file)                     # one file of the Diff tab; W
+                            toggle_branch, unfold_file)                      # one file of the Diff tab; W
+from ade.usecases.commands.arrange_groups import GROUP_SPECS, handlers       # sessions put together under a name
+from ade.usecases.commands.arrange_move import MOVE, move                    # `move`: the list in order by hand
+from ade.usecases.commands import windows                                    # a session's own window
+from ade.usecases.commands.windows import IN_ITS_WINDOW                      # whose screen was clicked
 from ade.usecases.commands.table import Caller, Deps, Handler, Table, Via, named_row  # the table; who calls
 from ade.usecases.filepane import open_in_pane                               # the file pane's one rule
-from ade.usecases.file_acts import FileActs                                  # a Files row's two acts on its path
+from ade.usecases.file_acts import FileActs, checkout_path                   # a Files row's two acts on its path
+from ade.usecases.outside import Kept                                       # a file that stays in the pane
 from ade.usecases.hiding import Hiding                                       # `rename`
+from ade.usecases.imported_palettes import IMPORT_SOURCES                    # where a palette comes from
 from ade.usecases.pinning import Pinning                                     # `pin`
 from ade.usecases.search import Search, drawn_rows                           # `filter`; what `w` goes over
-from ade.usecases.links import Links                                         # `open-link`: the one clicked string
 from ade.usecases.own import refuse_outside                                  # a session outside the app
-from ade.usecases.settings import IMPORT_SOURCES                             # where a palette comes from
 
 FAMILY = "arrange"                                                           # this file's name in a stub's message
-OUTSIDE_WAKE = "select: waking a session that is asleep is a person's, refused at the control endpoint"  # a person's
+OUTSIDE_WAKE = ("select: it does not run, and to open it would wake it, which the person does, or the session that leads: "
+                "name it without `open` and `now` to show it")               # the next step
 NO_WAKE = "select: this backend cannot wake a session that is asleep: nothing was done"  # no `Wake`
 SESSION = Arg("session", "session", help="a session's id, a unique prefix of it, or its exact name")
+IN_FRONT = Arg("window", "bool", False, help="the app's own window asks, and shows the path itself where a file manager "
+               "comes forward only for the program in front: it is then in the answer")
+BY_WINDOW = Arg("window", "bool", False, help="the app's own window asks, and opens the path itself where a program comes "
+                "forward only for the one in front: it is then in the answer")
 SPECS: tuple[Spec, ...] = (
     Spec("select", Kind.OPEN, (SESSION, Arg("open", "bool", False, help="attach at once, even a session that is "
          "not running (attaching restarts it)"), Arg("now", "bool", False, help="a click on a row: attach at once "
@@ -38,27 +49,30 @@ SPECS: tuple[Spec, ...] = (
          "interactive one opens nothing")), "select a session", changes_view=True),
     Spec("tab", Kind.OPEN, (Arg("tab", "choice", False, ("session", "diff", "shell"), "left out: the next tab"),),
          "show the Session, the Diff or the Shell tab", changes_view=True),
-    Spec("open-file", Kind.OPEN, (Arg("path", "path", help="relative to the selected session's checkout"),),
-         "open a file of the selected session in the file pane", changes_view=True),
-    Spec("open-link", Kind.OPEN, (Arg("text", "str", help="the clicked string, as it stands on the screen"),),
-         "open a path or an http address clicked on the terminal's screen", changes_view=True),
-    Spec("reveal-link", Kind.OPEN, (Arg("text", "str", help="the clicked string, as it stands on the screen"),),
-         "show a path clicked on the terminal's screen selected in its folder, in the file manager",
+    Spec("open-file", Kind.OPEN, (Arg("path", "path", help="relative to the selected session's checkout"), BY_WINDOW),
+         "open a file of the selected session in the file pane; from the window, a film, a sound, a document or another "
+         "file that the pane cannot show opens with the computer's own program, never one that runs",
+         changes_view=True),
+    Spec("open-link", Kind.OPEN, (Arg("text", "str", help="the clicked string, as it stands on the screen"),
+         IN_ITS_WINDOW), "open a path or an http address clicked on the terminal's screen", changes_view=True),
+    Spec("reveal-link", Kind.OPEN, (Arg("text", "str", help="the clicked string, as it stands on the screen"), IN_FRONT,
+         IN_ITS_WINDOW), "show a path clicked on the terminal's screen selected in its folder, in the file manager",
          changes_view=True),
     Spec("reveal-file", Kind.OPEN, (Arg("path", "path", help="relative to the selected session's checkout, as a "
-         "Files row carries it"),), "show a file or a folder of the selected session's checkout selected in its "
+         "Files row carries it"), IN_FRONT), "show a file or a folder of the selected session's checkout selected in its "
          "folder, in the file manager (a link as itself)", changes_view=True),
     Spec("open-default", Kind.PERSON, (Arg("path", "path", help="relative to the selected session's checkout, as a "
-         "Files row carries it"),), "open a plain file of the selected session's checkout with the desktop's "
-         "default program (never a folder or a program)"),
+         "Files row carries it"), Arg("listed", "bool", False, help="only a file of the app's own list of kinds that show "
+         "and never run, as a press on it asks"), BY_WINDOW), "open a plain file of the selected session's checkout with "
+         "the desktop's default program (never a folder or a program)"),
     Spec("close-file", Kind.OPEN, (), "close the file pane", changes_view=True),
     Spec("wing", Kind.OPEN, (Arg("wing", "choice", choices=("bar", "menu")), Arg("shown", "bool")),
-         "show or hide the left bar or the key menu (the menu is hidden only with the session alone)",
+         "show or hide the left bar or the quick commands (these only with the session alone)",
          changes_view=True),                                                 # the top line's wing left
     Spec("fold", Kind.OPEN, (), "hide every wing and the file, or bring back what was hidden", changes_view=True),
     Spec("unfold", Kind.OPEN, (), "bring back what the last fold hid; nothing when something is shown",
          changes_view=True),
-    Spec("collapse", Kind.OPEN, (Arg("section", "choice", choices=("sessions", "files", "artifacts")),
+    Spec("collapse", Kind.OPEN, (Arg("section", "choice", choices=("sessions", "files")),
          Arg("collapsed", "bool")), "collapse or expand a section of the left bar", changes_view=True),
     Spec("show-subagent", Kind.OPEN, (Arg("agent", "str", False, help="left out: main"),),
          "show a subagent's transcript, or the live terminal", changes_view=True),
@@ -72,8 +86,8 @@ SPECS: tuple[Spec, ...] = (
     Spec("font", Kind.OPEN, (Arg("family", "str"),), "set the font"),
     Spec("size", Kind.OPEN, (Arg("px", "int"),), "set the font size"),
     Spec("corners", Kind.OPEN, (Arg("value", "choice", choices=CORNERS),), "square or rounded corners"),
-    Spec("colours", Kind.OPEN, (Arg("value", "choice", choices=COLOURS),),
-         "plain labels, or the labels, the outline and the selection in colour"),  # «Coloured labels»
+    Spec("style", Kind.OPEN, (Arg("value", "choice", choices=STYLES),),
+         "how the signs of the window are drawn: retro, in small squares, or minimal, as thin lines"),
     Spec("edge-peek", Kind.OPEN, (Arg("value", "choice", choices=EDGE_PEEK),),
          "show a hidden region while the pointer rests at its edge of the window, or never"),  # the edge peek
     Spec("zoom", Kind.OPEN, (Arg("percent", "int", help=f"{ZOOM_MIN} to {ZOOM_MAX}"),),
@@ -83,11 +97,11 @@ SPECS: tuple[Spec, ...] = (
     Spec("zoom-reset", Kind.OPEN, (), "everything in the window back to 100 %"),
     Spec("import-palette", Kind.OPEN, (Arg("source", "choice", choices=IMPORT_SOURCES),
          Arg("value", "str", help="a file's path, or a terminal profile's id")), "import a palette into themes/"),
-    Spec("open-window", Kind.OPEN, (), "open one more window on this backend"),
-    Spec("redraw", Kind.OPEN, (), "tell the attached session the pane's size again, so that it is drawn for this "
-         "window (it only resizes)"),                                       # a second client drew it last
+    Spec("open-window", Kind.OPEN, (), "open one more window on this backend", changes_view=True),
+    Spec("redraw", Kind.OPEN, (IN_ITS_WINDOW,), "tell the attached session the pane's size again, so that it is "
+         "drawn for this window (it only resizes)"),                         # a second client drew it last
     Spec("next-waiting", Kind.OPEN, (), "select the next session that needs you, the longest wait first, as an arrow "
-         "selects (it wakes and opens nothing)", changes_view=True),        # the key `w`
+         "selects (it wakes and opens nothing)", changes_view=True),         # the key `w`
     Spec("diff-unfold", Kind.OPEN, (Arg("path", "path", help="relative to the selected session's checkout, as the "
          "Diff tab lists it"), Arg("unfolded", "bool")), "unfold or fold one file in the selected session's Diff tab",
          changes_view=True),                                                 # a head's click, ↵ or Space
@@ -96,16 +110,31 @@ SPECS: tuple[Spec, ...] = (
          "session's own"),), "show another worktree of the selected session's repository, or another checkout it "
          "worked in, in Files and the Diff tab", changes_view=True),
     Spec("rename", Kind.OPEN, (SESSION, Arg("label", "str", False, help="the app's own name for it; left out or empty: "
-         "Claude Code's name back")), "rename a session in this app's list (its label: nothing is typed into the "
+         "its CLI's name back")), "rename a session in this app's list (its label: nothing is typed into the "
          "session)", changes_view=True),                                     # the edit mode's field
     Spec("pin", Kind.OPEN, (SESSION, Arg("pinned", "bool", False, help="true pins it, false unpins it; left out: the "
          "other way")), "pin a session at the top of this app's list, above every session not pinned, the last "
          "pinned first; or unpin it: it goes back to its place", changes_view=True),  # the key `p`, the menu, the control
+    MOVE,                                                                    # a drag, the arrows and their keys
+    *GROUP_SPECS,                                                            # sessions grouped by hand
     Spec("filter", Kind.OPEN, (Arg("text", "str", False, help="the words typed; left out: the line closed"),),
          "filter the list and the history by words: every word, any case", changes_view=True),  # the key `/`
     Spec("filter-folder", Kind.OPEN, (Arg("folder", "path", False, help="a folder a session of the list runs in, as "
          "its `cwd`; left out: every folder again"),), "show one folder's sessions alone in the filter's line (the "
          "line opened if closed), or every folder again", changes_view=True),  # the offer's lines
+    Spec("filter-clis", Kind.OPEN, (Arg("on", "bool", help="false: closed; what it leaves out stays so"),),
+         "open or close the row of the CLIs' signs, where accounts are left out of the list", changes_view=True),  # `a`
+    Spec("filter-source", Kind.OPEN, (Arg("source", "str", False, help="which account, by its name or its id as "
+         "`accounts` lists them; left out: every account again"), Arg("shown", "bool", False, help="false leaves the "
+         "account's sessions out of the list, true lists them; left out: this account's alone")), "leave an account's "
+         "sessions out of the list, list them again, or list them alone (the row of the CLIs' signs opened)",
+         changes_view=True),                                                 # a sign of the row, a row's menu
+    Spec("filter-working", Kind.OPEN, (Arg("on", "bool", help="false: every session again"),), "show the sessions that "
+         "work, are ready or need you alone in the filter's line (the line opened if closed), or every session again",
+         changes_view=True),                                                 # the offer's line «Working»
+    Spec("filter-leading", Kind.OPEN, (Arg("on", "bool", help="false: every session again"),), "show the session that "
+         "leads the others and those with an order out alone in the filter's line (the line opened if closed), or every "
+         "session again", changes_view=True),                                # the offer's line «Leading»
 )
 STAGE: Mapping[str, str] = {                                                 # each command's build label, one each
     **{spec.name: "3" for spec in SPECS},                                    # this family's label …
@@ -131,9 +160,9 @@ SETTINGS: Mapping[str, Callable[[Deps, Mapping[str, object]], object]] = {   # o
     "font": lambda d, a: d.settings.set_font(str(a["family"])),
     "size": lambda d, a: d.settings.set_size(int(a["px"])),
     "corners": lambda d, a: d.settings.set_corners(str(a["value"])),
-    "colours": lambda d, a: d.settings.set_colours(str(a["value"])),        # «Coloured labels»
-    "edge-peek": lambda d, a: d.settings.set_edge_peek(str(a["value"])),    # the edge peek
-    "zoom": lambda d, a: d.settings.set_zoom(int(a["percent"])),            # a percent of the range
+    "style": lambda d, a: d.settings.set_style(str(a["value"])),             # the signs in cells, or as lines
+    "edge-peek": lambda d, a: d.settings.set_edge_peek(str(a["value"])),     # the edge peek
+    "zoom": lambda d, a: d.settings.set_zoom(int(a["percent"])),             # a percent of the range
     "zoom-in": lambda d, a: d.settings.zoom_by(1),                           # one step up
     "zoom-out": lambda d, a: d.settings.zoom_by(-1),                         # one step down
     "zoom-reset": lambda d, a: d.settings.set_zoom(DEFAULTS.zoom),           # 100 %
@@ -147,30 +176,37 @@ def register(table: Table, deps: Deps) -> None:
     or calls `deps.settings`; `select` also calls `deps.terminal.attach(row, explicit)` (the attach rule).
     `open-link` is one call of `usecases.links.Links.open_clicked`, `reveal-link` one of `reveal_clicked`;
     `reveal-file` one of `usecases.file_acts.FileActs.reveal`, `open-default` one of `open_default`; all built from
-    what `deps` carries. `filter` and `filter-folder` share one `usecases.search.Search`."""
-    links = Links(deps.hub, deps.sessions, deps.changes, deps.browser, deps.file_manager)  # the links' use case
-    search = _search(deps)                                                   # the filter's, both commands'
+    what `deps` carries. `filter`, `filter-folder`, `filter-working`, `filter-leading`, `filter-clis` and
+    `filter-source` share one `usecases.search.Search`."""
+    search = _search(deps)                                                   # the filter's, its six commands'
     acts = FileActs(deps.hub, deps.sessions, deps.changes, deps.file_manager, deps.default_app)  # a Files row's
+    grouped = handlers(deps)                                                 # the groups', by name
     for spec in SPECS:                                                       # every command of the family
         if spec.name == "open-link":                                         # the file pane, or a window
-            table.register(spec, lambda args, caller: links.open_clicked(str(args["text"])))  # one call of it
+            table.register(spec, windows.open_link(deps, _selected))         # one call of it
         elif spec.name == "reveal-link":                                     # its folder, in the file manager
-            table.register(spec, lambda args, caller: links.reveal_clicked(str(args["text"])))  # one call of it
+            table.register(spec, windows.reveal_link(deps))                  # one call of it
         elif spec.name == "reveal-file":                                     # a Files row, in its folder
-            table.register(spec, lambda args, caller: acts.reveal(str(args["path"])))  # one call of it
+            table.register(spec, lambda args, caller: acts.reveal(str(args["path"]), bool(args.get("window"))))
         elif spec.name == "open-default":                                    # a Files row's file, by the desktop
-            table.register(spec, lambda args, caller: acts.open_default(str(args["path"])))  # one call of it
+            table.register(spec, _open_default(deps, acts))                  # one call of it, or of the list's
+        elif spec.name in grouped:                                           # a group made, ended, changed or moved
+            table.register(spec, grouped[spec.name])                         # one call of a use case
         elif spec.name in VIEW:                                              # a transition of the view
             table.register(spec, _view(deps, VIEW[spec.name]))               # applied, saved, pushed
         elif spec.name in SETTINGS:                                          # a setting, or a window
             table.register(spec, _setting(deps, SETTINGS[spec.name]))        # one call of a use case
-        elif spec.name in ("filter", "filter-folder"):                       # the filter's words, its folder
-            table.register(spec, (_filter if spec.name == "filter" else _filter_folder)(search))  # one use case
+        elif spec.name == "filter-source":                                   # one account's rows alone
+            table.register(spec, _filter_source(search, deps))               # who is called so, the sources know
+        elif spec.name in ("filter", "filter-folder", "filter-working", "filter-leading", "filter-clis"):  # what narrows it
+            table.register(spec, {"filter": _filter, "filter-folder": _filter_folder,  # one use case
+                                  "filter-working": _filter_working, "filter-leading": _filter_leading,
+                                  "filter-clis": _filter_clis}[spec.name](search))
         else:                                                                # select, open-file, close-file, redraw
             table.register(spec, {"select": _select, "open-file": _open_file, "close-file": _close_file,
-                                  "redraw": _redraw, "next-waiting": _next_waiting,
+                                  "redraw": windows.redraw, "next-waiting": _next_waiting,
                                   "worktree": _worktree, "rename": _rename,  # the worktree switch; a label
-                                  "pin": _pin,                               # on top, or back at its place
+                                  "pin": _pin, "move": move,                 # on top, or back; put by hand
                                   "tab": _tab}[spec.name](deps))             # a tab
 
 
@@ -224,10 +260,18 @@ def _select(deps: Deps) -> Handler:
         refuse_outside(deps.sessions, key)                                   # own rows only
         row = named_row(deps.sessions.shown_rows(), key)                     # the last poll's, a drawn one included
         explicit, click = bool(args.get("open", False)), bool(args.get("now", False))  # ↵, a click
-        if row.recorded and (explicit or click) and caller.via is Via.CONTROL:  # a wake is a person's
+        if (explicit or click) and _wakes(deps, row, caller):                # a wake is a person's
             raise RuntimeError(OUTSIDE_WAKE)                                 # nothing changes
-        return view_state(await _selected(deps, row, explicit, click))      # selected; the view, as pushed
+        return view_state(await _selected(deps, row, explicit, click))       # selected; the view, as pushed
     return handler                                                           # registered
+
+
+def _wakes(deps: Deps, row: Row, caller: Caller) -> bool:
+    """Whether to open `row` would wake it for a caller that may not: a session that does not lead, for any that does
+    not run; a terminal of the person's, for one that stands in the app's record alone. The lead was asked before."""
+    if caller.via is Via.PAGE or deps.lead is not None and deps.lead.is_lead(caller):
+        return False
+    return row.recorded or caller.is_session and row.pid is None
 
 
 async def _selected(deps: Deps, row: Row, explicit: bool, click: bool) -> View:
@@ -235,7 +279,8 @@ async def _selected(deps: Deps, row: Row, explicit: bool, click: bool) -> View:
     one first empties the panels (`sessions.let_go`) and has them re-rooted in a task nobody waits for; a `click`
     that is not `explicit` is a click's open (`Terminal.attach_now`), else the attach rule. A row of the
     app's record opened (`explicit` or `click`) first runs the attach rule (the old pty closes, the
-    `asleep` card shows), then starts the wake (`Wake.wake`), answered at once; with no wake, refused."""
+    `asleep` card shows), then starts the wake (`Wake.wake`), answered at once; with no wake, refused; where its CLI
+    takes no conversation up again, the attach rule alone (the card says what still works)."""
     moved = row.key != deps.hub.view.selected                                # another row than the selected one
     if moved:                                                                # its panels must not show the old row's
         deps.sessions.let_go()                                               # emptied at once, nothing read
@@ -243,7 +288,7 @@ async def _selected(deps: Deps, row: Row, explicit: bool, click: bool) -> View:
     deps.sessions.put_rows()                                                 # the Diff numbers seen, or not, at once
     if moved:                                                                # re-rooted in the background
         deps.sessions.follow_soon()                                          # never awaited: ↵ waits for this answer
-    if row.recorded and (explicit or click):                                 # a lost session opened
+    if row.recorded and (explicit or click) and deps.lifecycle.offers(row, "resume"):  # a lost session opened
         await deps.terminal.attach(row, explicit=False)                      # the old pty closes; `asleep` shows
         if deps.wake is None:                                                # no hang-up adapter: no wake here
             raise RuntimeError(NO_WAKE)                                      # said; the selection stays
@@ -261,11 +306,18 @@ def _next_waiting(deps: Deps) -> Handler:
     backend's words, `model.session.nobody_waits` (a `ValueError`, which the table answers as
     `{ok: false, error}`), and nothing changes."""
     async def handler(args: Mapping[str, object], caller: Caller) -> object:
-        """By the wait, longest first, from the last poll's rows."""
-        rows = drawn_rows(deps.sessions, deps.hub.view)                      # as drawn: none hidden, filtered
+        """By the wait, longest first, from the last poll's rows: those drawn, and those of the accounts left out of
+        the list, which goes on saying that they need the person; then those that the filter's line leaves out, and that
+        line is closed, for the list goes on counting them as well."""
+        rows = drawn_rows(deps.sessions, set_hidden_sources(deps.hub.view, ()),  # none hidden, by the filter's
+                          led_keys(deps.hub.state().get("lead")))            # line
         key = next_waiting(rows, deps.hub.view.selected)                     # the next one, or None
-        if key is None:                                                      # nobody else waits
-            raise ValueError(nobody_waits(rows, deps.hub.view.selected))     # said why; nothing changes
+        if key is None:                                                      # nobody else, of those
+            rows = deps.sessions.shown_rows()                                # every one there is
+            key = next_waiting(rows, deps.hub.view.selected)
+            if key is None:                                                  # nobody else waits
+                raise ValueError(nobody_waits(rows, deps.hub.view.selected))  # said why; nothing changes
+            Search(deps.hub, deps.sessions, deps.clock).apply(None)          # the list whole, with that one in it
         return view_state(await _selected(deps, named_row(rows, key), explicit=False, click=False))  # an arrow's
     return handler                                                           # registered
 
@@ -275,20 +327,34 @@ def _open_file(deps: Deps) -> Handler:
     async def handler(args: Mapping[str, object], caller: Caller) -> object:
         """Relative and inside the checkout lexically; its diff when the Diff tab lists it, else its text. Every
         read of it is confined again when the file pane fetches it (`file-diff`, `file`)."""
-        path = posixpath.normpath(str(args["path"]))                         # one spelling
-        if posixpath.isabs(path) or path == ".." or path.startswith("../"):  # outside the checkout
-            raise ValueError(f"open-file takes a path inside the selected session's checkout, not {args['path']!r}")
-        return view_state(open_in_pane(deps.hub, path))                      # shown, its mode by the one rule
+        path = checkout_path(str(args["path"]), "open-file", deps.hub.host)  # one spelling, inside the checkout
+        kept = Kept()                                                        # a session's call: always the pane
+        if caller.via is Via.PAGE:                                           # a press of the person's
+            made = await deps.tree.outside.pressed(deps.default_app, _shown_row(deps), path, bool(args.get("window")))
+            if not isinstance(made, Kept):                                   # opened outside: the pane stays as it is
+                return made                                                  # said on the message line
+            kept = made                                                      # the pane says why, if there is a why
+        return view_state(open_in_pane(deps.hub, path, kept.why))            # shown, its mode by the one rule
     return handler                                                           # registered
 
 
-def _redraw(deps: Deps) -> Handler:
-    """`redraw`: the pane's live attach is told its size again (`Terminal.retell`)."""
+def _shown_row(deps: Deps) -> Row | None:
+    """The selected session as the last poll listed it, or None: whose files are listed."""
+    return next((row for row in deps.sessions.rows() if row.key == deps.hub.view.selected), None)  # read now
+
+
+def _open_default(deps: Deps, acts: FileActs) -> Handler:
+    """`open-default path`: the Files menu's entry, one call of `FileActs.open_default`; with `listed`, the pane's «Open
+    outside», one of `usecases.outside.Outside.ask`."""
     async def handler(args: Mapping[str, object], caller: Caller) -> object:
-        """Resized, never typed into; refused in words with no live attach."""
-        if not deps.terminal.retell():                                       # nothing attached, or it ended
-            raise ValueError("redraw: no session is attached in the pane")   # refused, said why
-        return {"redrawn": deps.hub.view.selected}                           # the row told again
+        """A person's alone, by the table."""
+        if not args.get("listed"):                                           # the menu's
+            return await acts.open_default(str(args["path"]))                # as ever
+        path = checkout_path(str(args["path"]), "open-default", deps.hub.host)  # one spelling, inside the checkout
+        row = _shown_row(deps)                                               # whose file it is
+        if row is None:                                                      # nothing selected
+            raise LookupError(f"not opened: {path} names a file, and no session is selected")
+        return await deps.tree.outside.ask(deps.default_app, row, path, bool(args.get("window")))  # by the list
     return handler                                                           # registered
 
 
@@ -356,12 +422,14 @@ def _pin(deps: Deps) -> Handler:
 
 
 def _search(deps: Deps) -> Search:
-    """The filter's use case, which follows every read of the list from here on (`Sessions.on_selected`) and every
-    move of the selection (`Sessions.on_moved`: the folder let go)."""
+    """The filter's use case, which follows every read of any list from here on (`Sessions.on_read`), every move of the
+    selection (`Sessions.on_moved`: the folder let go) and every account that leaves (`Sources.on_removed`)."""
     search = Search(deps.hub, deps.sessions, deps.clock)                     # the use case
-    deps.sessions.on_selected(search.on_poll)                                # the results follow the rows
+    deps.sessions.on_read(search.on_poll)                                    # the results follow the rows
     deps.sessions.on_moved(search.moved)                                     # the folder follows the selection
-    return search                                                            # one for both commands
+    deps.hub.subscribe(search.follow)                                        # and who leads the others
+    deps.sources.on_removed(search.left)                                     # after the list let its rows go
+    return search                                                            # one for the six commands
 
 
 def _filter(search: Search) -> Handler:
@@ -380,4 +448,42 @@ def _filter_folder(search: Search) -> Handler:
         """The view as pushed; a folder no listed session runs in refused in words."""
         folder = args.get("folder")                                          # a row's `cwd`, or left out
         return view_state(search.choose_folder(None if folder is None else str(folder)))  # saved and pushed
+    return handler                                                           # registered
+
+
+def _filter_source(search: Search, deps: Deps) -> Handler:
+    """`filter-source [source] [shown]` (a sign of the row, a row's menu): an account left out, listed, or alone."""
+
+    async def handler(args: Mapping[str, object], caller: Caller) -> object:
+        """The view as pushed; no such account, or one with no session in the list, refused in words."""
+        name, shown = args.get("source"), args.get("shown")                  # its name or its id; or left out
+        return view_state(search.choose_source(None if name is None else source_of(deps.sources.named(str(name))),
+                                               None if shown is None else bool(shown)))  # saved and pushed
+    return handler                                                           # registered
+
+
+def _filter_clis(search: Search) -> Handler:
+    """`filter-clis on` (the robot of the Sessions head): the row of the CLIs' signs open, or closed."""
+
+    async def handler(args: Mapping[str, object], caller: Caller) -> object:
+        """The view as pushed; closed, every account is listed again."""
+        return view_state(search.show_clis(bool(args["on"])))                # saved and pushed
+    return handler                                                           # registered
+
+
+def _filter_working(search: Search) -> Handler:
+    """`filter-working on` (the offer's line «Working»): the active sessions alone, or every session again."""
+
+    async def handler(args: Mapping[str, object], caller: Caller) -> object:
+        """The view as pushed; with no session active, refused in words."""
+        return view_state(search.choose_working(bool(args["on"])))           # saved and pushed
+    return handler                                                           # registered
+
+
+def _filter_leading(search: Search) -> Handler:
+    """`filter-leading on` (the offer's line «Leading»): the one that leads and those at work for it, or every session."""
+
+    async def handler(args: Mapping[str, object], caller: Caller) -> object:
+        """The view as pushed; while nobody leads, refused in words."""
+        return view_state(search.choose_leading(bool(args["on"])))           # saved and pushed
     return handler                                                           # registered

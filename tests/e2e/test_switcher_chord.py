@@ -13,9 +13,9 @@ C3. The start card: «Choose a session» with the keys `↑↓` as its fourth li
     entry exists; the actions' block four lines high, so the mark stands at the same height over the block with three
     lines drawn and with four (the card's place in the pane is the layout's: the list's wing moves it by 2 px); a
     click on the line opens the box.
-C4. The agent view's place set: its entry first, drawn as its row (no number, no dot, «Agent view», «Background
-    sessions»); while the view runs it is the entry where the person is: the chord marks the first session, ↑ stays
-    on it. Chosen, `agent-view` goes with the place's folder, model and effort, and the keys go to the pane.
+C4. The agent view's place set: its entry first, drawn as its row (no sign, no dot, «Agent view», «Background
+    sessions»); while the view runs it is the entry where the person is: the chord marks the first session, ↑ the
+    last. Chosen, `agent-view` goes with the place's folder, model and effort, and the keys go to the pane.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_switcher_chord.py [--shots DIR]
 """
@@ -41,7 +41,7 @@ BLOCK = "(e => e ? Math.round(e.getBoundingClientRect().height) : null)(document
 WING = "(shown => fetch('command', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: " \
        "JSON.stringify({name: 'wing', args: {wing: 'bar', shown}})}).then((r) => r.json()))"  # the bar's wing
 FIELD = "(a => !!a && a.tagName === 'INPUT' && !!a.closest('#sessions'))(document.activeElement)"  # the filter's
-ENTRY = """(e => e && [e.querySelector('.num').textContent, e.querySelector('.name').textContent, !!e.querySelector('.dot'),
+ENTRY = """(e => e && [e.querySelectorAll('.cli-sign').length, e.querySelector('.name').textContent, !!e.querySelector('.dot'),
   e.querySelector('.where').textContent, !!e.querySelector('.row-act')])(document.querySelector(
   '.switcher .switch-entry[data-key="agents"]'))"""                          # the view's entry as drawn
 
@@ -141,7 +141,7 @@ async def view_checks(person, _app) -> dict:
     await person.shot("switcher-chord-03-the-view-first")
     await person.key("Escape"); await until(page, SHUT)
     await page.eval(f"{WING}(false)"); await until(page, "document.getElementById('bar').hidden")
-    await blurred(page); await person.key("ArrowUp"); seen["up"] = await opened(page)  # ↑ stays on it
+    await blurred(page); await person.key("ArrowUp"); seen["up"] = await opened(page)  # ↑ goes round
     await person.key("Escape"); await until(page, SHUT)
     await command(page, "select", {"session": WORKS}); await until(page, attached_to(WORKS), 15.0)
     await blurred(page); await chord(page); seen["works"] = await opened(page)  # after WORKS
@@ -179,10 +179,10 @@ def test_the_chord_the_card_and_the_view_open_the_switcher(tmp_path, request):
     assert kept["acts"][-1] == ["page:switch", "↑↓", "Choose a session"] and kept["down"]["mark"] == rows[0]
     view = seen["view"]                                                      # C4
     # Catches: the view's entry missing, not first, drawn with a session's parts or an edit control.
-    assert view["lit"]["keys"] == ["agents", WORKS, LEDGER] and view["entry"] == ["", "Agent view", False, SUBTITLE,
+    assert view["lit"]["keys"] == ["agents", WORKS, LEDGER] and view["entry"] == [0, "Agent view", False, SUBTITLE,
                                                                                    False]
-    # Catches: a mark that starts on the view's own entry while it runs, or ↑ that leaves it.
-    assert (view["lit"]["here"], view["lit"]["mark"], view["up"]["mark"]) == ("agents", WORKS, "agents")
+    # Catches: a mark that starts on the view's own entry while it runs, or ↑ that stays on it.
+    assert (view["lit"]["here"], view["lit"]["mark"], view["up"]["mark"]) == ("agents", WORKS, LEDGER)
     assert view["works"]["mark"] == LEDGER and view["works"]["here"] == WORKS
     # Catches: the view's entry pressed as a session row, or without the place's model and effort.
     assert view["chosen"][0] == [["agent-view", {"folder": GARDEN, "model": "opus", "effort": "high"}]]

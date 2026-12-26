@@ -24,6 +24,7 @@ import os                                                                    # t
 import shutil                                                                # a profile removed where it lies
 import signal                                                                # TERM, KILL
 import socket                                                                # a free port
+import sys                                                                   # which system this is
 from pathlib import Path                                                     # the profile folder
 
 import aiohttp                                                               # HTTP and WebSocket client
@@ -55,6 +56,13 @@ def key_codes(key: str) -> "tuple[str, int]":
     if len(key) == 1 and key.isascii() and key.isalnum():                    # a letter or a digit
         return (f"Key{key.upper()}" if key.isalpha() else f"Digit{key}"), ord(key.upper())  # its physical key
     return ("Space", 32) if key == " " else ("", 0)                          # the space bar, or no code at all
+
+
+def native(vk: int) -> dict:
+    """The key's number on this system, where the browser is told one. Not on the second host: its keys have other
+    numbers, and an event with a number goes on to the application's menus when the page leaves it (Chromium's
+    `input_handler.cc`), which would take it for another key."""
+    return {} if sys.platform == "darwin" else {"nativeVirtualKeyCode": vk}  # without one it stays in the page
 
 
 class Target:
@@ -111,7 +119,7 @@ class Target:
         """One key press and release; a printable key carries its text, so the page gets the character."""
         code, vk = key_codes(key)                                            # its physical key
         down = {"type": "keyDown" if text else "rawKeyDown", "key": key, "code": code, "windowsVirtualKeyCode": vk,
-                "nativeVirtualKeyCode": vk, "modifiers": modifiers}          # rawKeyDown: no character
+                **native(vk), "modifiers": modifiers}                        # rawKeyDown: no character
         if text:                                                             # a printable key
             down.update(text=text, unmodifiedText=text)                      # the character it types
         await self.send("Input.dispatchKeyEvent", down)                      # pressed
@@ -165,10 +173,10 @@ def sandbox_copy(profile: Path, runtime: "str | None" = None) -> "Path | None":
     (`runtime` is `$XDG_RUNTIME_DIR` when left out). None for a profile outside `/tmp`, which lies where it was
     given, and when there is no runtime folder."""
     runtime = os.environ.get("XDG_RUNTIME_DIR") if runtime is None else runtime  # the person's runtime folder
-    parts = profile.resolve().parts                                          # ('/', 'tmp', …)
-    if not runtime or parts[:2] != ("/", "tmp") or len(parts) < 3:           # not under /tmp, or no runtime folder
+    tmp, place = Path("/tmp").resolve(), profile.resolve()                   # both as they lie: on a host /tmp is a link
+    if not runtime or tmp not in place.parents:                              # not under /tmp, or no runtime folder
         return None                                                          # nothing of ours in the sandbox's tmp
-    return Path(runtime, ".flatpak", CHROME[2], "tmp", *parts[2:])           # the sandbox's own /tmp, on the host
+    return Path(runtime, ".flatpak", CHROME[2], "tmp", place.relative_to(tmp))  # the sandbox's own /tmp, on the host
 
 
 def remove_sandbox_copy(profile: Path, runtime: "str | None" = None) -> None:
@@ -179,7 +187,7 @@ def remove_sandbox_copy(profile: Path, runtime: "str | None" = None) -> None:
     if copy is None:                                                         # outside /tmp: the caller's to remove
         return                                                               # nothing to do
     shutil.rmtree(copy, ignore_errors=True)                                  # the profile, whatever is in it
-    root = copy.parents[len(profile.resolve().parts) - 3]                    # `<runtime>/.flatpak/<app>/tmp`
+    root = copy.parents[len(profile.resolve().relative_to(Path("/tmp").resolve()).parts) - 1]  # `…/<app>/tmp`
     for folder in copy.parents:                                              # the folders above it, nearest first
         if folder == root:                                                   # the sandbox's /tmp itself
             break                                                            # stays
@@ -247,6 +255,8 @@ class Chrome:
         await page.connect()                                                 # connected
         await page.send("Page.enable")                                       # page events
         await page.viewport(width, height)                                   # its size before it loads
+        await page.send("Page.addScriptToEvaluateOnNewDocument", {           # what the page asks for is kept whole:
+            "source": "performance.setResourceTimingBufferSize(5000)"})      # Chrome keeps 250, fewer than its files
         await page.send("Page.navigate", {"url": url})                       # the address under test
         self.pages.append(page)                                              # closed with Chrome
         self.front = page                                                    # a new page opens in front
@@ -262,11 +272,15 @@ class Chrome:
             self.front = None                                                # nothing known in front
 
     async def _end_process(self) -> None:
-        """Wait for the browser's process; then TERM, then KILL, to its whole group if it is still there."""
-        for sig in (None, signal.SIGTERM, signal.SIGKILL):                   # wait, then TERM, then KILL
-            if sig is not None and self.proc.returncode is None:             # still there
+        """Wait for the browser's process; then TERM, then KILL, to its whole group if it is still there. The third
+        system knows neither a group nor a KILL: there the process itself is ended."""
+        for name in ("", "SIGTERM", "SIGKILL"):                              # wait, then TERM, then KILL
+            if name and self.proc.returncode is None:                        # still there
                 try:
-                    os.killpg(self.proc.pid, sig)                            # its whole group
+                    if hasattr(os, "killpg"):                                # the first two systems
+                        os.killpg(self.proc.pid, getattr(signal, name))      # its whole group
+                    else:                                                    # the third
+                        self.proc.kill()                                     # it alone
                 except ProcessLookupError:                                   # gone
                     pass                                                     # nothing to do
             try:

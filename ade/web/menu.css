@@ -23,13 +23,81 @@
   cursor: pointer;
 }
 .popup-menu .popup-line.lit { background: var(--raised); }
+/* An entry with something at its end (the pages' menu): its icon, the words, cut first, then the icon at the right. */
+.popup-menu .popup-line:has(> .popup-end) { display: flex; align-items: center; gap: var(--s10); }
+.popup-menu .popup-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.popup-menu .popup-end { display: flex; flex: none; margin-left: auto; }
+/* An entry that a key does too: the key at the right, dim. It gives all its room away before the words lose any. */
+.popup-menu .popup-line.keyed { display: flex; gap: var(--s18); }
+.popup-menu .popup-line.keyed > .icon { flex: none; align-self: center; margin-right: calc(var(--s10) - var(--s18)); }
+.popup-menu .popup-key { flex: 0 9999 auto; min-width: 0; margin-left: auto; overflow: hidden; color: var(--dim);
+  text-overflow: ellipsis; }
+/* The pages a session published (js/artifacts): the title cut with `…` at 420 px at the 100 % scale, the icons in its
+   colour, on the words' middle; ten lines at the most and the top of the next, which says that there is
+   more: the wheel and the keys scroll, with no bar, as in the left bar's lists. */
+.popup-menu.pages {
+  max-height: min(calc(10 * (var(--line-height) + 2 * var(--s6)) + 2 * var(--s6) + 2px), calc(100vh - 2 * var(--s12)));
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.popup-menu.pages .popup-words { max-width: calc(var(--column) * 0.7); }
+.popup-menu.pages .icon { flex: none; }
+/* The accounts a session can go on with (js/change_account): the tick of the one in use (accent.css), what one lacks
+   dim; a long name is cut with `…` before either. */
+.popup-menu.accounts { min-width: calc(var(--column) * 0.25); }
+.popup-menu .popup-dim { color: var(--dim); }
+.popup-menu.accounts .popup-words { max-width: calc(var(--column) * 0.5); }
 /* A staying entry's longest words (`data-room`, js/popup_menu) take their width from the start, unseen and no height,
    so that the box keeps its size when the entry's words change. */
-.popup-menu .popup-line[data-room]::after {
+.popup-menu [data-room]::after {
   content: attr(data-room);
   display: block;
   height: 0;
   overflow: hidden;
   visibility: hidden;
 }
+/* What a first press says under its line (js/said_under), here and in the box of the accounts: a sentence on as many
+   lines as it needs, with air round it. It takes the box's width and never gives it one; `over`: its words are gone,
+   its room stays while the pointer is below. */
+.said-under { width: 0; min-width: 100%; box-sizing: border-box; padding: var(--s2) var(--s14) var(--s12);
+  cursor: pointer; text-wrap: pretty; overflow-wrap: anywhere; white-space: normal; }
+.said-under.over { visibility: hidden; }
+.popup-menu.accounts.asks { min-width: min(var(--account-menu), calc(100vw - 2 * var(--s12))); }
 .popup-menu .popup-rule { height: 1px; margin: var(--s6) 0; background: var(--line); }
+
+/* The box that a rest of the pointer on a row brings (js/row_box): the session's facts, beside the list, framed as the
+   menu is, over the switcher too. The pointer goes through it, so that no press is ever its own. From 300 to 420 px
+   wide at the 100 % scale (parts of the centre column's 600), never wider than the room the module finds (`--room`). The
+   whole name, then a line of 22 px for each fact: its word, dim, in a column of 52 px (`em`: four times the text's
+   size), wider only for a longer word, and what it is, broken where it must be, a sign in the middle of its first line.
+   It comes in 120 ms, and at once with less motion. Not quite opaque, as the switcher and for its reason (switcher.css): it stands over the terminal. */
+.row-facts {
+  position: fixed;
+  z-index: 41;
+  display: grid;
+  grid-template-columns: minmax(4em, max-content) 1fr;
+  column-gap: var(--s10);
+  box-sizing: border-box;
+  width: max-content;
+  min-width: min(calc(var(--column) * 0.5), var(--room));
+  max-width: min(calc(var(--column) * 0.7), var(--room));
+  max-height: calc(100vh - 2 * var(--s6));
+  overflow: hidden;
+  padding: var(--s10) var(--s14);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--ground);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--answers);
+}
+.row-facts[hidden] { display: none; }
+.row-facts.in { opacity: 0.999; }
+.row-facts > .fact-name { grid-column: 1 / -1; margin-bottom: var(--s6); font-weight: var(--weight-strong); }
+.row-facts > :is(.fact-word, .fact-value) { line-height: calc(var(--s20) + var(--s2)); }
+.row-facts > .fact-word { color: var(--dim); white-space: nowrap; }
+.row-facts > .fact-value:has(> :is(.cli-sign, .icon)) { display: flex; gap: var(--s8); }
+.row-facts .fact-value > .icon { flex: none; align-self: center; }
+.row-facts .cli-sign { align-self: flex-start; margin-top: var(--s4); color: var(--text); }
+@media (prefers-reduced-motion: reduce) { .row-facts { transition: none; } }

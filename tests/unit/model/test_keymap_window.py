@@ -15,9 +15,11 @@ def test_the_default_map_zooms_with_ctrl_plus_equals_minus_and_zero():
     # Catches: `+` reachable only with Shift on a US keyboard (no `ctrl+=`), or a zoom key missing from the map.
     assert {c: DEFAULT_KEYS[c] for c in ("ctrl++", "ctrl+=", "ctrl+-", "ctrl+0")} == {
         "ctrl++": "zoom-in", "ctrl+=": "zoom-in", "ctrl+-": "zoom-out", "ctrl+0": "zoom-reset"}
-    assert len(DEFAULT_KEYS) == 28 and validate(DEFAULT_KEYS, NAMES) == dict(DEFAULT_KEYS)  # 14 + `e` + 4 + `esc` + `w`
+    assert len(DEFAULT_KEYS) == 35 and validate(DEFAULT_KEYS, NAMES) == dict(DEFAULT_KEYS)  # 14 + `e` + 4 + `esc` + `w`
                                                                              # + `m`, `/` + the shell's two
-                                                                             # + `h` + the switch's + `p`
+                                                                             # + `h` + the switch's + `p` + the two that
+                                                                             # move the selected session + the open
+                                                                             # file's other view
 
 
 def test_window_commands_and_their_chords_sorted():

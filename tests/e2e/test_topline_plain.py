@@ -21,6 +21,7 @@ PLACES = """(() => { const s = document.querySelector('#tabs > .spacer'), betwee
 GREYED = """(() => { const out = [];
   for (const e of document.querySelectorAll('[disabled], [aria-disabled="true"]')) out.push('disabled: ' + (e.className || e.tagName));
   for (const e of document.querySelectorAll('.ctl, [role="button"], button')) {
+    if (!e.getClientRects().length) continue;                                // in a box that is not drawn (js/closing)
     let k = e; while (k && k !== document.documentElement) { if (parseFloat(getComputedStyle(k).opacity) < 1) {
       out.push('opacity: ' + (e.getAttribute('aria-label') || e.textContent)); break; } k = k.parentElement; } }
   return out; })()"""                                                       # every greyed control, named

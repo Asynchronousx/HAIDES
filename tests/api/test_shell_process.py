@@ -6,13 +6,12 @@ ended. One case per test: each starts a real backend (a few seconds), under the 
 import asyncio                                                               # the processes
 import signal                                                                # the terminate signal
 import socket                                                                # the port, released
-from pathlib import Path                                                     # the files
 
 import pytest                                                                # the autouse folders
 
 from ade import launcher                                                     # its «another runs» line
 from ade.shell_mode import REFUSED                                           # the refusal's line
-from tests.desktop_rig import ADDRESS, BOUND_S, control_path, never_left, own_folders
+from tests.desktop_rig import ADDRESS, BOUND_S, app_dirs, control_path, never_left, own_folders
 from tests.shell_rig import ended_by_eof, fetched, next_address, shell_env, stand_in_shell, started
 
 SHELL_MODE = ("-m", "ade", "--shell")                                        # the backend as a shell starts it
@@ -138,5 +137,5 @@ def test_a_standard_input_the_loop_cannot_read_is_refused_before_anything(env, o
             await never_left(app)                                            # killed if it hangs
     code, out, err = asyncio.run(body())
     assert code == 2 and out == "" and err == REFUSED + "\n", err            # one line, nothing bound
-    assert not control_path(own).exists() and not Path(own["XDG_DATA_HOME"], "haides").exists()  # nothing written
+    assert not control_path(own).exists() and not app_dirs(own).data.exists()  # nothing written
     assert not (tmp_path / "standin" / "shell-ran").exists()                 # no shell was run either

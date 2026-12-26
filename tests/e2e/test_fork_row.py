@@ -47,7 +47,7 @@ async def arrived(person, _app) -> dict:
         SELECTED), "session": await page.eval(SESSION), "pops": await pops(page), "lines": await page.eval(LINES),
                      "need_you": await page.eval("window.__ade.state().need_you")}  # what the person sees now
     await person.shot("fork")                                                # the list with the fork's row
-    await open_panel(page)                                                   # the new-session panel
+    await open_panel(person, 3)                                              # the new-session panel, its line open
     await settle(0.5)                                                        # its section answered
     seen["elsewhere"] = await page.eval(ELSEWHERE)                           # the sessions elsewhere
     return seen                                                              # for the assertions

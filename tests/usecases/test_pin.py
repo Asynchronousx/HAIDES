@@ -244,5 +244,5 @@ def test_an_outside_caller_may_pin_and_is_held_by_the_quiet_period(tmp_path):
         return free, await pin(rig, MID, OUTSIDE), drawn(rig)
     free, quiet, rows = asyncio.run(body())
     assert free == {"ok": True, "result": {"key": LOW, "pinned": True}}
-    assert quiet == {"ok": False, "error": "the person is typing: inside the quiet period"}
+    assert quiet == {"ok": False, "error": "the person is at the keys of HAIDES now: try again in a few seconds"}
     assert rows == [(LOW, True), (TOP, False), (MID, False)]

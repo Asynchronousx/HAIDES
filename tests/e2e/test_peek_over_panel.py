@@ -1,7 +1,7 @@
 """The edge peek over an open panel: the left edge shows the list over it, the lower and the right edges do not.
 With the history open over the session alone, a rest at the left edge shows the list, and a press on a row closes the
 history and selects that row (the press closes the open panel first, as everywhere). The lower edge, the menu hidden by
-the setting `key_menu`, and the right edge, a file put away by the last fold, each peek with no panel and open nothing
+the setting `quick_commands`, and the right edge, a file put away by the last fold, each peek with no panel and open nothing
 over one. On the fake app with the scene `whole` at 1440×900, the guide's row attached; no session is started.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_peek_over_panel.py
@@ -69,7 +69,7 @@ async def the_other_edges(person) -> dict:
     """The menu hidden by the setting and a file put away: each edge peeks with no panel, then nothing over one."""
     page, seen = person.page, {}                                             # page 1; what was found
     await attach_guide(page)                                                 # the guide's terminal
-    await command(page, "setting", {"name": "key_menu", "value": "hidden"})  # the menu hidden by the setting
+    await command(page, "setting", {"name": "quick_commands", "value": "asked"})  # the menu hidden by the setting
     await command(page, "wing", {"wing": "bar", "shown": True})              # the manager, not the session alone
     await until(page, "!document.getElementById('bar').hidden && document.getElementById('keymenu').hidden")
     await rest(page, "bottom"); seen["bottom_alone"] = await peeked(page, "bottom")  # it peeks with no panel

@@ -1,7 +1,7 @@
 """A refused delete leaves the session in place and the app runs nothing further."""
 import asyncio                                                               # the use cases are async
 
-from ade.adapters.claude_cli import CliError, CliResult, CommandLine         # a failing list, as the adapter raises it
+from ade.model.command_line import CliError, CliResult, CommandLine          # a failing list, as the adapter raises it
 from tests.usecases.rig import Rig, entry                                    # the real wiring over the fakes
 
 REFUSAL = ("made-up refusal: the session has uncommitted changes in /home/user/project-1\n"

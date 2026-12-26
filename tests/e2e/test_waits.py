@@ -54,9 +54,9 @@ def test_the_head_the_rows_w_and_the_menu(tmp_path, request):
     # Catches: no age said for who waits, or the count's own words changed by it.
     assert seen["head"] == {"need": "2 need you", "waited": " · 12m"}
     # Catches: the wait written into the words (a test or the layer reading `.words` would see it), or a calm row aged.
-    assert seen["rows"] == {LONG: {"words": "needs approval", "waited": " · 12m", "line": "waits · needs approval · 12m"},
-                            SHORT: {"words": "asks a question", "waited": " · 3m", "line": "waits · asks a question · 3m"},
-                            NEW: {"words": "", "waited": None, "line": "waits"}}  # at rest: the folder alone
+    assert seen["rows"] == {LONG: {"words": "needs approval", "waited": " · 12m", "line": "waits needs approval · 12m"},
+                            SHORT: {"words": "asks a question", "waited": " · 3m", "line": "waits asks a question · 3m"},
+                            NEW: {"words": "", "waited": "", "line": "waits"}}  # at rest: the folder alone
     # Catches: `w` going by the list's order, never round, or taking the focus from the list.
     assert seen["w"] == [[LONG, "list"], [SHORT, "list"], [LONG, "list"]]
     # Catches: `w` in the menu while nobody waits, or missing while someone does.

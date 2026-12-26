@@ -10,11 +10,11 @@ import pytest                                                                # t
 
 from ade import __main__ as entry                                            # `ade` and `python -m ade`
 from ade import launcher                                                     # must not be started here
+from ade.adapters import hosted                                              # the test's folders, as this host reads them
 from ade.adapters.control_file import ControlFile                            # the real file, in the test's folder
-from ade.adapters import hosted                                              # the test's environment, as the host reads it
 from ade.cli import ade as cli                                               # nothing may be sent
 from tests.api.control_served import served_with_control                     # a backend, in process
-from tests.desktop_rig import own_folders, replace_backend_end            # the test's own folders; the end's seam
+from tests.desktop_rig import own_folders                                    # the test's own folders
 
 
 def never(*_args, **_kwargs):
@@ -48,9 +48,9 @@ def test_a_flag_with_a_wrong_number_of_arguments_is_refused_in_words_and_never_s
     no_backend(monkeypatch)                                                  # nothing built or served
     monkeypatch.setattr(cli, "main", never)                                  # nothing goes to the client
     monkeypatch.setattr(cli, "send", never)                                  # nothing is sent
-    monkeypatch.setattr(entry, "BackendStart", never)                        # nothing is started
-    replace_backend_end(monkeypatch, never)                                  # nothing is ended
-    monkeypatch.setattr(hosted, "autostart", never)                          # no entry is touched, on either host
+    monkeypatch.setattr(entry.hosted, "backend_start", never)                # nothing is started
+    monkeypatch.setattr(entry.hosted, "backend_end", never)                  # nothing is ended
+    monkeypatch.setattr(entry.hosted, "autostart", never)                    # no entry is touched
     assert entry.main(argv) == cli.EXIT_REFUSED == 1                         # refused
     said = capsys.readouterr()                                               # what the person sees
     assert said.out == "" and said.err == f"haides: {words}: nothing was done\n", said.err
@@ -61,7 +61,7 @@ def test_a_flag_is_read_only_as_the_first_argument(monkeypatch):
     no_backend(monkeypatch)                                                  # nothing built or served
     sent = []                                                                # what reached the client
     monkeypatch.setattr(cli, "main", lambda argv: sent.append(list(argv)) or 0)  # the client, recorded
-    replace_backend_end(monkeypatch, never)                                  # nothing is ended
+    monkeypatch.setattr(entry.hosted, "backend_end", never)                  # nothing is ended
     assert entry.main(["select", "--stop"]) == 0 and sent == [["select", "--stop"]]  # the client's, unchanged
 
 
@@ -69,7 +69,7 @@ def test_stop_with_no_backend_running_says_so_and_exits_2(capsys, monkeypatch):
     # Catches: a `--stop` that signals something when no control file names a backend, or exits 0 (a script would
     # take «nothing ran» for «ended»).
     no_backend(monkeypatch)                                                  # nothing built or served
-    replace_backend_end(monkeypatch, never)                                  # nothing is ended
+    monkeypatch.setattr(entry.hosted, "backend_end", never)                  # nothing is ended
     assert entry.main(["--stop"]) == cli.EXIT_NO_BACKEND == 2                # none ran
     said = capsys.readouterr()                                               # what the person sees
     assert said.out == "" and said.err == ("haides: no backend runs: there is no control file; nothing was "
@@ -78,8 +78,8 @@ def test_stop_with_no_backend_running_says_so_and_exits_2(capsys, monkeypatch):
 
 def test_no_window_beside_a_running_backend_says_so_and_starts_nothing(tmp_path, monkeypatch, capsys):
     # Catches: a second backend started beside the running one (two would write the same state files).
-    monkeypatch.setattr(entry.backend_start, "leads_its_session", lambda: False)  # typed in a terminal
-    monkeypatch.setattr(entry, "BackendStart", never)                        # nothing is started
+    monkeypatch.setattr(entry.hosted.apart, "leads_its_session", lambda: False)  # typed in a terminal
+    monkeypatch.setattr(entry.hosted, "backend_start", never)                # nothing is started
 
     async def body():
         async with served_with_control(tmp_path / "app") as (backend, _client):  # a backend runs
@@ -95,8 +95,8 @@ def test_no_window_in_its_own_session_serves_here_without_a_window(tmp_path, mon
     # Catches: the detached process starting yet another one (a loop of starts), or serving with a window.
     from tests.fakes.app import fake_adapters                                # a fake for every adapter
     served = []                                                              # each backend served
-    monkeypatch.setattr(entry.backend_start, "leads_its_session", lambda: True)  # the process `--no-window` started
-    monkeypatch.setattr(entry, "BackendStart", never)                        # nothing more is started
+    monkeypatch.setattr(entry.hosted.apart, "leads_its_session", lambda: True)  # the process `--no-window` started
+    monkeypatch.setattr(entry.hosted, "backend_start", never)                # nothing more is started
     monkeypatch.setattr(launcher, "real_adapters", lambda: fake_adapters(tmp_path))  # never the real ones
     monkeypatch.setattr(launcher, "build", lambda adapters: adapters)        # the adapters stand for the backend
     monkeypatch.setattr(launcher, "run", lambda backend: served.append(backend.window) or 0)  # served

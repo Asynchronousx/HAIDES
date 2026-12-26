@@ -1,13 +1,11 @@
-"""The agent view's command line and its kind of pty: `ClaudeCli.agents_argv` builds `claude agents --settings <json>
-[--model <m>] [--effort <e>]` in the folder, with the checks a launch line makes, and its fake builds the same line;
-`PtyKind.AGENTS` takes no outside keys, refused with the words of a pty that is not an attach. Nothing is run.
+"""The agent view's command line: `ClaudeCli.agents_argv` builds `claude agents --settings <json>
+[--model <m>] [--effort <e>]` in the folder, with the checks a launch line makes, and its fake builds the same line. Nothing is
+run.
 """
 import pytest                                                                # a refusal
 
-from ade.adapters.claude_cli import ClaudeCli, CommandLine                   # the line's builder
-from ade.model import driving                                                # who may type
-from ade.model.driving import KeysFacts, PtyKind, Refusal                    # the facts, the reasons
-from ade.model.view import Tab                                               # the centre's tab
+from ade.adapters.claude.cli import ClaudeCli                                # the line's builder
+from ade.model.command_line import CommandLine                               # a line and its folder
 from tests.fakes.claude_cli import FakeClaudeCli                             # the twin
 
 DARK = {"worktree": {"bgIsolation": "none"}, "theme": "dark-ansi"}           # a start's settings, dark palette
@@ -40,13 +38,3 @@ def test_the_fake_builds_the_real_line():
     # Catches: a fake line that differs from the real one, so that a use-case test passes on a line never run.
     assert FakeClaudeCli().agents_argv(FOLDER, DARK, "sonnet", "max") == ClaudeCli(env=None).agents_argv(
         FOLDER, DARK, "sonnet", "max")                                       # built by the same code
-
-
-def test_the_view_takes_no_outside_keys():
-    # Catches: `ade keys` typed into Claude Code's agent view (it dispatches sessions), or a refusal with new words.
-    on = driving.switch_keys(driving.Driving(), True, 100.0, 1_800_000_000.0, 3600.0)  # switched on for an hour
-    facts = KeysFacts(target="00000001", selected="00000001", attached=None, pty=PtyKind.AGENTS, tab=Tab.SESSION,
-                      subagent=None, on_screen=True)                         # every other fact holds
-    assert PtyKind.AGENTS.value == "agents"                                  # what the pushed state carries
-    assert driving.keys_allowed(on, facts, 160.0, 5.0) is Refusal.LAUNCH     # refused
-    assert Refusal.LAUNCH.value == "the pane shows a launch, not a session"  # the words that exist

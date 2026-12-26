@@ -12,14 +12,14 @@ held and starts nothing, so the backend started at login and a typed `ade` never
 from __future__ import annotations
 
 import errno                                                                 # a lock file that kept changing
-import fcntl                                                                 # the claim's lock
 import json                                                                  # the file's content
-import os                                                                    # the pid, fsync, replace, unlink
+import os                                                                    # the pid, fsync, unlink
 import re                                                                    # the loopback address
 import tempfile                                                              # the temporary name beside the file
 from dataclasses import dataclass                                            # what the file holds
 from pathlib import Path                                                     # the file
 
+from ade.adapters._moved import moved                                        # over the old file
 from ade.adapters.env import Env                                             # where the runtime folder is
 
 FILE_NAME = "control.json"                                                   # under `app_dirs().runtime`
@@ -61,7 +61,7 @@ class ControlFile:
                 handle.flush()                                               # out of Python's buffer
                 os.fsync(handle.fileno())                                    # onto the disk
             os.chmod(temporary, FILE_MODE)                                   # stated, whatever mkstemp gave
-            os.replace(temporary, path)                                      # whole, on one file system
+            moved(temporary, path)                                           # whole, on one file system
         except BaseException:                                                # anything went wrong
             _unlink(Path(temporary))                                         # no temporary file is left behind
             raise                                                            # the cause, as raised
@@ -144,12 +144,13 @@ def claim(env: Env) -> Claim | None:
     """Claim `<runtime>/ade.lock` (the folder of `env.app_dirs().runtime`, made when missing): a `Claim` while no
     other backend holds it, None when one does. Raises the system's `OSError` when the folder cannot be made or the
     file opened. The descriptor is not inherited by a child (a pty, a helper): the claim ends with the backend."""
+    from ade.adapters.posix import lock                                      # here: a client reads the file on every host
     path = env.app_dirs().runtime / LOCK_NAME                                # resolved at each call
     path.parent.mkdir(parents=True, exist_ok=True, mode=_FOLDER_MODE)        # the app's own folder
     for _ in range(_CLAIM_TRIES):                                            # a file removed under us: once more
         fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, FILE_MODE)  # the person's alone
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)                   # never waits
+            lock.exclusive(fd)                                               # never waits
         except BlockingIOError:                                              # another backend holds it
             os.close(fd)                                                     # nothing kept
             return None                                                      # said by the launcher

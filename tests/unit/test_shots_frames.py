@@ -53,11 +53,12 @@ def test_each_picture_is_a_png_of_its_rows_size_and_small():
 
 
 def scene_sources(names: "set[str]") -> "dict[str, str]":
-    """The source of each named scene and of every scene it imports from `tests.fakes.scenes`, by file name."""
+    """The source of each named scene (a dotted name is a module's) and of every scene it imports from
+    `tests.fakes.scenes`, by file name."""
     out, todo = {}, list(names)                                              # read; to read
     while todo:                                                              # until every import is read
         name = todo.pop()                                                    # one scene
-        rel = f"tests/fakes/scenes/{name}.py"                                # its file
+        rel = f"{name.replace('.', '/')}.py" if "." in name else f"tests/fakes/scenes/{name}.py"  # its file
         if rel in out:                                                       # read already
             continue                                                         # the next
         out[rel] = (REPO / rel).read_text(encoding="utf-8")                  # its source

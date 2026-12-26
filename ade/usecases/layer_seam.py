@@ -4,7 +4,7 @@ At start (`launcher.start`, once, after the settings are loaded) `install(backen
 `name` and calls its `install(backend)`:
 - absent (a `ModuleNotFoundError` whose `name` is exactly the package's), or no name given: no layer, no failure;
 - present: its `install` returns None (the layer chose to stay off) or ONE object with `state(session_id, cwd)` (the
-  `Layer` protocol of `usecases.sessions`) and two attributes read once, `web` (a folder of page files, or None) and
+  `Layer` protocol of `usecases.row_facts`) and two attributes read once, `web` (a folder of page files, or None) and
   `modules` (a tuple of addresses). The seam, never the layer, then puts the addresses of the one form (`ADDRESS`)
   into the state's `extensions`, hands the object to `Sessions.use_layer`, and fills `files` (the mapping
   `api.server` serves under `layer/`) with the files directly in `web` whose names end in `.js`, `.mjs` or `.css`;

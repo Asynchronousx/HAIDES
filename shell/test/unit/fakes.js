@@ -1,9 +1,37 @@
 'use strict';
 /**
  * Stand-ins shared by the shell's Node checks: a clock that moves only when told, a child process that does only what
- * the check makes it do, and a recording `spawn`. Nothing here starts a process or waits for real time.
+ * the check makes it do, a recording `spawn`, and the one writing of a path that every made-up disk keeps. Nothing here
+ * starts a process or waits for real time.
  */
 const { EventEmitter } = require('node:events');                             // the child's and the streams' events
+const fs = require('node:fs');                                               // one file, for its mode
+const os = require('node:os');                                               // a temporary folder
+const path = require('node:path');                                           // how this system joins a path
+
+/**
+ * A path as the made-up disks write it, `/` between its parts, whichever way this system joined them: a check's disk and
+ * what it expects of it are then written once, and are the same on each system.
+ * @param {string} file a path as the window's code made it
+ * @returns {string} `/data/haides/shell/window.json`
+ */
+const slashed = (file) => String(file).split(path.sep).join('/');            // the same text where `/` is the system's own
+
+/**
+ * A file's mode as this system keeps it: the one asked for; on the third system, whose files have none, what it says of
+ * every file that may be written.
+ * @param {number} mode `0o600`
+ * @returns {number} the mode of a real file that was given it
+ */
+function keptMode(mode) {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'mode-'));            // of its own
+  const file = path.join(folder, 'file');                                    // in it
+  fs.writeFileSync(file, '');                                                // made
+  fs.chmodSync(file, mode);                                                  // given it
+  const kept = fs.statSync(file).mode & 0o777;                               // read back
+  fs.rmSync(folder, { recursive: true });                                    // gone
+  return kept;                                                               // to compare with
+}
 
 /** A clock whose timers run only when `advance` passes their time. */
 class FakeClock {
@@ -85,4 +113,4 @@ function fakeSpawn(child) {
   return spawn;                                                              // given to the module
 }
 
-module.exports = { FakeChild, FakeClock, FakeStdin, fakeSpawn };             // read by the checks
+module.exports = { FakeChild, FakeClock, FakeStdin, fakeSpawn, keptMode, slashed };  // read by the checks

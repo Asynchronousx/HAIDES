@@ -6,13 +6,15 @@ import asyncio                                                               # t
 import json                                                                  # lines as written
 from pathlib import Path                                                     # the fixtures
 
-from ade.model.session import row_from_entry                                 # an entry → a row
+from ade.model.claude.entry import row_from_entry                            # an entry → a row
 from ade.usecases.transcripts import Transcripts                             # under test
 from ade.usecases.view import ViewHub                                        # where the panels go
 from tests.fakes.clock import FakeClock                                      # stands still
 from tests.fakes.log import FakeLog                                          # in memory
 from tests.fakes.settings_store import FakeSettingsStore                     # in memory
 from tests.fakes.transcript_reader import FakeTranscriptReader               # transcripts in memory
+from tests.usecases.changes_rig import jsonl                                 # a transcript's lines, as it holds them
+from tests.usecases.history_rig import over                                  # Claude Code's history over a reader
 from tests.usecases.rig import entry                                         # made-up entries
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"                  # recorded, not produced by the code
@@ -20,11 +22,6 @@ TOOLS = [d["line"] for d in json.loads((FIXTURES / "transcript-tools.json").read
 PROMPT = TOOLS[0]                                                            # a prompt a person typed
 RESULT = TOOLS[2]                                                            # a tool's result: not a prompt
 WRITES = [line for line in TOOLS if line["type"] == "assistant"]             # two Write and two Edit calls
-
-
-def jsonl(*lines) -> bytes:
-    """Lines as a transcript holds them: one JSON object per line, each ended."""
-    return b"".join(json.dumps(line).encode() + b"\n" for line in lines)     # append-only JSON lines
 
 
 def edited(line) -> str:
@@ -35,8 +32,9 @@ def edited(line) -> str:
 def with_path(line, path: str):
     """A copy of a recorded edit line that names another path."""
     copy = json.loads(json.dumps(line))                                      # a deep copy
-    next(b for b in copy["message"]["content"] if b.get("type") == "tool_use")["input"]["file_path"] = path
-    return copy                                                              # the same shape, another file
+    call = next(b for b in copy["message"]["content"] if b.get("type") == "tool_use")  # what it calls
+    call["id"], call["input"]["file_path"] = f"toolu_{path}", path           # another call, another file
+    return copy                                                              # the same shape
 
 
 def setup():
@@ -44,7 +42,7 @@ def setup():
     reader, hub = FakeTranscriptReader(), ViewHub(FakeClock(), FakeSettingsStore(), FakeLog())  # in memory
     pushed = []                                                              # what a page received
     hub.subscribe(pushed.append)                                             # one page
-    return reader, Transcripts(reader, hub, FakeLog()), pushed               # all a test needs
+    return reader, Transcripts(over(reader), hub, FakeLog()), pushed         # all a test needs
 
 
 SID = "00000000-0000-4000-8000-00000000000a"                                 # the row's conversation (rig.entry)
@@ -78,7 +76,7 @@ def test_reads_only_what_was_added_and_starts_again_when_the_file_shrank():
         assert await use.touched_paths(ROW, "/") == frozenset()              # nothing complete yet
         reader.append(path, whole[40:])                                      # the rest of the line
         assert await use.touched_paths(ROW, "/") == {edited(WRITES[0])}      # now read
-        short = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Edit",
+        short = {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t", "name": "Edit",
                                                                 "input": {"file_path": "/s"}}]}}  # the same shape
         assert len(jsonl(short)) < len(whole)                                # shorter than what was read
         reader.write(SID, jsonl(short))                                      # the file written anew

@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from pathlib import Path                                                     # the made-up paths
 
-from ade.adapters.transcript_reader import (SubagentFiles, TranscriptFile, TranscriptFiles,  # its shapes
-                                            TranscriptReader, _file_name, _start)  # the adapter; its two rules
+from ade.adapters.claude.transcript_reader import (SubagentFiles, TranscriptFile, TranscriptFiles,  # its shapes
+                                                   TranscriptReader, _file_name, _start)  # the adapter; its two rules
+from ade.model.claude.transcript import END_READ_BYTES, START_READ_BYTES     # the end's and the start's bounds
 from ade.model.settings import TRANSCRIPT_PIECE_BYTES                        # one read's bound, as the real one's
-from ade.model.transcript import END_READ_BYTES, START_READ_BYTES            # the end's and the start's bounds
 
 CONFIG = Path("/made-up-config")                                             # never touched
 

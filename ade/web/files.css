@@ -1,11 +1,11 @@
 /*
-  The sheet of the Files tree, the Artifacts list, the subagent strip and links. Linked after diff.css
+  The sheet of the Files tree, the subagent strip and links. Linked after diff.css
   (index.html).
 */
 
 /* Files: a collapsed section keeps its head and gives its room to the others; the labels are buttons. */
 #files.collapsed { flex: 0 0 auto; }
-#files .label, #artifacts .label { cursor: pointer; user-select: none; }
+#files .label { cursor: pointer; user-select: none; }
 
 /* Files' head: the folder's path dim, cut with an ellipsis; the branch at the right, its 16 px icon before it. */
 #files .root { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
@@ -18,45 +18,38 @@
   cursor: pointer;
   user-select: none;
 }
-/* The list's one opener (js/files): Lucide's `git-branch` (or `folders` in the branch's place), 16 px with its
-   1.8 stroke on the 24 grid and round ends, dim, in a 4 px padding that takes no height; under the pointer lit: the
-   text's colour on the raised ground, a 1 px line inside. Its dot (other worktrees or folders exist) lies in the
-   drawing's own units, past its box, in the text's colour. */
+/* The list's one opener (js/files): `git-branch` (or `folders` in the branch's place), an icon as every other (cells.css),
+   dim, in a 4 px padding that takes no height; under the pointer lit: the text's colour on the raised ground, a 1 px line
+   inside. Its dot (other worktrees or folders exist) lies over the drawing, past its box, in the text's colour, round. */
 #files .branch-icon, #files .folder-icon {
   flex: none;
-  width: var(--icon);
-  height: var(--icon);
   box-sizing: content-box;
   padding: var(--s4);
   margin: calc(-1 * var(--s4)) 0;
   overflow: visible;
   border-radius: var(--radius);
   color: var(--dim);
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
   cursor: pointer;
 }
-#files .branch-icon:hover, #files .folder-icon:hover {
-  color: var(--text);
-  background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-#files .opener-dot { fill: var(--text); stroke: none; }
+#files .opener-over { overflow: visible; shape-rendering: auto; }
+#files .opener-dot { fill: var(--text); }
 #files .wt-folders { display: flex; align-items: center; flex: none; min-height: var(--control); }
-/* A long branch name wraps under itself (the head then grows; the path keeps one line). */
-#files .branch { white-space: normal; }
+/* A long branch name keeps its one line, cut in its middle by js/files; the folder's path gives its room first, down to
+   a few letters. */
+#files .branch { flex: 0 1 auto; min-width: 0; white-space: nowrap; }
+#files .branch > span { min-width: 0; overflow: hidden; }
+#files .section-head .root { flex-basis: 0; min-width: 5ch; }
 
 /* The worktree switch. The folder holds its words (with a list cut in their middle by js/files,
    else with an ellipsis) and «other worktree» in the text's colour while another one is shown; it is words, never a
    control. The list opens under the head: a box over the tree's top, 1 px `line`, the corner, the window's ground; at
-   most eight 24 px rows (padding 0 12, gap 8: the folder cut in its middle, the branch dim, the own's dim word), and
-   while the branch's name is hidden a last row «show the branch's name», dim; the chosen row inverse, as a list's
-   chosen row is. */
+   most eight rows (gap 8: the folder and the branch cut in their middle, the branch dim, the own's dim word), and
+   while the branch's name is hidden a last row «show the branch's name», dim; the chosen row as the
+   panels' (panel.css). */
 #files .section-head { position: relative; }
 #files .root { display: flex; align-items: center; gap: var(--s6); }
-#files .root-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-#files .root-other { flex: none; }
+#files .root-text { flex-shrink: 1000000; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#files .root-other { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #files .root-other { color: var(--text); }
 #files .root-other:empty { display: none; }
 #files .wt-list {
@@ -76,40 +69,36 @@
 }
 #files .wt-list[hidden] { display: none; }
 #files .wt-rows { display: flex; flex-direction: column; min-height: 0; }
-#files .wt-rows .list-body { flex: 0 1 auto; max-height: calc(var(--control) * 8); }
-/* Its `… n more` and its rows are its own, not the bar's (bar.css: the bar's three lists scroll natively and draw
-   their hint over their last line, indented to a numbered row's name): clipped by js/scroll, the hint in the flow
-   under the rows, lined up with their text (12 px). */
+:is(#files .wt-rows, #strip .strip-rows) .list-body {
+  flex: 0 1 auto; max-height: calc((var(--line-height) + 2 * var(--s6)) * 8); }
+/* Its `… n more` and its rows are its own, not the bar's (bar.css: the bar's two lists scroll natively and draw
+   their hint over their last line, indented to a line's name): clipped by js/scroll, the hint in the flow
+   under the rows, lined up with their text (14 px). */
 #files .wt-list .list-body { overflow: hidden; }
-#files .wt-list .list-more { position: static; padding-left: var(--s12); background: none; pointer-events: auto; }
-#files .wt-row, #files .wt-name {
+#files .wt-list .list-more { position: static; padding-inline: var(--s14); background: none; pointer-events: auto; }
+/* A line of a list that floats, here and in the strip: a menu's (menu.css), 31.5 px, 14 in. */
+#files :is(.wt-row, .wt-name), #strip .strip-row {
   display: flex;
   flex: none;
   align-items: center;
   gap: var(--s8);
-  min-height: var(--control);
-  padding: 0 var(--s12);
+  padding: var(--s6) var(--s14);
   color: var(--text);
   cursor: pointer;
   user-select: none;
 }
 #files .wt-name { color: var(--dim); }
-#files .wt-folder { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; }
+#files .wt-folder { flex: 1 1 0; min-width: 5ch; overflow: hidden; white-space: nowrap; }
 #files .wt-branch, #files .wt-row .dim { flex: none; color: var(--dim); }
-/* The chosen row follows the look: quiet, the raised ground and the bar at its left, as
-   the bar's selected row; with «Coloured labels» on, an inverse block. */
-#files .wt-row.on, #files .wt-name.on { background: var(--raised); box-shadow: inset 2px 0 0 var(--text); }
-#files .wt-name.on { color: var(--text); }
+#files .wt-branch { flex: 0 1 auto; min-width: 0; max-width: 50%; overflow: hidden; white-space: nowrap; }  /* js/worktrees cuts it */
 #files .wt-row.on .wt-folder { font-weight: var(--weight-strong); }
-:root[data-colours="coloured"] #files .wt-row.on, :root[data-colours="coloured"] #files .wt-row.on .wt-branch, :root[data-colours="coloured"] #files .wt-row.on .dim, :root[data-colours="coloured"] #files .wt-name.on { background: var(--text); color: var(--ground); box-shadow: none; }
-:root[data-colours="coloured"] #files .wt-row.on .wt-folder { font-weight: var(--weight); }
 
 /* The tree: 8 px under the head, 12 px at the sides; its `… n more` under it, as every list's. */
 #files .tree { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; margin-top: var(--s8); }
 #files .tree .list-body { padding: 0 var(--s12); }
 
 /* A line of the tree: 24 px, gap 8, 16 px of indent per level (set on the line); the chevron's column, an icon wide
-   (Lucide's chevron for a folder, empty for a file); the icon: a folder's, open or not, dim; a file's, its kind's
+   (a chevron for a folder, empty for a file); the icon: a folder's, open or not, dim; a file's, its kind's
    glyph in its kind's colour (diff.css, `.file-icon`); the name, dim while unchanged, struck when deleted; the mark at
    the right (A green, D red, M yellow). */
 #files .tree-line {
@@ -134,56 +123,28 @@
 #files .tree-line.modified .mark { color: var(--yellow); }
 #files .tree-line.outside { cursor: default; }
 #files .tree-line.cut { color: var(--dim); cursor: default; }
-/* The row of the file the file pane shows, and Artifacts' page last clicked (`open-row`, js/files, js/artifacts): the
-   selected session's look (style.css): quiet, the raised band and the accent's marker with its aura (`--marker`,
-   drawn by accent.css); with «Coloured labels» on, an inverse block with no marker. */
-#files .tree-line.open-row, #artifacts .page.open-row { background: var(--raised); border-radius: var(--radius); }
-:root[data-colours="coloured"] #files .tree-line.open-row, :root[data-colours="coloured"] #artifacts .page.open-row,
-:root[data-colours="coloured"] #files .tree-line.open-row *, :root[data-colours="coloured"] #artifacts .page.open-row * {
-  background: var(--text); color: var(--ground); }
-
-/* Artifacts: 8 px under the head, 12 px at the sides, at most four lines (96 px) while another section is open. */
-#artifacts .pages { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; margin-top: var(--s8); }
-#artifacts .pages .list-body { flex: 0 1 auto; max-height: calc(var(--control) * 4); padding: 0 var(--s12); }
-/* While it overflows, four lines and the hint's line drawn over the last one:
-   the section keeps its height and four pages stay readable above `… n more` (bar.css). */
-#artifacts .pages.list-overflow .list-body { max-height: calc(var(--control) * 4 + var(--hint) + var(--s2)); }
-#artifacts.alone .pages .list-body { max-height: none; }
-
-/* A page: 24 px, gap 8; its 16 px icon (Lucide's `app-window`) dim, the title, its way out (`arrow-up-right`) dim. */
-#artifacts .page {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--s8);
-  min-height: var(--control);
-  white-space: nowrap;
-  cursor: pointer;
-  user-select: none;
-}
-/* The page's own icon only (the row's child): the arrow's drawing inside `.go` takes `.go`'s colour, dim at rest and
-   the accent under the pointer (accent.css). */
-#artifacts .page > .icon { flex: none; color: var(--dim); }
-#artifacts .page .title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-#artifacts .page .go { display: flex; align-items: center; color: var(--dim); }
+/* The row of the file the file pane shows (`open-row`, js/files): the selected session's look (style.css), the raised
+   band and the accent's marker with its aura (`--marker`, drawn by accent.css). */
+#files .tree-line.open-row { background: var(--raised); border-radius: var(--radius); }
 
 /* The subagent strip under the terminal: a thin line above, ONE line of entries whatever their number (207 entries
-   once filled the pane), so that its height never changes; 6 px in, so that an entry's words (10 in) stand on the
-   terminal's column. It holds the list behind «… n more», which opens above it. */
+   once filled the pane), so that its height is one; 6 px in, so that an entry's words (10 in) stand on the
+   terminal's column, and 6 under them, so that they stand on the bottom line (style.css). It holds the list behind «… n more», which opens above it. */
 #strip {
   position: relative;
   display: flex;
   flex: none;
   align-items: center;
-  height: var(--strip);
-  padding: 0 var(--s6);
+  height: calc(var(--strip) - var(--s6));  /* and the room under the words */
+  padding: 0 var(--s16) var(--s6) var(--s6);  /* at the right the terminal's: the arrow's room (centre.css) */
   border-top: 1px solid var(--line);
 }
-/* Its room is kept with no subagent (`hidden`), so that a subagent's start or end never resizes the terminal (a new
-   grid, the pty told, the whole screen drawn again by the session): the room is there and empty, its line and all in
-   it not drawn, not pressed, not focused, not read. `[hidden]` wipes the display (style.css), so it is restated with
-   !important. The session alone gives it no room at all (centre.css; `[hidden]` holds there). */
-#app:not([data-alone]) #strip[hidden] { display: flex !important; visibility: hidden; }
+/* Without a subagent (`hidden`) it has no room: the terminal ends at the pane's own edge. Its room comes with the
+   session's first one and is kept (`data-kept`, js/strip) until another session is in front, so that the ones after it,
+   and each one's end, never resize the terminal again (a new grid, the pty told, the whole screen drawn again by the
+   session): kept and empty, its line and all in it are not drawn, not pressed, not focused, not read. `[hidden]` wipes
+   the display (style.css), so it is restated with !important. The session alone gives it no room at all (centre.css). */
+#app:not([data-alone]) #strip[hidden][data-kept] { display: flex !important; visibility: hidden; }
 
 /* The line: entries side by side, gap 4, never wrapped; what does not fit is hidden by `js/strip` (the line clips as
    a last resort, never a scroll bar). */
@@ -197,8 +158,8 @@
 }
 
 /* An entry of the strip, and «… n more» as its last: 26 px, padding 0 10, dim, the one corner (every
-   filled block has it); the shown one inverse (fill text, ink ground); a running subagent's `◐` in the accent,
-   breathing (`alive`, accent.css), a `✓` or `ended` dim. */
+   filled block has it); the shown one bold; a running subagent's dot is a working row's, in the accent and
+   breathing (`alive`, accent.css); one that is done has the family's `check`, dim, 12 px; `ended` is a word. */
 #strip .entry, #strip .more {
   display: inline-flex;
   flex: none;
@@ -212,12 +173,11 @@
   white-space: pre;
 }
 #strip .entry[hidden], #strip .more[hidden] { display: none; }
-#strip .entry .mark { color: var(--dim); }
+#strip .mark { display: inline-flex; align-items: center; color: var(--dim); --sign: var(--s12); }
 #strip .entry.on { color: var(--text); font-weight: var(--weight-strong); }  /* quiet: bold, no fill */
-:root[data-colours="coloured"] #strip .entry.on, :root[data-colours="coloured"] #strip .entry.on .mark { background: var(--text); color: var(--ground); font-weight: var(--weight); }
 
 /* The list behind «… n more»: a box over the terminal's bottom edge, its bottom on the strip's top line (not over
-   it), 1 px `line`, the corner, the window's ground; at most eight 24 px rows (padding 0 12, gap 8: the words, then
+   it), 1 px `line`, the corner, the window's ground; at most eight rows (gap 8: the words, then
    the mark), its own `… n more` under them; the shown one inverse. */
 #strip .strip-list {
   position: absolute;
@@ -236,23 +196,11 @@
 }
 #strip .strip-list[hidden] { display: none; }
 #strip .strip-rows { display: flex; flex-direction: column; min-height: 0; }
-#strip .strip-rows .list-body { flex: 0 1 auto; max-height: calc(var(--control) * 8); }
-#strip .strip-row {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--s8);
-  min-height: var(--control);
-  padding: 0 var(--s12);
-  color: var(--dim);
-  cursor: pointer;
-  user-select: none;
-  white-space: pre;
-}
+#strip .strip-row { color: var(--dim); white-space: pre; }
+#strip .strip-list .list-more { padding-inline: var(--s14); }
 #strip .strip-row .words { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #strip .strip-row .mark { flex: none; }
 #strip .strip-row.on { color: var(--text); font-weight: var(--weight-strong); }  /* quiet: bold, no fill */
-:root[data-colours="coloured"] #strip .strip-row.on, :root[data-colours="coloured"] #strip .strip-row.on .mark { background: var(--text); color: var(--ground); font-weight: var(--weight); }
 #strip .strip-row[hidden] { display: none; }
 
 /* A subagent shown takes the whole pane: the terminal, its note and the pane's card are hidden, never closed (the
@@ -293,9 +241,9 @@
 }
 #session-tab .agent-view .agent-note { margin-top: var(--s16); color: var(--dim); }
 
-/* A link under the pointer (js/link_hover): an overlay over the confirmed candidate's
-   cells, one segment per row it covers, laid by the page from the widget's grid; its bottom edge a 1 px `text` line
-   (the accent in the quiet look: accent.css), the hand; nothing else of the screen changes. The press lands on it, never on the widget. */
+/* A link under the pointer (js/link_hover): an overlay over the confirmed candidate's cells, one segment per row it
+   covers, laid by the page from the widget's grid; its bottom edge a 1 px `text` line (the accent under the pointer:
+   accent.css), the hand; nothing else of the screen changes. The press lands on it, never on the widget. */
 #term .link-hover { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
 #term .link-hover .link-seg {
   position: fixed;

@@ -2,7 +2,7 @@
    regions keep `scrollbar-width: none`: Chromium's bars take width on Linux, so a thumb is drawn over each region's
    right edge instead, in one layer under `body`. A thumb is the `--bar-size` wide, in `dim`, lit in `text` under the
    pointer or while dragged; it shows at once and fades out (none under `prefers-reduced-motion`); hidden, it lets every
-   press through to the row under it. The left bar's three lists scroll by the wheel and show no thumb. Role variables
+   press through to the row under it. The left bar's two lists scroll by the wheel and show no thumb. Role variables
    and `model/scale` measures only. */
 body {
   --bar-size: var(--s6);
@@ -23,9 +23,9 @@ body {
   background: var(--bar-thumb);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 800ms linear;
+  transition: opacity var(--lingers);
 }
-.scroll-thumb.shown { opacity: 1; pointer-events: auto; transition: opacity 100ms linear; }
+.scroll-thumb.shown { opacity: 1; pointer-events: auto; transition: opacity var(--answers); }
 .scroll-thumb.shown:hover, .scroll-thumb.shown:active { background: var(--bar-thumb-active); }
 
 /* The shells' own bar (xterm's, which shows while the pointer is over the widget and fades 500 ms after a scroll, in

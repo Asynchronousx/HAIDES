@@ -1,11 +1,13 @@
 // The Diff tab's touched paths that git shows no change for (`state.panels.diff.listed`: committed since, changed
 // back, ignored by git, or outside this checkout), folded away at the end of the first group's index: one dim line,
-// its chevron (Lucide's `chevron-right` folded, `chevron-down` open, as the second group's line draws it) and
+// its chevron (`chevron-right` folded, `chevron-down` open, as the second group's line draws it) and
 // `n touched, no change now`. A press opens it to the rows (icon and path, dim, no tag) and one dim line that says why;
 // a second press folds it. Whether it is open is this page's own, as `js/diff` keeps its folds, and it folds again when
 // the pushed `listed` changes. A row inside the checkout opens its file in the file pane (`panels.openFile`) and is the
 // highlighted file of `o` under the pointer; a row outside it opens nothing. The folded line is no `.diff-entry`, so the
 // filter (`js/diff_filter`, from twelve changed files on) never hides it; the open rows are entries it reads.
+import { write } from "./aria.js";                                   // what a reader is told
+import { standsAlone } from "./host.js";                             // a path outside the checkout
 import { icon, kindIcon, span } from "./look.js";                     // the look's small builders
 import * as panels from "./panels.js";                              // `open-file`, closing an open panel first
 import { hold } from "./pointed.js";                                 // the highlighted file (`o`)
@@ -37,6 +39,7 @@ export function listedLine(listed) {
  */
 function fill(box, listed, key) {
   const line = div("diff-listed-line");                              // 24 px, dim, pressed to open or fold
+  write(line, { role: "button", "aria-expanded": open });            // and said so
   line.append(icon(open ? "chevron-down" : "chevron-right"), span("", `${listed.length} touched, no change now`));
   line.addEventListener("click", () => {                             // this page's own choice
     open = !open;                                                    // opened, or folded
@@ -55,8 +58,9 @@ function row(name) {
   const el = div("diff-entry listed");                               // dim: nothing to show
   el.append(kindIcon(""), span("path", name));                       // named, no tag: the line says why
   el.dataset.path = name;                                            // what the filter reads
-  if (name.startsWith("/")) return el;                               // outside the checkout: nothing opens
+  if (standsAlone(name)) return el;                                  // outside the checkout: nothing opens
   el.title = name;                                                   // the whole path, on hover
+  write(el, { role: "button", "aria-label": name, "aria-description": "" });  // read as a button, once
   hold(el, name);                                                    // `o` opens it while the pointer rests here
   el.addEventListener("click", () => panels.openFile({ path: name }));  // in the file pane
   return el;                                                         // placed under the line

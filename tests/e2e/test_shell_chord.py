@@ -21,8 +21,8 @@ CHORDS = {"us": ("`", "Backquote", CTRL, 192), "intl": ("Dead", "Backquote", CTR
 IN_LIST = "!!(document.activeElement && document.activeElement.closest('#sessions'))"  # the keys go to the list
 SHOWN = "window.__ade.state().view.shell"                                    # the drawer, as pushed
 SESSION = "window.__ade.screen()"                                            # the session's screen
-ONE_TONE = ("(s => s.color === getComputedStyle(document.querySelector('#keymenu .menu-settings')).color)("
-            "getComputedStyle(document.querySelector('#keymenu .menu-shell')))")  # the control in «settings»' colour
+ONE_TONE = ("(s => s.color === getComputedStyle(document.querySelector('#keymenu')).color)("
+            "getComputedStyle(document.querySelector('#keymenu .menu-shell')))")  # the control in the menu's colour
 
 
 async def chord(person, name: str) -> None:
@@ -77,7 +77,7 @@ def test_each_chord_toggles_the_drawer_wherever_the_focus_is_and_reaches_no_pty(
     # catches the Italian key read from its physical place (`code`) and taken from the shell
     assert "^\\" in seen["it"] and seen["it_shown"] is True
     assert seen["reserved"] and seen["list_us"] and seen["list_s"]           # catches a chord that acts nowhere
-    assert seen["menu"] == "ctrl+q sessions • ctrl+` hide shell • help"      # catches a menu that names the list's keys
+    assert seen["menu"] == "ctrl+q quick commands ctrl+` hide shell help"      # catches a menu that names the list's keys
 
 
 async def control_checks(person, app) -> dict:
@@ -86,8 +86,10 @@ async def control_checks(person, app) -> dict:
     page, seen = person.page, {}                                             # page 1; what was found
     await attached(person, ONE)                                              # the focus in the terminal
     await click(person, "#keymenu .menu-shell")                              # the control, in the key menu
+    await page.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": 720, "y": 300})  # the pointer off it
     seen["lit"] = await until(page, f"{DRAWN} && {IN_SHELL} && {ONE_TONE}")  # shown, the focus in it, never lit
     await click(person, "#keymenu .menu-shell")                              # again
+    await page.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": 720, "y": 300})  # the pointer off it
     seen["off"] = await until(page, f"!({DRAWN}) && {IN_TERM} && {ONE_TONE}")  # hidden, the focus back
     await click(person, "#keymenu .menu-shell")                              # shown for the drag
     await until(page, DRAWN)                                                 # drawn
@@ -97,9 +99,11 @@ async def control_checks(person, app) -> dict:
         seen.setdefault("heights", []).append(await until(page, "(h => h > 0 && h)(document.getElementById('shell')"
                                                                  ".getBoundingClientRect().height)"))
     seen["pane"] = pane                                                      # for the bounds
-    kept = await until(page, "window.__ade.state().view.widths.shell")       # sent with `widths`
+    last = round(seen["heights"][-1])                                        # what the last drag left
+    kept = await until(page, f"(h => Math.abs(h - {last}) <= 1 && h)(window.__ade.state().view.widths.shell)")  # sent
+                                                                             # with `widths`: the last one, not the one before
     await page.send("Page.reload")                                           # a reload
-    await until(page, "document.documentElement.dataset.state === 'ready'", 20)  # booted again
+    await until(page, "document.documentElement?.dataset.state === 'ready'", 20)  # booted again
     seen["kept"] = (kept, await until(page, "(e => !e.hidden && Math.round(e.getBoundingClientRect().height))"
                                             "(document.getElementById('shell'))"))
     await page.eval(COMMAND.format("tab", "{tab: 'diff'}"))                  # the Diff tab

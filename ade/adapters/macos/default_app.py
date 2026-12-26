@@ -2,13 +2,17 @@
 answer waited for at most the first host's bound; never a shell line.
 
 The first host's refusals hold (a folder, which an application bundle is; a special file; a program that is not
-text). Then the second host decides by an ALLOW list, in this order: a Finder alias is refused (`PROGRAM`); a suffix
-of `OPENED` (documents and media) is opened with `open <path>`; any other file that is text (no NUL byte among its
-first 8000 bytes) is opened with `open -t <path>`, in the default text editor, whatever its suffix or execute bit;
-the rest is refused (`UNOPENED_TYPE`). It is an allow list because the program that LaunchServices picks for a type
-differs per machine (Python Launcher runs a `.py`, a terminal a `.sh` or `.command`, an installer a `.pkg`, and
-anyone may install a handler that runs), so a deny list of suffixes can never be complete; `open -t` hands a file
-only to the person's default plain-text editor, never to the handler of its type.
+text). Then the second host decides by an ALLOW list, in this order: a Finder alias is refused (`PROGRAM`); a location
+file (`LEADING`) is refused (`UNOPENED_TYPE`); a suffix of `OPENED` (documents, media, a page for the browser) is opened
+with `open <path>`, and so is a `.key` whose bytes are a presentation's and not a private key's;
+any other file that is text (no NUL byte among its first 8000 bytes) is opened with `open -t <path>`, in the default
+text editor, whatever its suffix or execute bit; the rest is refused (`UNOPENED_TYPE`). It is an allow list because the
+program that LaunchServices picks for a type differs per machine (Python Launcher runs a `.py`, a terminal a `.sh` or
+`.command`, an installer a `.pkg`, and anyone may install a handler that runs), so a deny list of suffixes can never be
+complete; `open -t` hands a file only to the person's default plain-text editor, never to the handler of its type.
+
+A location file is text and yet no text for `open`: the system looks where it leads before it asks which program is
+wanted, `-t` or not, so no line of `open` shows its lines and none is started for it.
 
 A Finder alias is a regular file of any name that `open` resolves to its target, bypassing every check above, so it
 is refused. It is known two ways, either one enough: its first bytes are a bookmark file's magic (`book` at offset 0,
@@ -26,7 +30,7 @@ from pathlib import Path                                                     # w
 
 from ade.adapters.default_app import (_PROBE, PROGRAM, SPECIAL, DefaultApp, DefaultAppError, _answer,  # the first
                                       refusal)                                # host's rules, words and wait
-from ade.adapters.macos.browser import OPENER                                # the system's opener
+from ade.adapters.macos.desktop import OPEN                                  # the system's opener
 from ade.adapters.spawn import start                                         # started apart, reaped, handed back
 
 FINDER_INFO = b"com.apple.FinderInfo"                                        # the attribute that holds the flags
@@ -36,7 +40,10 @@ UNOPENED_TYPE = "is not a type opened from here"                             # n
 _IS_ALIAS = 0x8000                                                           # kIsAlias in the finder flags
 OPENED = frozenset(f".{n}" for n in (                                        # documents and media: opened as they are
     "pdf png jpg jpeg gif heic heif webp tif tiff bmp ico flac mp4 mov webm "
-    "docx xlsx pptx odt ods odp rtf pages numbers").split())                 # by suffix, any case
+    "avif mkv avi ogv wmv flv mpg mpeg 3gp wma ogg oga opus psd ttf otf ttc woff woff2 "  # none that a library takes in:
+    "docx xlsx pptx odt ods odp rtf pages numbers html htm").split())        # no `mp3`, `m4v`, `epub`; by suffix, any case
+LEADING = tuple(f".{n}" for n in (                                           # location files: `open` goes where they lead
+    "webloc inetloc fileloc url ftploc afploc atloc mailloc newsloc vncloc").split())  # by the name's end, any case
 
 
 class MacDefaultApp(DefaultApp):
@@ -50,15 +57,18 @@ class MacDefaultApp(DefaultApp):
         head = b"" if reason else _head(path)                                # its first bytes, one safe read
         if not reason and _is_alias(path, head):                             # `open` would follow it
             reason = PROGRAM                                                 # a program, not a file
-        if not reason and path.suffix.lower() not in OPENED and b"\0" in head:  # not a document, not text
+        if not reason and path.name.lower().endswith(LEADING):               # and this one too, `-t` or not
+            reason = UNOPENED_TYPE                                           # a type not opened from here
+        known = path.suffix.lower() in OPENED or (path.suffix.lower() == ".key" and head[:4] == b"PK\3\4")  # a Keynote
+        if not reason and not known and b"\0" in head:                       # not a document, not text
             reason = UNOPENED_TYPE                                           # a type not opened from here
         if reason:                                                           # not a file to open
             raise DefaultAppError(reason)                                    # nothing starts
-        editor = [] if path.suffix.lower() in OPENED else ["-t"]             # its own program, or the text editor
+        editor = [] if known else ["-t"]                                     # its own program, or the text editor
         try:
-            proc = start([OPENER, *editor, str(path)])                       # no shell
+            proc = start([OPEN, *editor, str(path)])                         # no shell
         except OSError as error:                                             # `open` not runnable
-            raise DefaultAppError(f"no default program could be started: {OPENER}: {error.strerror}") from error
+            raise DefaultAppError(f"no default program could be started: {OPEN}: {error.strerror}") from error
         code = _answer(proc)                                                 # its end, or 0 at the bound
         if code:                                                             # it said nothing opened
             raise DefaultAppError(unopened(code))                            # in words carrying the code
@@ -113,4 +123,4 @@ def _is_alias(path: Path, head: bytes) -> bool:
 
 def unopened(code: int) -> str:
     """The words of an `open` that answered `code`."""
-    return f"no program opened it: {OPENER} answered {code}"                 # `open` gives no meaning per code
+    return f"no program opened it: {OPEN} answered {code}"                   # `open` gives no meaning per code

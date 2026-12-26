@@ -76,7 +76,7 @@ async def sessions_checks(person, app) -> dict:
     seen["first"] = await until(page, has("end"))                            # its tail again
     seen["first_alone"] = "second" not in seen["first"]                      # not the other's
     await page.send("Page.reload")                                          # a reload
-    await until(page, "document.documentElement.dataset.state === 'ready'", 20)  # booted again
+    await until(page, "document.documentElement?.dataset.state === 'ready'", 20)  # booted again
     seen["reloaded"] = await until(page, has("end"), 15)                     # the drawer and the tail again
     box = await drawer_box(page)                                             # where the drawer is
     before, session = await page.eval(SHELL_SCREEN), await page.eval(SESSION)  # both screens now

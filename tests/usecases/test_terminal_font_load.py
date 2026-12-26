@@ -40,7 +40,7 @@ def test_a_first_start_takes_the_terminals_own_font_pushed_and_not_written():
     assert s.settings["vars"]["--font"] == '"Source Code Pro", monospace' and s.store.settings == {}  # nothing written
     s.fonts.families = ["Hack Nerd Font Mono", "Source Code Pro", "Adwaita Mono"]  # the lister's
     assert run(s.service.fonts()) == {"families": ["Source Code Pro", "Adwaita Mono", "Hack Nerd Font Mono"],
-                                      "terminal": "Source Code Pro"}         # first, once; the rest as listed (sorted)
+                                      "terminal": "Source Code Pro", "system": None}  # first, once; the rest as listed (sorted)
     assert font_events(s) == []                                              # nothing to say
 
 
@@ -50,7 +50,8 @@ def test_a_kept_font_stays_and_the_list_still_names_the_terminals_first():
     s = started(OWN, {"font": "Liberation Mono", "size": 12})                # not a first start
     assert (s.settings["values"]["font"], s.settings["values"]["size"]) == ("Liberation Mono", 12)
     s.fonts.families = ["Liberation Mono"]                                   # the lister's
-    assert run(s.service.fonts()) == {"families": ["Source Code Pro", "Liberation Mono"], "terminal": "Source Code Pro"}
+    assert run(s.service.fonts()) == {"families": ["Source Code Pro", "Liberation Mono"], "terminal": "Source Code Pro",
+                                      "system": None}
 
 
 def test_no_font_named_keeps_hack_13_and_says_it_once():
@@ -64,5 +65,17 @@ def test_no_font_named_keeps_hack_13_and_says_it_once():
         s.service.load()                                                     # at start
         run(s.service.load_terminal_font())                                  # never raises
         assert (s.settings["values"]["font"], s.settings["values"]["size"]) == ("Hack Nerd Font Mono", 13)
-        assert len(font_events(s)) == 1                                      # said once
+        assert len(font_events(s)) == 1 and set(font_events(s)[0][1]) == {"error"}  # said once
         assert run(s.service.fonts())["terminal"] is None                    # the page says no note
+
+
+def test_a_system_with_no_such_terminal_is_no_error():
+    """A system that never has a terminal profile: the default font, the reason said once, and nothing is asked."""
+    # Catches: a line of the log that speaks of `dconf` as a failure, at every start on a system that has none.
+    s = Settled()                                                            # fresh fakes
+    s.profiles.absent = "not available on this system: the terminal's own font"  # as its adapter says it
+    s.profiles.error = ProfilesError("asked", "made-up")                     # an answer to a question nobody asks
+    s.service.load()                                                         # at start
+    run(s.service.load_terminal_font())
+    assert font_events(s) == [("settings.terminal_font", {"reason": s.profiles.absent})]
+    assert (s.settings["values"]["font"], s.settings["values"]["size"]) == ("Hack Nerd Font Mono", 13)

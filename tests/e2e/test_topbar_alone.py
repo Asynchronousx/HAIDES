@@ -3,8 +3,8 @@ behaviour, feel more like a bug»), in headless Chrome on the fake app with the 
 host window with every call (`topbar_page`). While the session is alone its help and its way back stand in the window's
 top bar, drawn at rest: after three seconds with no pointer event they are visible, of their size and topmost at their
 middle, and the document holds no corner layer (nor a fullscreen control: the window's key, F11). A press on help
-opens the help panel (the layout is then the manager's and the group leaves the bar); with the keys
-switch on, its mark stands in the bar; at 680 px and at 360 px the group never meets the mark, the marks giving way
+opens the help panel (the layout is then the manager's and the group leaves the bar); after a
+command from outside, its mark stands in the bar; at 680 px and at 360 px the group never meets the mark, the marks giving way
 first (their words cut with an ellipsis) while each control keeps its 24 px box; last, a press on the way back brings
 the manager back. No sheet hides a control with `visibility: hidden`. No session is started.
 
@@ -17,8 +17,11 @@ from pathlib import Path                                                     # t
 
 import pytest                                                                # the `browser` marker
 
+from tests.e2e.lead_page import allows                                       # the sign that Settings allows
+from tests.e2e.mark_page import marked                                        # the mark over a session
 from tests.e2e.pane_page import command                                      # a command from the page
 from tests.e2e.peek_page import attach_guide, window                         # the guide attached; the app and page
+from tests.e2e.sign_sizes import BAR, LEAD_BOX                               # how large a sign is, by its place; the lead's box
 from tests.e2e.test_window import until                                      # a page condition
 from tests.e2e.topbar_page import alone, bar, host, with_host                # the stand-in; the bar as drawn
 
@@ -36,6 +39,11 @@ def by_label(seen: dict, words: str) -> dict:
     return found[0]                                                          # the one
 
 
+def wide(control: dict) -> int:
+    """How wide a control's box is: the leading session's is 24 px at least, its sign (20 px at 12) inside it."""
+    return LEAD_BOX if "lead-ctl" in control["cls"] else 24                  # every other one is a square
+
+
 async def press(person, control: dict) -> None:
     """A real press and release at the middle of a control's box."""
     x, y = control["box"][0] + control["box"][2] / 2, control["box"][1] + control["box"][3] / 2  # its middle
@@ -47,6 +55,7 @@ async def checks(person) -> dict:
     page, seen = person.page, {}                                             # the page; what was found
     await with_host(page, "all")                                             # every call of the host window
     await page.viewport(1440, 900)                                           # the drawn window's size
+    await allows(page)                                                       # its sign is one of the bar's
     await attach_guide(page)                                                 # the guide's terminal
     await alone(page)                                                        # the session alone
     await page.eval("(window.__ade.focus(), 1)")                             # the keys in the terminal, no pointer
@@ -59,13 +68,14 @@ async def checks(person) -> dict:
     seen["help_bar"] = await bar(page)                                       # the manager's bar: no group
     await person.key("Escape")                                               # closed
     await until(page, "document.getElementById('app').hasAttribute('data-alone')")  # alone again
-    await command(page, "keys-switch", {"on": True})                         # remote typing on
+    await marked(page)                                                       # a command from outside
     await until(page, "document.getElementById('marks').childElementCount > 0")  # the mark drawn
     seen["marks"] = await bar(page)                                          # in the bar
-    seen["marks_text"] = await page.eval("document.getElementById('marks').innerText")  # its words
+    seen["marks_text"] = await page.eval("document.getElementById('marks').innerText.replace(/\\s+/g, ' ')")  # its words
     await person.shot("topbar-alone-02-marks")
     for width in (680, 360):                                                 # narrow windows
         await page.viewport(width, 800); await asyncio.sleep(0.4)            # drawn
+        await marked(page)                                                   # the new size was pushed
         seen[f"narrow{width}"] = await bar(page)                             # the group beside the mark
         await person.shot(f"topbar-alone-03-{width}")
     await page.viewport(1440, 900); await asyncio.sleep(0.4)                 # back
@@ -100,22 +110,22 @@ def test_the_session_alone_shows_help_and_the_way_back_in_the_bar_at_rest(tmp_pa
     labels = [c["label"] for c in rest["controls"]]                          # the bar's group, in order
     # Catches: the corner's controls kept hidden at rest, or a layer floating over the terminal.
     assert rest["alone"] is True and rest["corner"] is False                 # no corner layer
-    assert labels == ["Help: what each part does", "Back", "Account"], labels
+    assert labels == ["Let this session lead the others", "Help: what each part does", "Back", "Settings", "CLIs and accounts (c)"], labels
     for c in rest["controls"]:                                               # each one drawn at rest
-        assert c["seen"] and c["top"] and c["inside"] and c["box"][2:] == [24, 24], c
+        assert c["seen"] and c["top"] and c["inside"] and c["box"][2:] == [wide(c), 24], c
     assert by_label(rest, "Back")["on"] is True                              # lit, as the fold that brings back
     # Catches: help that no longer opens its panel, or a group left in the bar over a panel.
     assert seen["help"] is True and seen["help_bar"]["alone"] is False
-    assert [c["label"] for c in seen["help_bar"]["controls"]] == ["Account"]  # the account, in every layout
+    assert [c["label"] for c in seen["help_bar"]["controls"]] == ["Settings", "CLIs and accounts (c)"]  # in every layout
     # Catches: the keys switch's mark folded away while someone may type remotely.
     assert seen["marks"]["marks_in_bar"] is True and seen["marks"]["marks"] is not None
-    assert seen["marks_text"].startswith("remote typing on until ")
+    assert seen["marks_text"].startswith("outside select")
     # Catches: a group that runs over the mark in a narrow window, or a control squeezed instead of the marks.
     for width in (680, 360):                                                 # each narrow window
         n = seen[f"narrow{width}"]                                           # as drawn
         assert n["alone"] and n["marks_in_bar"] and n["right"][0] >= n["mark"][0] + n["mark"][2], (width, n["right"], n["mark"])
-        assert all(c["box"][2:] == [24, 24] for c in n["controls"]), (width, n["controls"])
-    assert seen["narrow360"]["marks_cut"] is True                            # the words give way, with an ellipsis
+        assert all(c["box"][2:] == [wide(c), 24] for c in n["controls"]), (width, n["controls"])
+    assert seen["narrow360"]["marks_cut"] is True                            # the words give way, one by one
     # Catches: a way back that no longer brings the manager back, or the group left in the manager's bar.
     assert seen["back"] and seen["back_bar"]["alone"] is False and seen["back_bar"]["marks_in_bar"] is False
     assert seen["errors"] == []                                              # nothing thrown or logged

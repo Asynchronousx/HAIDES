@@ -27,15 +27,18 @@ class Tree:
             self._done.wait(0.2)                                             # a pause
 
     def read(self) -> None:
-        """Add the root and every descendant that runs now."""
+        """Add the root and every descendant that runs now, each with what it runs by now: one seen between its fork and its
+        exec has its parent's words until then, or none."""
         stats = {pid: stat_of(pid) for pid in os.listdir("/proc") if pid.isdigit()}  # every process now
         tree = {str(self.root)}                                              # found so far
         for _ in range(8):                                                   # a few generations deep
             tree |= {pid for pid, st in stats.items() if st and st[0] in tree}  # a child of the tree
         for pid in tree:                                                     # each one
-            if stats.get(pid) and pid not in self.seen:                      # first seen
-                self.seen[pid] = stats[pid][1]                               # its start time
-                self.commands[pid] = command_of(pid)                         # what it runs
+            if not stats.get(pid):                                           # gone meanwhile
+                continue
+            start = self.seen.setdefault(pid, stats[pid][1])                 # its start time, when first seen
+            words = command_of(pid) if start == stats[pid][1] else ""        # "": it ended, or another has its pid
+            self.commands[pid] = words or self.commands.get(pid, "")         # what it runs, or ran last
 
     def stop(self) -> None:
         """Stop reading."""
@@ -49,7 +52,7 @@ class Tree:
 
     def backends(self) -> list[str]:
         """The recorded pids that ran the frozen backend's shell mode."""
-        return [pid for pid, words in self.commands.items() if "backend/ade --shell" in words]
+        return [pid for pid, words in dict(self.commands).items() if "backend/ade --shell" in words]  # a copy: it reads on
 
 
 def stat_of(pid: str) -> "tuple[str, str, str] | None":

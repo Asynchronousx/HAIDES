@@ -5,12 +5,12 @@ app's stop; by itself (`exit`), which closes its drawer. The log holds two event
 import asyncio                                                               # one loop per test
 
 from ade import launcher                                                     # the app's stop
-from ade.adapters.claude_cli import CliError, CliResult, CommandLine         # a list that cannot be read
+from ade.model.command_line import CliError, CliResult, CommandLine          # a list that cannot be read
 from ade.usecases.commands.table import PAGE_CALLER, Caller, Via             # who asks
 from tests.usecases.rig import entry, interactive                            # list entries
 from tests.usecases.shell_rig import KEYS, ShellRig                          # the rig with its shells
 
-OUTSIDE = Caller(Via.CONTROL, "made-up-caller")                              # an outside caller
+OUTSIDE = Caller(Via.CONTROL, None, "made-up-caller")                 # a script of the person\'s
 
 
 def test_a_read_with_a_problem_ends_no_shell_and_a_row_gone_from_a_whole_read_ends_its_own(tmp_path):

@@ -1,8 +1,8 @@
 """The session rows' menu from the keyboard and as a box, in headless Chrome on the fake app with the scene `waits`,
 every command the page sends recorded. The Menu key over a row opens its menu at the row's left edge under it, its
-first entry lit; Shift+F10 too (over the ground: `test_sessions_menu_targets.py`); ↵ on «Remove» is a press (it reads
-«again to remove · esc», nothing sent). Left alone past `WAIT_MS` (the real five seconds: this file's one slow check) «Remove»
-reads «Remove» again and nothing is sent; its next press is a first press again. Asked at the window's lower right
+first entry lit; Shift+F10 too (over the ground: `test_sessions_menu_targets.py`); ↵ on «Hide» is a press (it reads
+«again to hide · esc cancel», nothing sent). Left alone past `WAIT_MS` (the real five seconds: this file's one slow check) «Hide»
+reads «Hide» again and nothing is sent; its next press is a first press again. Asked at the window's lower right
 corner the box stays whole inside the window, and in a peek of the left bar whole inside the bar, armed too, its size
 unchanged. With rows that fill the list there is no ground: a right press at its bottom opens a row's menu.
 
@@ -42,15 +42,16 @@ async def move(person, x: float, y: float) -> None:
 
 
 async def keys(person) -> dict:
-    """The Menu key over DONE; ↵ on «Remove», then Esc; Shift+F10 over LONG."""
+    """The Menu key over DONE; ↵ on «Hide», then Esc; Shift+F10 over LONG."""
     page, seen = person.page, {}                                             # the page; per step
     await to_list(page); await move(person, *await point(person, row(DONE)))  # the keys in the list; on DONE
     await person.key("ContextMenu")                                          # the Menu key
     seen["menu_key"] = {"menu": await until(page, MENU, 5), "lit": await page.eval(LIT), "box": await page.eval(BOX),
                         "row": await page.eval(ROW_BOX % json.dumps(row(DONE)))}  # placed under the row
     await person.shot("sessions-menu-03-menu-key")
-    await person.key("ArrowDown"); await person.key("ArrowDown")             # past «Pin» and «Rename»
-    await person.key("Enter")                                                # «Remove», pressed by ↵
+    for _ in range(4):
+        await person.key("ArrowDown")                                        # past «Pin», «Rename», the copy, the groups
+    await person.key("Enter")                                                # «Hide», pressed by ↵
     seen["enter"] = {"menu": await page.eval(MENU), "sent": await sent(page)}  # armed, nothing sent
     await esc(person); seen["esc"] = await sent(page)                        # nothing removed
     await to_list(page); await move(person, *await point(person, row(LONG)))  # on LONG
@@ -61,13 +62,13 @@ async def keys(person) -> dict:
 
 
 async def slow(person) -> dict:
-    """«Remove» pressed once on LONG and left alone past the five seconds; then pressed again."""
+    """«Hide» pressed once on LONG and left alone past the five seconds; then pressed again."""
     page, seen = person.page, {}                                             # the page; per step
-    await press(person, row(LONG)); await choose(person, "Remove")           # armed
+    await press(person, row(LONG)); await choose(person, "Hide")           # armed
     seen["armed"] = await page.eval(MENU)                                    # its words changed
     await asyncio.sleep(WAIT_S + 0.5)                                        # left alone
     seen["after"] = {"menu": await page.eval(MENU), "sent": await sent(page)}  # back, nothing sent
-    await choose(person, "Remove")                                           # a first press again
+    await choose(person, "Hide")                                           # a first press again
     seen["again"] = {"menu": await page.eval(MENU), "sent": await sent(page)}
     await esc(person)                                                        # closed
     return seen
@@ -78,7 +79,7 @@ async def edge(person) -> dict:
     page = person.page                                                       # page 1
     await page.eval(f"{EDGE}({json.dumps(row(SHORT))})")                     # asked at the corner
     seen = {"plain": await until(page, BOX, 5)}                              # where it stands
-    await choose(person, "Remove")                                           # armed
+    await choose(person, "Hide")                                           # armed
     seen["armed"] = await page.eval(BOX)                                     # the same box
     await esc(person)                                                        # closed
     return seen
@@ -99,7 +100,7 @@ async def peeked(person) -> dict:
     await move(person, x, y); await right_press(person, x, y)                # inside the peek all the way
     seen["bar"], seen["plain"] = bar, await until(page, BOX, 5)              # both boxes
     seen["menu"] = await page.eval(MENU)                                     # SHORT's
-    await choose(person, "Remove")                                           # armed
+    await choose(person, "Hide")                                           # armed
     seen["armed"], seen["held"] = await page.eval(BOX), await page.eval(PEEKED)  # the same box; the peek kept
     await person.shot("sessions-menu-04-peek-armed")
     await esc(person)                                                        # closed
@@ -134,12 +135,12 @@ def test_the_keys_the_wait_and_the_box(tmp_path, request):
     seen = run(tmp_path, request, ("waits",), checks)                        # one run
     print(f"seen: {json.dumps(seen, ensure_ascii=False)}")                   # every value, before any is judged
     k, w, e, p, f = (seen[n] for n in ("keys", "slow", "edge", "peek", "full"))
-    armed = ["Pin", "Rename", AGAIN, "|", "New session in waits", "History"]          # a row's menu after one press
+    armed = ["Pin", "Rename", *ROW_MENU[2:4], AGAIN, "|", "New session in waits", "History"]  # a row's menu after one press
     # Catches: the Menu key ignored, the first entry not lit, the box not under the row's left edge.
     m = k["menu_key"]                                                        # the Menu key's opening
     assert m["menu"] == ROW_MENU and m["lit"] == 0, k
     assert abs(m["box"]["left"] - m["row"]["left"]) <= 1 and abs(m["box"]["top"] - m["row"]["bottom"]) <= 1, k
-    # Catches: ↵ on «Remove» closing the menu or sending; Esc then removing.
+    # Catches: ↵ on «Hide» closing the menu or sending; Esc then removing.
     assert k["enter"] == {"menu": armed, "sent": []} and k["esc"] == [], k
     # Catches: Shift+F10 ignored over a row.
     assert k["shift_f10"] == {"menu": ROW_MENU, "lit": 0}, k

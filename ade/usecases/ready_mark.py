@@ -26,8 +26,10 @@ from typing import Sequence                                                  # t
 
 from ade.adapters.log import Log                                             # what could not be kept
 from ade.adapters.ready_store import ReadyStore, ReadyStoreError             # `ready.json`
-from ade.model.ready_mark import after_look, after_read, kept, looked_at, restored, stamped, words_of  # the rule
+from ade.model.ready_mark import (after_look, after_read, kept, looked_apart, looked_at, restored,  # the rule
+                                  stamped, words_of)
 from ade.model.session import Row                                            # a session
+from ade.model.source import DEFAULT, source_of                              # whose row a key names
 from ade.usecases.terminal import Terminal                                   # whether a page shows its terminal
 from ade.usecases.view import ViewHub                                        # the selection, the pane as pushed
 
@@ -47,7 +49,9 @@ class ReadyMarks:
         self._last: dict[str, str] | None = None                             # the last whole read's words, by key
         self._written: _Kept | None = ([], [])                                # what the file holds as far as is known;
                                                                              # None: a write failed (written again)
-        self._first = False                                                  # the next whole read is the first after `load`
+        self.worked: frozenset[str] = frozenset()                            # who worked when the last run ended
+        self._loaded = False                                                 # `load` ran: the restored view counts once
+        self._whole: set[str] = set()                                        # the sources read whole so far
         self._refused = False                                                # the last write failed: a streak is said
         self._writing = asyncio.Lock()                                       # one write at a time
         self._tasks: set[asyncio.Task] = set()                               # writes under way, kept until they end
@@ -62,7 +66,7 @@ class ReadyMarks:
         """What the last run kept, read once at start before the first read of the list: the marks and the rows that
         worked (`model.ready_mark.restored`), taken as written. A missing file is nothing kept; one that cannot be read
         is said once in the log and nothing is kept (only a change writes over it)."""
-        self._first = True                                                   # the restored selection, at the first read
+        self._loaded = True                                                  # the restored selection, at the first read
         if self._store is None:                                              # nothing kept
             return                                                           # no mark
         try:
@@ -71,25 +75,32 @@ class ReadyMarks:
             self._say("ready.unreadable", error)                             # said once
             return                                                           # no mark; the file as is
         self._marks, self._last = restored(ready, working)                   # as the last run left them
+        self.worked = frozenset(working)                                     # for the notices of the first reads
         self._written = kept(self._marks, self._last)                        # normalised: an unchanged start writes nothing
 
-    def read(self, rows: Sequence[Row], whole: bool) -> None:
-        """One read of the list (`Sessions._publish`), `rows` as read: when `whole`, the marks after it
-        (`model.ready_mark.after_read`, the look of this moment included; at the first whole read after `load`, the
-        row the restored view selected) and its words kept, then written if they changed; a read that failed or
-        misshaped sets nothing, clears nothing, writes nothing and keeps the last whole read's words."""
+    def read(self, rows: Sequence[Row], whole: bool, source: str = DEFAULT) -> None:
+        """One read of the list of `source` (`Sessions._publish`), `rows` as read: when `whole`, the marks of its rows
+        after it (`model.ready_mark.after_read`, the look of this moment included; at its first whole read after `load`,
+        the row the restored view selected) and its words kept, then written if they changed; a read that failed or
+        misshaped sets nothing, clears nothing, writes nothing and keeps the last whole read's words. Another source's
+        marks and words stay as they are."""
         if not whole:                                                        # failed or misshapen: a row may be missing
             return                                                           # nothing changes
-        looked = self._hub.view.selected if self._first else self._looked()  # the start's row in sight, or the look
-        self._first = False                                                  # once
-        self._marks = after_read(self._marks, self._last, rows, looked)      # set, kept, cleared
-        self._last = words_of(rows)                                          # compared with at the next whole read
+        first = self._loaded and source not in self._whole                   # once for each source
+        looked = self._hub.view.selected if first else self._looked()        # the start's row in sight, or the look
+        self._whole.add(source)                                              # once
+        others = frozenset(key for key in self._marks if source_of(key) != source)  # not listed here: they stay
+        seen = self._apart()                                                 # looked at in windows of their own
+        marks = after_read(self._marks, self._last, rows, looked)            # set, kept, cleared
+        self._marks = others | marks - seen                                  # as the rows are stamped
+        words = {key: said for key, said in (self._last or {}).items() if source_of(key) != source}  # and theirs
+        self._last = words | words_of(rows, self._last, marks | seen | {looked})  # compared with at the next whole read
         self._write_soon()                                                   # when the kept lists changed
 
     def look(self) -> bool:
         """The look now (`model.ready_mark.looked_at`): the row looked at loses its mark, written if the kept lists
         changed. True when a mark went."""
-        marks = after_look(self._marks, self._looked())                      # the row in sight, cleared
+        marks = after_look(self._marks, self._looked()) - self._apart()      # each in sight, cleared
         gone, self._marks = marks != self._marks, marks                      # whether one went; kept
         self._write_soon()                                                   # when the kept lists changed
         return gone                                                          # the caller pushes the rows again
@@ -112,6 +123,10 @@ class ReadyMarks:
         selection; or None."""
         pane, view = self._hub.state()["terminal"], self._hub.view           # as pushed by `Terminal`; the selection
         return looked_at(pane, self._terminal.on_screen, view.selected)      # the rule, pure
+
+    def _apart(self) -> frozenset[str]:
+        """The keys of those looked at now in windows of their own."""
+        return looked_apart(self._hub.state().get("apart", ()))
 
     def _write_soon(self) -> None:
         """With a store, when the kept lists differ from what was last written: write them in a task of their own (a

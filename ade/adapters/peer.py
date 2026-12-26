@@ -22,6 +22,8 @@ import sys                                                                   # t
 from dataclasses import dataclass                                            # the answer
 from pathlib import Path                                                     # the two tables
 
+from ade.adapters.refusal import refused                                     # a host with no tables to read
+
 TABLES = (Path("/proc/self/net/tcp"), Path("/proc/self/net/tcp6"))          # IPv4, then IPv6; this namespace's
 _LOCAL, _REMOTE, _UID, _INODE = 1, 2, 7, 9                                   # the fields of a line, split on spaces
 _Address = ipaddress.IPv4Address | ipaddress.IPv6Address                     # either family
@@ -55,7 +57,7 @@ class PeerReader:
     def _read(self, client_host: str, client_port: int, server_host: str, server_port: int) -> Owner:
         """The IPv4 table first, then the IPv6 table only when the IPv4 one shows no such line."""
         try:
-            client, server = _address(client_host), _address(server_host)    # as values, a mapped one as IPv4
+            client, server = address_value(client_host), address_value(server_host)  # as values, a mapped one as IPv4
         except ValueError:                                                   # not an IP address: no line names it
             return Owner()                                                   # unlisted
         wanted = (client, client_port, server, server_port)                  # the four values, in a line's order
@@ -74,7 +76,20 @@ class PeerReader:
         return Owner()                                                       # no line shows this connection
 
 
-def _address(host: str) -> _Address:
+class NoTables(PeerReader):
+    """For a host whose connections' owners cannot be read yet: no owner and the refusal as its reason, so the page's
+    guard serves nobody (`api.access.same_account`) and says why in the log."""
+
+    def own(self) -> int:
+        """No account's number."""
+        return -1                                                            # nobody's: equal to no owner
+
+    async def owner(self, client_host: str, client_port: int, server_host: str, server_port: int) -> Owner:
+        """No account, and the refusal as the reason."""
+        return Owner(error=refused("the owner of a connection"))             # nothing read
+
+
+def address_value(host: str) -> _Address:
     """`host` as an address value; an IPv4-mapped IPv6 address as the IPv4 address it maps. `ValueError` otherwise."""
     value = ipaddress.ip_address(host.split("%", 1)[0])                      # an IPv6 scope is not part of the value
     mapped = getattr(value, "ipv4_mapped", None)                             # `::ffff:127.0.0.1` → `127.0.0.1`

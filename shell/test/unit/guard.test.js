@@ -104,7 +104,8 @@ test('a new session gets no spellchecker language and no spellchecker', () => {
 test('the window\'s web preferences: context isolation, the sandbox, no Node, no spellchecker', () => {
   // Catches: a page with Node's powers, the sandbox off, or the spellchecker downloading dictionaries from Google.
   assert.deepEqual(guard.webPreferences('/x/preload.js'), {
-    contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, preload: '/x/preload.js',
+    contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, focusOnNavigation: false,
+    preload: '/x/preload.js',
   });
 });
 

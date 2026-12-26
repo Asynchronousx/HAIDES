@@ -16,14 +16,18 @@
  *   be read) answers `error` and loads nothing.
  * - **Which package** (`packageOf`): an AppImage only when `APPIMAGE` and `APPDIR` are absolute and this process's
  *   executable lies inside `APPDIR` (both variables are inherited by anything started under ANY AppImage); otherwise,
- *   packaged, a system package. The class is constructed here (`AppImageUpdater`; `DebUpdater` for a system package's
- *   CHECK alone), never the library's own choice, which reads `package-type`, possibly another target's.
+ *   packaged, a system package: a deb or an rpm, and every package of the second and the third host. The class is
+ *   constructed here: `AppImageUpdater`, or for a package that is only ever CHECKED the one all the library's updaters
+ *   share, `AppUpdater`: it asks the feed (`latest-linux.yml`, `latest-mac.yml`, `latest.yml`: the library's names, by
+ *   the system) and can install nothing. Never the library's own choice: it reads `package-type`, possibly another
+ *   target's, and on the second host it takes hold of the system's own updater, which wants a signature we do not have.
  * - **Its settings**: no automatic download, no install at quit, no downgrade, no pre-release, no differential
  *   download (a plain file server answers no ranges), no logger; the header `x-user-staging-id` is dropped from every
  *   request and no id is made (the library would keep a random one in `<userData>/.updaterId`), proven on a real build
  *   (probed).
- * - **`check(listener)`**: `off`, `none`, `available` with the version, `installed` with the version (the one this run
- *   already installed: never offered again until the app ends), or `error` with words; 30 s with no answer is `error`
+ * - **`check(listener)`**: `off`, `none`, `available` with the version (and `page: true` where `install()` would only open
+ *   the release's page, so that the line's word promises no more: `pageOnly`), `installed` with the version (the one this
+ *   run already installed: never offered again until the app ends), or `error` with words; 30 s with no answer is `error`
  *   (the library's own timeout never fires under Electron) and the next check builds a new updater; a second call while
  *   one runs answers the first's. The listener of the latest check gets the install's `{percent}`.
  * - **`install()`**, only after an `available`: a system package never downloads (installing needs root, which the app
@@ -65,8 +69,9 @@ function loadLibrary() {
 function packageOf({ packaged, env, execPath }) {
   if (!packaged) return 'source';                                            // a development run, the checks
   const dir = env.APPDIR;                                                    // set by an AppImage's runtime
-  const ours = typeof dir === 'string' && path.isAbsolute(dir) && typeof env.APPIMAGE === 'string'
-    && path.isAbsolute(env.APPIMAGE) && `${path.resolve(execPath)}/`.startsWith(`${path.resolve(dir)}/`);
+  const { isAbsolute, resolve } = path.posix;                                // an AppImage is the first system's: so are its paths
+  const ours = typeof dir === 'string' && isAbsolute(dir) && typeof env.APPIMAGE === 'string'
+    && isAbsolute(env.APPIMAGE) && `${resolve(execPath)}/`.startsWith(`${resolve(dir)}/`);
   return ours ? 'appimage' : 'system';                                       // inherited values cannot make it true
 }
 
@@ -194,7 +199,17 @@ async function asked(s) {
   if (!result.isUpdateAvailable) return { state: 'none' };                   // nothing newer
   s.available = result.updateInfo;                                           // for the install
   const version = String(result.updateInfo.version);                         // a semver the library parsed
-  return { state: version === s.installed ? 'installed' : 'available', version };  // never offered twice
+  if (version === s.installed) return { state: 'installed', version };       // never offered twice
+  return { state: 'available', version, ...(pageOnly(s) ? { page: true } : {}) };  // what a press would do, told before it
+}
+
+/**
+ * @param {object} s the state
+ * @returns {boolean} this package installs nothing itself, it opens the release's page: every one but an AppImage that can
+ *   be replaced where it lies (a system package needs root; the app replaces nothing on the two other systems)
+ */
+function pageOnly(s) {
+  return s.kind !== 'appimage' || !replaceable(s.o.fsys, s.o.env.APPIMAGE);  // the one rule of the check and the install
 }
 
 /**
@@ -206,7 +221,7 @@ function made(s) {
   if (s.updater) return s.updater;                                           // already made
   if (!feedAccepted(feedText(s))) throw new Error('the feed is neither https: nor the loopback test form');  // unloaded
   const lib = s.o.load();                                                    // only now, with an accepted feed
-  const updater = s.kind === 'appimage' ? new lib.AppImageUpdater() : new lib.DebUpdater();  // never the automatic one
+  const updater = s.kind === 'appimage' ? new lib.AppImageUpdater() : new lib.AppUpdater();  // never the automatic one
   updater.logger = null;                                                     // nothing logged
   updater.autoDownload = false;                                              // the check only checks
   updater.autoInstallOnAppQuit = false;                                      // never at quit
@@ -258,8 +273,8 @@ async function installing(s) {
   if (!info) return failed(words.UPDATE_NOT_CHECKED);                        // never without one
   const version = String(info.version);                                      // the one offered
   if (version === s.installed) return { state: 'installed', version };       // already in place: nothing fetched
+  if (pageOnly(s)) return page(s);                                           // asked again: a folder may have changed since
   const target = s.o.env.APPIMAGE;                                           // the file this app runs from
-  if (s.kind !== 'appimage' || !replaceable(s.o.fsys, target)) return page(s);  // root needed, or no file to replace
   const entry = appImageEntry(info);                                         // the feed's AppImage
   if (!entry) return failed(words.UPDATE_NOT_ENTRY);                         // nothing to download
   const got = await downloaded(s);                                           // verified by the library

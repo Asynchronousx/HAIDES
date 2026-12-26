@@ -8,6 +8,7 @@ import dataclasses                                                           # a
 import pytest                                                                # a table of cases
 
 from ade.model import session                                                # under test
+from ade.model.claude.entry import row_from_entry                            # a row, from an entry
 
 A, CALM = "0000000a", "0000000e"                                             # an orange row, a calm one
 
@@ -16,9 +17,9 @@ def bg(key: str, orange: bool = True) -> session.Row:
     """A background row, orange (a permission prompt) or calm (your turn)."""
     fields = {"state": "blocked", "status": "waiting", "waitingFor": "permission prompt"} if orange else \
         {"state": "done", "status": "idle"}                                  # needs approval, or your turn
-    return session.row_from_entry({"pid": 4242, "id": key, "cwd": "/home/user/project-1", "kind": "background",
-                                   "startedAt": 1794508000000, "name": f"made-up {key}",
-                                   "sessionId": f"00000000-0000-4000-8000-{int(key, 16):012x}", **fields})
+    return row_from_entry({"pid": 4242, "id": key, "cwd": "/home/user/project-1", "kind": "background",
+                           "startedAt": 1794508000000, "name": f"made-up {key}",
+                           "sessionId": f"00000000-0000-4000-8000-{int(key, 16):012x}", **fields})
 
 
 @pytest.mark.parametrize("rows, selected, words", [

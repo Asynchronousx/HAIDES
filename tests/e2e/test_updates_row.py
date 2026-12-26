@@ -1,5 +1,5 @@
 """The settings panel's row «Updates»: the person's setting `updates`, `on` `off`, drawn only in the
-app's own window (`shell_bridge.has()`), in the box «More» opens, right before «Edge peek» (after «Key menu»), drawn
+app's own window (`shell_bridge.has()`), in the box «More» opens, right before «Edge peek» (after «Quick commands»), drawn
 as Edge peek's line is. On the fake app with the scene `whole` in headless Chrome: without a
 host window the panel's lines are as before and the page's two update calls answer `off`; with a stand-in `adeHost` put
 on the page before its scripts (`Page.addScriptToEvaluateOnNewDocument`, as `test_shell_bridge_page.py` does) the row is
@@ -36,7 +36,7 @@ MEASURES = """(() => { const row = (w) => [...document.querySelectorAll('.panel-
     return { line: box(r), word: [word.fontSize, word.fontWeight, word.color],
       buttons: [...r.querySelectorAll('.settings-btn')].map((b) => [box(b)[1], box(b)[2], getComputedStyle(b).fontSize]),
       top: Math.round(r.getBoundingClientRect().top) }; };
-  return { keyMenu: look('Key menu'), updates: look('Updates'), peek: look('Edge peek') }; })()"""
+  return { quick: look('Quick commands'), updates: look('Updates'), peek: look('Edge peek') }; })()"""
 PRESS_OFF = """(() => { const r = [...document.querySelectorAll('.settings-line')].find((l) =>
   l.querySelector('.settings-word').innerText === 'Updates');
   const b = [...r.querySelectorAll('.settings-btn')].find((e) => e.innerText.trim() === 'off');
@@ -55,7 +55,7 @@ async def with_host(person) -> None:
     end = time.monotonic() + 20                                              # bounded
     while time.monotonic() < end:                                            # until it is back
         try:
-            if await page.eval("window.__host !== undefined && document.documentElement.dataset.state === 'ready'"):
+            if await page.eval("window.__host !== undefined && document.documentElement?.dataset.state === 'ready'"):
                 return                                                       # back, with the stand-in
         except RuntimeError:                                                 # the old document is going
             pass                                                             # asked again
@@ -67,7 +67,7 @@ async def opened(person) -> list:
     """The settings panel opened as its key opens it, then «More»; its box's lines once drawn."""
     page = person.page                                                       # the page
     await page.eval(OPEN)                                                    # `,`
-    await until(page, "document.querySelectorAll('.panel-settings .settings-box-more .settings-line').length >= 4")
+    await until(page, "document.querySelectorAll('.panel-settings .settings-box-more .settings-line').length >= 3")
     await unfold(person, "More")                                             # the rows set once
     await asyncio.sleep(0.5)                                                 # the reads' answers drawn
     return await page.eval(LINES)                                            # each line, its chosen value
@@ -101,6 +101,10 @@ async def row_checks(person, app) -> dict:
     seen["bad-shape"] = await page.eval(CALLS)                               # kept to the shapes
     await page.eval("window.__host.answer = { state: 'installed', version: '0.1.1', extra: 'x' }")  # the state `installed`
     seen["installed"] = await page.eval(CALLS)                               # passed on as the others
+    seen["page"] = []                                                        # what a press would do, as the host says it
+    for said in ("true", "'yes'", "false"):                                  # told, another shape, not so
+        await page.eval(f"window.__host.answer = {{ state: 'available', version: '0.1.1', page: {said} }}")  # its answer
+        seen["page"].append((await page.eval(CALLS))[0])                     # what the page is given
     return seen                                                              # for the assertions
 
 
@@ -108,28 +112,31 @@ def test_the_updates_row_with_a_host_window_only(tmp_path, request):
     """The row «Updates»: absent in a browser; with a host window in «More» before «Edge peek», pressed."""
     seen = run_pair(tmp_path, request, ("whole",), row_checks)               # the scene `whole`
     # Catches: a row drawn in a plain browser (the run from source has no shell to ask), or the panel's lines moved.
-    assert [line for line, _ in seen["no-host"]] == ["Corners square round", "Coloured labels off on",
-        "Key menu shown hidden", "Edge peek on off", "Remote typing off switch on"]
+    assert [line for line, _ in seen["no-host"]] == ["Open on start screen as I left it session alone",
+        "Corners square round", "Quick commands when asked always", "Edge peek on off"]
     # Catches: a page call that asks something without a host window instead of answering `off`.
     assert seen["no-host-calls"] == [{"state": "off"}, {"state": "off"}]
     # Catches: the row missing with a host window, out of its place, or `off` at a first start.
-    assert seen["lines"][2:5] == [["Key menu shown hidden", ["shown"]], ["Updates on off", ["on"]],
+    assert seen["lines"][2:5] == [["Quick commands when asked always", ["always"]], ["Updates on off", ["on"]],
                                   ["Edge peek on off", ["on"]]] and seen["peek-next"] is True
     # Catches: a row of a new size or type (no state of it is drawn: the classes of the row above serve).
     m = seen["measures"]                                                     # at 1440×900
     assert (m["updates"]["line"], m["updates"]["word"], m["updates"]["buttons"]) == (
-        m["keyMenu"]["line"], m["keyMenu"]["word"], m["keyMenu"]["buttons"][:2])
-    assert m["updates"]["top"] - m["keyMenu"]["top"] == 40 and m["peek"]["top"] - m["updates"]["top"] == 40  # 40 px lines
+        m["peek"]["line"], m["peek"]["word"], m["peek"]["buttons"])          # the row below has the same two words
+    assert m["updates"]["top"] - m["quick"]["top"] == 40 and m["peek"]["top"] - m["updates"]["top"] == 40  # 40 px lines
     # Catches: an install called unasked, or more than one check (the update line checks once, at its start).
     assert seen["asked-by-page"] == [1, 0]
     # Catches: a press not sent as the person's setting, or sent and not drawn back from the pushed state.
     assert seen["pushed"] == "off" and ["Updates on off", ["off"]] in seen["after"]
-    assert ["Edge peek on off", ["on"]] in seen["after"] and ["Key menu shown hidden", ["shown"]] in seen["after"]
-    # Catches: the row at the smaller size drawn otherwise than the row above it.
+    assert ["Edge peek on off", ["on"]] in seen["after"] and ["Quick commands when asked always", ["always"]] in seen["after"]
+    # Catches: the row at the smaller size drawn otherwise than the row below it.
     m2 = seen["measures-1280"]                                               # at 1280×800
-    assert (m2["updates"]["line"][2], m2["updates"]["buttons"]) == (m2["keyMenu"]["line"][2], m2["keyMenu"]["buttons"][:2])
+    assert (m2["updates"]["line"][2], m2["updates"]["buttons"]) == (m2["peek"]["line"][2], m2["peek"]["buttons"])
     # Catches: the host's extra fields passed on to the page, or a shape the shell never answers taken as it is.
     assert seen["calls"] == [{"state": "available", "version": "0.1.1"}, {"state": "page", "url": "https://x.example.org/"}]
     assert seen["bad-shape"][0] == {"state": "error", "error": "the update could not be asked"}
     # Catches: the state `installed` (the new version runs from the next start) refused as unknown.
     assert seen["installed"][0] == {"state": "installed", "version": "0.1.1"}
+    # Catches: a package that only opens the release's page offered as an install, or one taken for such by another shape.
+    offered = {"state": "available", "version": "0.1.1"}                     # without a word more: an install
+    assert seen["page"] == [{**offered, "page": True}, offered, offered]     # only the true one

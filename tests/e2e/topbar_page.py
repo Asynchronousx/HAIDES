@@ -52,8 +52,8 @@ BAR = f"""(() => {{ {BOX}
     controls: right ? [...right.querySelectorAll('.ctl')].filter((c) => !!box(c)).map(ctl) : [],
     line: [...document.querySelectorAll('#controls .ctl')].filter((c) => !!box(c)).map(ctl),
     marks: box(document.getElementById('marks')), marks_in_bar: !!document.getElementById('marks').closest('#topbar'),
-    marks_cut: [...document.querySelectorAll('#marks .mark')].some((m) => m.scrollWidth > m.clientWidth
-      && getComputedStyle(m).textOverflow === 'ellipsis'),
+    marks_cut: [...document.querySelectorAll('#marks .mark-part')].some((m) => m.scrollHeight > m.clientHeight + 4)
+      || [...document.querySelectorAll('#marks .mark-caller')].some((m) => m.scrollWidth > m.clientWidth),
     term: box(document.getElementById('term')), tabs: box(document.getElementById('tabs')),
     pane: box(document.getElementById('pane')), file: box(document.getElementById('filepane')),
     bar_list: box(document.getElementById('bar')), corner: !!document.getElementById('corner'),
@@ -74,7 +74,7 @@ async def with_host(page, kind: str = "all", state: "dict | None" = None) -> Non
     end = time.monotonic() + 20                                              # bounded
     while time.monotonic() < end:                                            # until it is back
         try:
-            if await page.eval("window.__host !== undefined && document.documentElement.dataset.state === 'ready'"):
+            if await page.eval("window.__host !== undefined && document.documentElement?.dataset.state === 'ready'"):
                 return                                                       # back, with the stand-in
         except RuntimeError:                                                 # the old document is going
             pass                                                             # asked again

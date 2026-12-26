@@ -11,9 +11,10 @@
 // place. `toggle` is the chord's and the control's: the focus moves in this page only, after the command's answer:
 // into the shell that has the keys once drawn, or back to the session's terminal.
 import { openShell, openShellSlot, sendCommand } from "./api.js";    // the two places' sockets; `shell`
+import { write } from "./aria.js";                                   // what a reader is told
 import { refused, say } from "./keymenu.js";                         // a refusal or an end, said once
 import * as pair from "./shell_pair.js";                             // the head: the «+» and each shell's «✕»
-import { keepLines, makeWidget, pressed, screen, theme } from "./shell_widget.js";  // one place's widget
+import { idle, keepLines, makeWidget, pressed, screen, theme } from "./shell_widget.js";  // one place's widget
 
 const s = { el: null, words: null, panes: null, current: null };     // the drawer, its words, the widgets' row
 const widgets = [];                                                  // place → its widget (`placeWidget`)
@@ -32,6 +33,7 @@ export function mount(el) {
   s.words = document.createElement("div");                           // what the drawer says with no shell
   s.words.className = "shell-words";                                 // shell.css
   s.words.tabIndex = 0;                                              // ↵ on it starts one
+  write(s.words, { role: "button" });                                // named by what it says (`render`)
   s.words.addEventListener("click", start);                          // a press starts one
   s.words.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); start(); } });
   s.panes = document.createElement("div");                           // the widgets, side by side
@@ -76,8 +78,7 @@ export function render(state) {
   for (const w of widgets) place(w, slots.indexOf(w.slot));          // each widget at its place, or hidden
   s.panes.hidden = !part.running;                                    // the widgets, beside a shell
   s.words.hidden = part.running;                                     // the words, where none runs
-  const words = [part.words, part.note].filter(Boolean).join(" · "); // what is said, and the last note
-  if (s.words.textContent !== words) s.words.textContent = words;    // as written
+  idle(s.words, part);                                               // the last note, and what to do
   if (part.note !== last.note) { last.note = part.note; if (part.note) say(part.note); }  // said once
   pair.render(part);                                                 // the head: «+», each «✕»
   height(state);                                                     // the height kept, or the rule
@@ -104,6 +105,7 @@ function place(w, at) {
   w.host.hidden = at < 0;                                            // no shell in this place
   w.host.style.order = String(Math.max(at, 0));                      // left to right as pushed
   w.host.classList.toggle("shell-right", at > 0);                    // the rule at its left (shell.css)
+  write(w.host, { role: "group", "aria-label": `Shell ${at + 1}` }); // which of the two, to a reader
 }
 
 /**

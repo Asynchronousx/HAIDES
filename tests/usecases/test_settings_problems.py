@@ -13,7 +13,7 @@ def test_each_part_that_could_not_be_used_is_pushed_with_its_raw_text():
     rig = Settled(store)
     rig.service.load()                                                       # a start
     assert rig.settings["problems"] == [
-        {"kind": "settings", "message": "settings.json holds a refused value, the default settings apply: size: "
+        {"kind": "settings", "message": "settings.json: 1 setting was left out, every other one is as you set it: size: "
                                         "must be from 9 to 24, not 99. A change keeps the file as found beside it, as "
                                         "settings.json.refused-<time>", "raw": '{"size": 99}'},  # the file as read
         {"kind": "settings", "message": "keys.json cannot be read, the default key map applies: "

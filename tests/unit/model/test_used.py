@@ -2,7 +2,7 @@
 with their one order (the most sessions, then the latest start, then the path). Pure. Expected values are written out
 here, never produced by the code under test.
 """
-from ade.model.session import row_from_entry                                 # a row, as the list is read
+from ade.model.claude.entry import row_from_entry                            # a row, as the list is read
 from ade.model.used import UsedFolder, used_folders                          # under test
 
 

@@ -1,0 +1,42 @@
+/* The long choice of models (js/model_list), in the list of `model` of the new-session panel: a field to search in the
+   shape of the panel's other fields, how many there are at its right, dim; under it at most eight 24 px lines, each a
+   model's name and, dim at its right, its provider where no head says it. A head is dim and cannot be pressed. The
+   chosen one by the panels' one rule (the raised ground, a 2 px marker in `text`); the highlight, one for the pointer
+   and the keys, is the raised ground alone. Nothing moves. */
+.model-list { padding: 0; }
+.model-list[hidden] { display: none; }
+.model-find {
+  display: flex;
+  align-items: center;
+  gap: var(--s12);
+  min-height: var(--field);
+  padding: 0 var(--s12);
+}
+.model-field { flex: 1 1 0; min-width: 0; padding: 0; font: inherit; color: var(--text); background: transparent; }
+.model-field { border: 0; outline: none; }
+.model-field::placeholder { color: var(--dim); }
+.model-count { flex: none; color: var(--dim); }
+.model-lines { display: flex; flex-direction: column; padding-top: var(--s4); }
+.model-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s12);
+  flex: none;
+  min-height: var(--control);
+  padding: 0 var(--s12);
+  border-radius: var(--radius);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.model-line[hidden] { display: none; }
+.model-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.model-dim { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+.model-dim { color: var(--dim); }
+.model-line:is(.head, .says) { color: var(--dim); cursor: default; }
+.model-line.on { background: var(--raised); }
+.model-list .list-more:empty { display: none; }
+
+/* The value `model` of a CLI that takes none: it stands in its place, dim, and answers nothing. */
+.choice-fold.choice-still { cursor: default; }
+.choice-still > .choice-value { color: var(--dim); }
+#panel .choice-still:hover { background: none; }

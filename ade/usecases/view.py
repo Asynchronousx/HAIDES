@@ -6,13 +6,15 @@ builds a new one, and a change that draws nothing new pushes nothing (a poll tha
 """
 from __future__ import annotations
 
-from dataclasses import replace                                             # a view with its tab set
+from dataclasses import replace                                              # a view with its tab set
 from typing import Callable                                                  # transitions and listeners
 
 from ade.adapters.clock import Clock                                         # the instant of a press
 from ade.adapters.log import Log                                             # events
 from ade.adapters.settings_store import SettingsStore                        # the layout kept across starts
 from ade.model.driving import Driving, touch                                 # who may act; a press
+from ade.model.keymap_hosts import PASTES                                    # what pastes in a session's terminal
+from ade.model.path_form import LINUX                                        # the system served until another is named
 from ade.model.state import DrivingState, State, driving_state, empty_state  # the pushed tree
 from ade.model.view_state import view_state                                  # the view as JSON
 from ade.model.view import (Tab, View, alone, from_layout, select, to_layout,  # the shared view, kept across starts
@@ -21,7 +23,9 @@ from ade.model.view import (Tab, View, alone, from_layout, select, to_layout,  #
 Push = Callable[[State], None]                                               # one open page's listener
 PARTS = ("rows", "rows_problem", "need_you", "waited", "events", "terminal", "settings", "keys", "window_keys",
          "extensions", "panels.diff", "panels.files", "panels.artifacts", "panels.strip", "panels.folders",
-         "panels.file", "panels.cover", "panels.pending", "search", "shell", "shell_tab")  # what `put` may replace
+         "panels.file", "panels.cover", "panels.pending", "search", "shell", "shell_tab",
+         "closing", "apart", "host", "paste_keys", "sources", "groups", "first_offer",
+         "lead", "sign_in")                                                  # what `put` may replace
 
 
 class ViewHub:
@@ -34,6 +38,23 @@ class ViewHub:
         self._state: State = empty_state()                                   # the tree as last built
         self._pages: dict[int, Push] = {}                                    # open pages by number
         self._next_page = 1                                                  # the next page's number
+        self._pushed = 0                                                     # how many trees were pushed so far
+        self._host = LINUX                                                   # whose paths and keys these are
+
+    @property
+    def host(self) -> str:
+        """The system whose paths and keys this backend serves (`model.path_form`): every use case asks it here."""
+        return self._host                                                    # one of the three names
+
+    def use_host(self, host: str) -> None:
+        """Serve `host`'s paths and keys from now on (the launcher's, once, before anything is restored or read). The
+        tree names it to the page (`host`), and the keys that paste there, only where it is not the first system: there
+        the tree is what it was."""
+        self._host = host                                                    # asked at each use
+        if host != LINUX:                                                    # another way to write a path, or a chord
+            self.put("host", host)                                           # the page reads its events by it
+        if PASTES[host]:                                                     # keys its own terminals paste at
+            self.put("paste_keys", list(PASTES[host]))                       # so does a session's
 
     @property
     def view(self) -> View:
@@ -49,6 +70,12 @@ class ViewHub:
         """The whole tree, as last pushed (the `state` command's answer, and a new page's first frame)."""
         return self._state                                                   # one tree for every reader
 
+    @property
+    def pushed(self) -> int:
+        """The number of the tree as last pushed: each has the next one. The answer of a page's command names the one it was
+        given at, so that the page knows when it has drawn what the command did (`api/server`)."""
+        return self._pushed                                                  # 0: none yet
+
     def restore(self, start: str = "as_left") -> None:
         """At start, as the setting `start` («Open on», `model.settings.START`) says: `as_left`, the view that was left
         (`model.view.from_layout(store.load_layout())`); `start_screen`, that layout with nothing selected, on the
@@ -58,8 +85,8 @@ class ViewHub:
         same last row kept). The two modes that select nothing first leave the selected session (`select(…, None)`),
         so that its centre is kept for its next pick; the two that hide nothing clear a start's mark the layout holds
         (`model.view.unmarked`). Each keeps the agent view's place as the layout holds it (its row drawn, the view
-        never opened by a start) and every session's centre kept. The keys switch is never restored."""
-        left = from_layout(self._store.load_layout())                        # what was left
+        never opened by a start) and every session's centre kept."""
+        left = from_layout(self._store.load_layout(), self._host)            # what was left
         if start == "start_screen":                                          # the start card over the layout left
             left = unmarked(replace(select(left, None), tab=Tab.SESSION, centre=True))  # nothing selected, the card
         elif start == "as_left":                                             # as it was left
@@ -105,7 +132,7 @@ class ViewHub:
         """The person pressed a key or a pointer button in some page: `model.driving.touch` at
         `clock.monotonic()` (the quiet period restarts, the outside notice goes)."""
         now = self._clock.monotonic()                                        # the instant of the press
-        self.drive(lambda driving: touch(driving, now, in_terminal))         # pushed only when the notice goes
+        self.drive(lambda driving: touch(driving, now))                      # pushed only when the notice goes
 
     def subscribe(self, push: Push) -> int:
         """A page opened its state socket: it gets the tree at once and at every later change. Returns its number."""
@@ -120,12 +147,13 @@ class ViewHub:
 
     def _driving_now(self) -> DrivingState:
         """The `driving` part as drawn now: whether the switch is on is judged at this monotonic instant."""
-        return driving_state(self._driving, self._clock.monotonic())         # keys_on, its end, the notice
+        return driving_state(self._driving)                                  # the notice
 
     def _set(self, parts: dict[str, object]) -> None:
         """Build a new tree with `parts` replaced and push it to every page, unless nothing drawn changed."""
         if all(self._state.get(name) == value for name, value in parts.items()):  # the same values again (a poll)
             return                                                           # nothing to draw: no push
         self._state = State(**{**self._state, **parts})                      # a new tree; untouched parts are shared
+        self._pushed += 1                                                    # its number
         for push in list(self._pages.values()):                              # every open page (a copy: one may leave)
             push(self._state)                                                # the whole tree

@@ -46,6 +46,6 @@ def test_the_backends_stop_ends_an_open_dialog_and_an_outside_caller_opens_none(
         await launcher.stop(backend)                                         # the backend stops
         return outside, await asyncio.wait_for(page, 10), backend.hub.state()["settings"]["folder_dialog"]
     outside, page, shown = asyncio.run(body())
-    assert outside == {"ok": False, "error": "pick-folder: a person's command, refused at the control endpoint"}
+    assert outside == {"ok": False, "error": "pick-folder: only the person does this, in HAIDES's window"}
     assert page == {"ok": True, "result": {"path": None}} and shown is True  # ended, nothing chosen
     assert len(pids.read_text(encoding="utf-8").split()) == 2 and gone(pids)  # the outside call ran nothing; none left

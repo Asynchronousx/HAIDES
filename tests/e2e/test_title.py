@@ -1,8 +1,8 @@
 """The window's title (`js/title`), in headless Chrome on the fake app with the scene `notice_stack` (the stand-in of
 `test_notify_page`: no desktop notification is ever made). No session is started.
 
-- With no session needing you the title is the page's own name, «HAIDES»; with one, «HAIDES · 1 needs you»; with
-  two, «HAIDES · 2 need you» (the Sessions head's own words).
+- With no session needing you the title is the page's own name, «HAIDES»; with one, «HAIDES, 1 needs you»; with
+  two, «HAIDES, 2 need you» (the Sessions head's own words).
 - With two needing you, the backend stopped (the fake app ended): the banner's words name the product alone, «the
   HAIDES backend stopped: restart HAIDES», never the title with its count.
 
@@ -64,7 +64,7 @@ def test_the_title_counts_who_needs_you_and_the_banner_names_the_product(tmp_pat
     seen = asyncio.run(body())                                               # one run
     print(f"seen: {json.dumps(seen, ensure_ascii=False)}")                   # every value, before any is judged
     # Catches: a title that never counts, says «need» for one, or keeps a count that went.
-    assert (seen["0"], seen["1"], seen["2"]) == ([0, "HAIDES"], [1, "HAIDES · 1 needs you"], [2, "HAIDES · 2 need you"])
-    # Catches: the banner built from the title as it stands («restart HAIDES · 2 need you»).
-    assert seen["ended"] == 0 and seen["title_then"] == "HAIDES · 2 need you"
+    assert (seen["0"], seen["1"], seen["2"]) == ([0, "HAIDES"], [1, "HAIDES, 1 needs you"], [2, "HAIDES, 2 need you"])
+    # Catches: the banner built from the title as it stands («restart HAIDES, 2 need you»).
+    assert seen["ended"] == 0 and seen["title_then"] == "HAIDES, 2 need you"
     assert seen["banner"] == "the HAIDES backend stopped: restart HAIDES"

@@ -1,6 +1,6 @@
 """The history cleared in one go («the history should be erased entirely in one click»): one control «forget all» at
 the right of the history panel's head, drawn as a row's forget is, and like it pressed twice: a first press forgets
-nothing and shows «again to forget all · esc» in place of the head's note, as a row's pending press shows its words;
+nothing and shows «again to forget all · esc cancel» in place of the head's note, as a row's pending press shows its words;
 Esc then cancels it; a second press within five seconds sends `forget-all` once and the panel shows its empty line,
 the control gone with the rows. In headless Chrome at 1440×900 on the fake app with the scenes `hidden` and
 `forget_all` (Claude Code accepts each delete); no session is started.
@@ -26,7 +26,7 @@ HEAD = """(() => { const h = document.querySelector('#panel .panel-history > .fi
     rows: document.querySelectorAll('#panel .history-row').length,
     empty: (e => !!e && !e.hidden && e.textContent)(document.querySelector('#panel .history-empty'))}; })()"""
 NOTE = "the last first"                                                      # the head's note
-PENDING = "again to forget all · esc"                                        # the first press's words
+PENDING = "again to forget all · esc cancel"                                        # the first press's words
 
 
 async def press(person, at: dict) -> None:

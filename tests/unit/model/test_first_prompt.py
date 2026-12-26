@@ -1,14 +1,14 @@
 """The history's words: a conversation's first prompt cut at 80
-characters (`model.transcript.first_prompt`), how long ago an entry was hidden, a hidden entry as drawn
+characters (`model.claude.transcript.first_prompt`), how long ago an entry was hidden, a hidden entry as drawn
 (`model.history_state`). Pure: every expected value is written out here; every line is made up.
 """
 import json                                                                  # a transcript's lines
 
 import pytest                                                                # cases
 
+from ade.model.claude.transcript import PROMPT_SHOWN, START_READ_BYTES, first_prompt  # under test
 from ade.model.history_state import HiddenState, hidden_state, since_words   # under test
 from ade.model.record import HIDDEN, Entry                                   # a hidden entry
-from ade.model.transcript import PROMPT_SHOWN, START_READ_BYTES, first_prompt  # under test
 
 NOW = 1_800_000_000.0                                                        # the wall clock
 
@@ -63,4 +63,4 @@ def test_a_hidden_entry_as_drawn_its_label_first():
         prompt="made-up first")
     labelled = Entry(**{**base.__dict__, "label": "mine", "name": None})
     unnamed = Entry(**{**base.__dict__, "name": None})
-    assert hidden_state(labelled, NOW)["name"] == "mine" and hidden_state(unnamed, NOW)["name"] == "garden"
+    assert hidden_state(labelled, NOW)["name"] == "mine" and hidden_state(unnamed, NOW)["name"] == "000000a1"

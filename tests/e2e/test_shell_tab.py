@@ -84,6 +84,7 @@ async def fold_walk(person) -> dict:
     await click_row(person, ONE)                                             # the row with a tab shell
     await click(person, SHELL_TAB)                                           # its tab
     await until(page, f"{VIEW_TAB} === 'shell' && {TAB_RUNNING} && {has(TAB_SCREEN, 'abc')}", 10)
+    await until(page, IN_TAB_SHELL)                                          # the press's own focus has come, late or not
     await page.eval(TO_LIST)                                                 # the keys in the list
     await until(page, IN_LIST)                                               # there
     await person.key("f")                                                    # fold: the session alone
@@ -108,7 +109,7 @@ def test_the_shell_tab_its_own_shell_kept_across_tabs_beside_the_drawer(tmp_path
     assert seen["drawer"] is True and seen["apart"] == [False, False] and seen["under"] is True
     # Catches (E5): the key skipping Shell, or starting a login shell each time it passes over it.
     assert seen["keys"] == {"tabs": ["diff", "shell", "session", "diff"], "running": [False, False, False, False],
-                            "words": "no shell here · ↵ or a click starts one"}
+                            "words": "no shell here: ↵ or a click starts one"}
     # Catches (E6): the session alone hiding the Shell tab, or drawing the line over it.
     alone = seen["alone"]                                                    # as drawn alone
     assert alone["alone"] is True and alone["tabs"] == "none" and alone["tab"] == alone["pane"]

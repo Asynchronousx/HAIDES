@@ -148,7 +148,7 @@ def test_the_edit_mode_renames_in_place_hides_and_leaves_in_esc_s_order(tmp_path
     # Catches: a tag drawn outside the mode, a pencil or `m` that does nothing, an Esc that leaves nothing or unfolds.
     assert (e["off"]["tag"], e["off"]["pencil"], e["pencil"]["tag"], e["pencil"]["pencil"]) == (False, False, True, True)
     assert e["esc"][0]["tag"] is False and e["esc"][1] == [] and e["m"]["tag"] is True
-    assert e["m"]["menu"] == "↵ rename • d hide • p pin • esc done"          # the mode's keys only
+    assert e["m"]["menu"] == "↵ rename d hide p pin esc done"          # the mode's keys only
     # Catches: a letter of the key map run as a command from the field, a rename sent twice or never.
     assert r["opened"] == "made-up newest finished" and r["typed"] == ["sdfnom", []]
     assert r["saved"] == [[["rename", {"session": NEW, "label": "sdfnom"}]], None]

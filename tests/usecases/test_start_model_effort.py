@@ -14,7 +14,7 @@ from tests.usecases.rig import Rig, Sink, entry                              # t
 
 FOLDER = "/home/user/project-1"                                              # where the sessions run
 INLINE = '{"worktree":{"bgIsolation":"none"},"theme":"dark-ansi"}'           # the launch settings, dark palette
-CALLER = Caller(Via.CONTROL, "00000000-0000-4000-8000-0000000000ff", "made-up caller")  # another session
+CALLER = Caller(Via.CONTROL, None, "made-up caller")                 # the person's own terminal
 
 
 def line(model: "str | None", effort: "str | None", prompt: "str | None" = None) -> tuple:

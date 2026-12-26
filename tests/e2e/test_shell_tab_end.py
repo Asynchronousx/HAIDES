@@ -15,7 +15,7 @@ from tests.e2e.test_window import until                                      # a
 
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
 ONE = "00000002"                                                             # a running row of the default fixture
-ENDED = "no shell here · ↵ or a click starts one · shell: made-up-shell ended (exit code 0)"  # the tab's words
+ENDED = "shell: made-up-shell ended (exit code 0)\nno shell here: ↵ or a click starts one"  # its two lines, as the page has them
 
 
 async def end_checks(person, _app) -> dict:

@@ -3,9 +3,9 @@
 real starts are the use case's check, `tests/usecases/test_ready_mark.py`).
 
 Checked in one run, every value read, then judged: at the page's first drawn list, with no press, `HERE` (ready at the
-close, still «your turn») and `IDLE` (working at the close, «your turn» now) carry the lit dot and `folder · ready`;
-`WORKS` (works again) and `NEEDS` (asks) do not; the start made no event (no notice's line, no sound, no desktop
-notification: all three are drawn from `state.events`). A click on `IDLE` makes it an idle row again; `HERE` stays.
+close, still «your turn») and `IDLE` (working at the close, «your turn» now) carry the lit dot and «ready» after their folder;
+`WORKS` (works again) and `NEEDS` (asks) do not. What changed while the app was closed is told once, a moment after the
+page is there: `IDLE` ended its turn, `NEEDS` asks; `HERE` was ready before and is not told again. A click on `IDLE` makes it an idle row again; `HERE` stays.
 The picture of the first list is taken here (`--shots DIR`).
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_ready_kept.py [--shots DIR]
@@ -22,6 +22,8 @@ from tests.fakes.scenes.ready_mark import FINISH, HERE, IDLE, NEEDS, WORKS   # t
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
 KEYS = (NEEDS, HERE, WORKS, FINISH, IDLE)                                    # the five rows, in the list's order
 DRAWN = "(() => document.querySelectorAll('#sessions .row').length === 5)()"  # the first list drawn
+TOLD = """(() => { const told = window.__ade.state().events.map((one) => [one.key, one.kind]);
+  return told.length && told; })()"""                                        # who is told of what, once anybody is
 TONES = "(() => Object.fromEntries(window.__ade.state().rows.map((r) => [r.key, [r.tone, r.words]])))()"
 
 
@@ -37,7 +39,7 @@ async def checks(person, _app) -> dict:
     await click_row(person, IDLE)                                            # a press: looked at
     seen["opened"] = await until(page, f"(d => d && d.cls === 'dot dim' && d)({dot(IDLE)})", 10.0)
     seen["here"] = await page.eval(dot(HERE))                                # the other mark, untouched
-    seen["later"] = await page.eval("window.__ade.state().events.length")    # still no event
+    seen["later"] = await until(page, TOLD, 10.0)                            # what ended or asks since, once each
     return seen                                                              # for the assertions
 
 
@@ -48,12 +50,13 @@ def test_marks_kept_by_the_last_run_are_lit_at_the_first_picture_and_cleared_by_
     first = {key: (got["cls"], got["where"]) for key, got in seen["first"].items()}  # each row as first drawn
     # Catches: a row that finished while the app was closed, or one still ready, drawn grey after a start; a kept
     # mark shown on a row that works again or asks.
-    assert first == {NEEDS: ("dot orange", "shop · needs approval"), HERE: ("dot ready", "guide · ready"),
-                     WORKS: ("dot alive", "books · working"), FINISH: ("dot alive", "books · working"),
-                     IDLE: ("dot ready", "books · ready")}, first
+    assert first == {NEEDS: ("dot orange", "shop needs approval"), HERE: ("dot ready", "guide ready"),
+                     WORKS: ("dot alive", "books working"), FINISH: ("dot alive", "books working"),
+                     IDLE: ("dot ready", "books ready")}, first
     assert seen["pushed"][HERE] == ["ready", "ready"] and seen["pushed"][IDLE] == ["ready", "ready"], seen["pushed"]
-    # Catches: a notice's line, a sound or a desktop notification made for a row marked by the start's first read.
-    assert (seen["events"], seen["later"]) == (0, 0), seen
+    # Catches: a turn that ended while the app was closed and is told to nobody; one told again that was ready before
+    # the close; one told before the page is there to say it.
+    assert seen["events"] == 0 and sorted(seen["later"]) == sorted([[IDLE, "finished"], [NEEDS, "needs"]]), seen
     # Catches: a kept mark that stays once its row is looked at, or a press that clears another row's mark.
     assert (seen["opened"]["cls"], seen["opened"]["where"]) == ("dot dim", "books"), seen["opened"]
     assert seen["here"]["cls"] == "dot ready", seen["here"]

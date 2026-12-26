@@ -4,30 +4,38 @@
   which draws the pushed state and forwards what the person did; the page holds no rule.
 
   Regions: the top bar across the window (#topbar: the mark and the name, a group of controls at its right), before
-  the app (#app) and outside it; in the app the left bar (#bar: #sessions, #files, #artifacts), its separator
+  the app (#app) and outside it; in the app the left bar (#bar: #sessions, #files), its separator
   (#handle-bar), the centre pane (#pane)
   with the one line over the session (#tabs; there is no top line's region) holding its tab row
   (#tab-row; #pane-title in its place while a panel takes the centre), the two marks that are never folded away
-  (#marks: the keys switch, the notice of an outside command) and the fold control (#controls), the Session tab
+  (#marks: the notice of an outside command) and the fold control (#controls), the Session tab
   (#session-tab: the terminal #term over the subagent strip #strip), the Diff tab (#diff-tab) and the place a panel
-  takes over the centre (#panel); the file pane (#filepane); the key menu (#keymenu); the notice's layer (#notice,
-  fixed, its one line in the top bar's row). The home state is the session
+  takes over the centre (#panel); the file pane (#filepane); the quick commands (#keymenu); the notice's layer (#notice,
+  fixed, its one line in the top bar's row). After the app, never seen: the one line a screen reader is told what
+  changed in (#told, written by js/told). The home state is the session
   alone, so every wing starts hidden. Every address is relative: it stays under the secret's path.
 
   First of all, in the app's window only: the launch layer (#launch, the body's first element, over everything until
   the first state is drawn), the launch page's picture as the page's first paint, styled by launch.css (linked right
-  after the shared sheet) and switched on by js/first_paint.js (a classic script right after it, run before the body:
-  the one script that is not a module) from the look the window was made with; in a plain browser it is never drawn.
+  after the shared sheet) and switched on by js/first_paint.js (a classic script right after it, run before the body)
+  from the look the window was made with; in a plain browser it is never drawn. Over the layer goes on the start
+  screen's picture, which the launch page has begun (js/start_scene.js with js/start_mist.js and js/start_gate.js).
+  These four are the scripts that are not modules: the launch page carries the three of the picture whole.
 
   The style sheets, in the order that decides ties between equal selectors: the shared one (style.css), launch.css
   (the layer alone, its rules its own), then each
-  region's (bar, centre, panel), then those of the diff, the files, the settings and the marks, then the top bar's
-  (topbar.css), then the edge peek's
+  region's (bar, centre, panel), then those of the diff and the file pane, of a Markdown file shown formatted there
+  (markdown.css) and the other formatted views (views.css), of the files, the settings and the marks, then the top bar's
+  (topbar.css), then what a session's own window has (apart.css), then the edge peek's
   (peek.css: the one that styles other sheets' regions, while they are peeked), then edit.css (the edit mode, the
   history, the filter's line), then notice.css (the line at the top of the window that names a session needing you or
   ready), then scroll_bars.css (the thin thumbs over the scrolled regions, and the shells' own bar), then switcher.css
-  (the box that chooses a session, built by js/switcher in #app), and last accent.css (every rule that paints the
-  accent); what each styles, in its first comment.
+  (the box that chooses a session, built by js/switcher in #app), then closing.css (the question of a closing window,
+  built by js/closing beside it), then order.css (a session row held by the pointer, the rows that make way), then
+  clis.css (what stands in the window only beside a second CLI or account), then cli_row.css (the row of signs that
+  says which CLIs a list shows), then accounts.css (the box under the person
+  icon), then cells.css (a sign made of cells, on whole pixels of the screen), and last accent.css (every rule that
+  paints the accent); what each styles, in its first comment.
 -->
 <html lang="en">
 <head>
@@ -38,15 +46,22 @@
 <link rel="stylesheet" href="vendor/xterm.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="launch.css">
+<script src="js/start_mist.js"></script>
+<script src="js/start_gate.js"></script>
+<script src="js/start_scene.js"></script>
 <script src="js/first_paint.js"></script>
 <link rel="stylesheet" href="bar.css">
 <link rel="stylesheet" href="centre.css">
 <link rel="stylesheet" href="panel.css">
+<link rel="stylesheet" href="panel_new.css">
 <link rel="stylesheet" href="diff.css">
+<link rel="stylesheet" href="markdown.css">
+<link rel="stylesheet" href="views.css">
 <link rel="stylesheet" href="files.css">
 <link rel="stylesheet" href="settings.css">
 <link rel="stylesheet" href="control.css">
 <link rel="stylesheet" href="topbar.css">
+<link rel="stylesheet" href="apart.css">
 <link rel="stylesheet" href="peek.css">
 <link rel="stylesheet" href="edit.css">
 <link rel="stylesheet" href="shell.css">
@@ -54,8 +69,18 @@
 <link rel="stylesheet" href="notice.css">
 <link rel="stylesheet" href="scroll_bars.css">
 <link rel="stylesheet" href="switcher.css">
+<link rel="stylesheet" href="closing.css">
 <link rel="stylesheet" href="loading.css">
 <link rel="stylesheet" href="menu.css">
+<link rel="stylesheet" href="order.css">
+<link rel="stylesheet" href="groups.css">
+<link rel="stylesheet" href="clis.css">
+<link rel="stylesheet" href="cli_row.css">
+<link rel="stylesheet" href="accounts.css">
+<link rel="stylesheet" href="model_list.css">
+<link rel="stylesheet" href="cells.css">
+<link rel="stylesheet" href="lead.css">
+<link rel="stylesheet" href="session_control.css">
 <link rel="stylesheet" href="accent.css">
 </head>
 <body>
@@ -66,15 +91,37 @@
     <feMerge><feMergeNode in="s"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
   <g class="launch-rest"><rect x="0" y="0" width="9" height="36" rx="1.5"/><rect x="8" y="14" width="12" height="8"/>
     <path fill-rule="evenodd" d="M25.5 22H34.5A1.5 1.5 0 0 1 36 23.5V34.5A1.5 1.5 0 0 1 34.5 36H25.5A1.5 1.5 0 0 1 24 34.5V23.5A1.5 1.5 0 0 1 25.5 22ZM27 25V33H33V25Z"/></g>
-  <rect class="launch-lit" x="24" y="0" width="12" height="14" rx="1.5" filter="url(#launch-aura)"/></svg></div>
+  <rect class="launch-lit" x="24" y="0" width="12" height="14" rx="1.5" filter="url(#launch-aura)"/></svg>
+<svg class="launch-word" viewBox="-6 -112 627.43 124"><path d="
+  M70.05 -47.8V0H86.4V-100H70.05V-57.97H16.35V-100H0V0H16.35V-47.8H70.05Z M142.34 -28.3H187.24L200.42
+  0L217.99 -0L171.42 -100H162.05L119.76 -0L130.25 0L142.34 -28.3Z M146.59 -38.32 163.8 -78.59 182.56
+  -38.32H146.59Z M253.98 0H270.33V-100H253.98Z M319.78 0H354.95Q365.61 0 375.02 -3.71Q384.43 -7.41 391.5
+  -14.13Q398.58 -20.85 402.65 -30.06Q406.73 -39.29 406.73 -50.27Q406.73 -60.84 402.8 -69.99Q398.86 -79.15
+  391.77 -85.81Q384.7 -92.46 374.87 -96.23Q365.05 -100 353.3 -100H319.78Z M336.13
+  -9.89V-90.11H349.31Q359.07 -90.11 366.54 -86.84Q373.99 -83.57 379 -78.04Q384.03 -72.48 386.65
+  -65.21Q389.29 -57.91 389.29 -50Q389.29 -42.88 387.04 -35.67Q384.82 -28.55 379.98 -22.8Q375.17 -17.08
+  367.65 -13.48Q360.14 -9.89 349.31 -9.89H336.13Z M445.19
+  0H511.13V-11.4H461.54V-47.8H504.12V-57.97H461.54V-88.6H511.13V-100H445.19V0Z M539.56 -26.15Q539.86
+  -19.77 542.91 -14.55Q545.95 -9.37 551.17 -5.77Q556.31 -2.22 563.22 -0.28Q570.06 1.65 578.16 1.65Q586.41
+  1.65 593.07 -0.36Q599.8 -2.38 604.62 -6.18Q609.5 -10.03 612.17 -15.5Q614.84 -20.99 614.84 -27.61Q614.84
+  -36.79 610.17 -42.74Q605.68 -48.46 598.96 -52.29Q592.41 -56.02 584.74 -58.56Q577.33 -61 571.02
+  -63.72Q564.89 -66.35 560.85 -69.74Q557.28 -72.74 557.28 -77.75Q557.28 -80.59 558.52 -83.07Q559.76 -85.55
+  562.22 -87.41Q564.77 -89.34 568.58 -90.54Q572.41 -91.76 577.47 -91.76Q585.87 -91.76 591.66 -88.26Q597.12
+  -84.96 598.09 -77.76L598.32 -76.1H611.6L611.24 -78.33Q610.34 -83.85 607.2 -88.27Q604.1 -92.63 599.39
+  -95.64Q594.74 -98.63 588.88 -100.14Q583.07 -101.65 576.79 -101.65Q570.19 -101.65 564.23 -99.92Q558.21
+  -98.18 553.6 -94.82Q548.92 -91.4 546.17 -86.2Q543.41 -80.97 543.41 -74.31Q543.41 -65.51 547.97
+  -60.03Q552.34 -54.8 558.92 -51.32Q565.32 -47.95 572.76 -45.56Q579.92 -43.26 586.06 -40.36Q591.99 -37.56
+  595.87 -33.55Q599.45 -29.85 599.45 -23.49Q599.45 -15.62 593.82 -12.07Q587.77 -8.24 577.47 -8.24Q569.22
+  -8.24 564.36 -10.35Q559.54 -12.44 557.08 -15.27Q554.62 -18.11 553.77 -21.06Q552.87 -24.23 552.74
+  -26.35L552.64 -28.16H539.47Z"/></svg></div>
 <header id="topbar"></header>
 <div id="app">
-  <aside id="bar" hidden>
+  <aside id="bar" aria-label="Left bar" hidden>
     <section id="sessions"></section>
-    <section id="files"></section>
-    <section id="artifacts"></section>
+    <section id="files" aria-label="Files"></section>
   </aside>
-  <div id="handle-bar" class="handle" hidden><span class="handle-line"></span></div>
+  <div id="handle-bar" class="handle" role="separator" aria-orientation="vertical" aria-label="Width of the left bar"
+    hidden><span class="handle-line"></span></div>
   <main id="pane">
     <nav id="tabs">
       <div id="tab-row"></div>
@@ -88,14 +135,17 @@
     </div>
     <div id="diff-tab" hidden></div>
     <div id="shell-tab" hidden></div>
-    <div id="panel" hidden></div>
-    <div id="shell" hidden><div id="handle-shell"></div><div id="shell-term"></div></div>
+    <div id="panel" role="dialog" aria-labelledby="pane-title" hidden></div>
+    <div id="shell" role="group" aria-label="Shell drawer" hidden><div id="handle-shell" role="separator"
+      aria-orientation="horizontal" aria-label="Height of the shell drawer"></div><div id="shell-term"></div></div>
   </main>
-  <div id="handle-file" class="handle" hidden></div>
-  <aside id="filepane" hidden></aside>
-  <footer id="keymenu" hidden></footer>
+  <div id="handle-file" class="handle" role="separator" aria-orientation="vertical" aria-label="Width of the file pane"
+    hidden></div>
+  <aside id="filepane" aria-label="File" hidden></aside>
+  <footer id="keymenu" aria-label="Quick commands" hidden></footer>
   <div id="notice"></div>
 </div>
+<div id="told" role="status"></div>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

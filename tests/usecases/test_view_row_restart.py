@@ -149,4 +149,4 @@ def test_the_record_file_is_byte_equal_before_and_after_a_whole_open_and_close(t
         return before, after, sorted(p.name for p in data(machine).iterdir())
     before, after, files = asyncio.run(body())
     assert before == after and b"agents" not in after                        # byte-equal
-    assert not [f for f in files if f.startswith("record.json.")]            # nothing set aside
+    assert not [f for f in files if f.startswith("record.json.") and f != "record.json.whole"]  # nothing set aside

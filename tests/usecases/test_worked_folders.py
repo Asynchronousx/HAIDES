@@ -4,6 +4,10 @@ shows, what the disk is asked and when, and that a failing read never ends a pol
 """
 import asyncio                                                               # the tests' one event loop
 
+import pytest                                                                # one case a system
+
+from ade.model.path_form import LINUX, MACOS                                 # the systems' names
+from tests.fakes.source import FakeConversations, FakeSource                 # an account that joins later
 from tests.usecases.worked_rig import (C, CLONE, CONFIG, OWN_ROWS, PLAIN, WRITTEN, WorkedRig, call, lines,  # the rig
                                        result, worked)                       # and the lines
 from tests.usecases.worktree_rig import A, B, MAIN                           # the switch's rows
@@ -144,6 +148,66 @@ def test_the_config_folder_holds_repositories_but_transcripts_and_temp_are_never
         assert await rig.rows() == [*OWN_ROWS, repo]                         # the repository listed
         asked = rig.looked()                                                 # every folder looked up
         assert asked and not [c for c in asked if "/projects" in c or c.startswith("/tmp")]  # never there
+    asyncio.run(body())
+
+
+def test_an_account_that_joins_later_keeps_its_own_transcripts_out_as_well(tmp_path):
+    # Catches: the transcripts of an account added while the app runs looked into, because the folders never offered were
+    # asked for once, before it was there; or the folder of an account that left kept out for ever.
+    async def body():
+        rig, theirs = WorkedRig(tmp_path), "/var/home/u/.claude-second/history"  # where the second one keeps them
+        rig.clone(theirs, "notes")                                           # on disk, with git
+        rig.transcript(A, worked("t1", "Edit", "/home/u/.claude-second/history/notes/a.py"))  # through the link
+        await rig.start()                                                    # A selected
+        await rig.rows()                                                     # read with one account
+        rig.backend.sources.add(FakeSource("made-up", conversations=FakeConversations("/home/u/.claude-second")))
+        assert await rig.rows() == OWN_ROWS                                  # kept out from now on
+        asked = rig.probes(f"{theirs}/notes")                                # looked up, in its transcripts
+        assert asked == 1                                                    # before it was known whose they are
+        await rig.rows()
+        assert rig.probes(f"{theirs}/notes") == asked                        # never again
+        rig.backend.sources.remove("made-up")                                # its account forgotten
+        assert await rig.rows() == [*OWN_ROWS, theirs]                       # a folder as any other
+    asyncio.run(body())
+
+
+@pytest.mark.parametrize("host", [LINUX, MACOS])
+def test_a_scratch_folder_behind_a_link_is_never_asked_where_the_system_has_it_so(tmp_path, host):
+    # Catches: on a system that reaches its scratch folders through links (`/tmp` is `/private/tmp`), a checkout in one
+    # offered because the disk's spelling is not the list's, or looked for there; and on the first system a question to
+    # the disk about its scratch folders, which are compared there as written.
+    async def body():
+        rig = WorkedRig(tmp_path)                                            # A in the repository
+        rig.hub.use_host(host)                                               # named before anything is read
+        for link in ("/tmp", "/var/tmp", "/var/folders"):                    # as the second system's disk has them
+            rig.fs.add_link(link, f"/private{link}")                         # each a link
+        scratch = [f"/private{link}/made-up/clone" for link in ("/tmp", "/var/folders")]  # as the disk gives them
+        for top in (*scratch, CLONE):                                        # two scratch checkouts, a real one
+            rig.clone(top, "src")                                            # on disk, with git
+        rig.transcript(A, worked("t1", "Edit", f"{scratch[0]}/src/a.py"),    # the disk's spelling
+                       worked("t2", "Edit", "/var/folders/made-up/clone/src/a.py"),  # through the link
+                       worked("t3", "Edit", f"{CLONE}/src/a.py"))            # a checkout to offer
+        await rig.start()                                                    # A selected
+        there = [folder for folder in rig.looked() if folder.startswith("/private")]  # looked up in a scratch folder
+        if host == MACOS:                                                    # they are its scratch folders
+            assert await rig.rows() == [*OWN_ROWS, CLONE] and not there      # neither offered, neither looked up
+        else:                                                                # they are folders like any other
+            assert await rig.rows() == [*OWN_ROWS, *scratch, CLONE] and there  # as it always was
+            assert not {"/tmp", "/var/tmp", "/dev/shm"} & set(rig.fs.asked)  # not one more question to the disk
+    asyncio.run(body())
+
+
+def test_a_folder_that_leads_into_a_scratch_folder_is_never_asked(tmp_path):
+    # Catches: a folder compared as written only: a link of the person's own into `/tmp` offering the scratch checkout
+    # behind it.
+    async def body():
+        rig = WorkedRig(tmp_path)                                            # A in the repository
+        rig.clone("/tmp/made-up/clone", "src")                               # a scratch checkout
+        rig.fs.add_link("/var/home/u/scratch", "/tmp/made-up/clone")         # reached from the home
+        rig.transcript(A, worked("t1", "Edit", "/var/home/u/scratch/src/a.py"))  # as the session spells it
+        await rig.start()                                                    # A selected
+        assert await rig.rows() == OWN_ROWS                                  # not offered
+        assert not [folder for folder in rig.looked() if folder.startswith("/tmp")]  # nor looked up
     asyncio.run(body())
 
 

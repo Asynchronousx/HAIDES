@@ -1,9 +1,9 @@
-"""The scene `agents_row` (`--scene agents_row`): the new-session panel's last row, which opens Claude Code's agent view
-in the pane. Every name, id, line and folder is made up.
+"""The scene `agents_row` (`--scene agents_row`): the row under New session's «or resume one» that opens
+Claude Code's agent view in the pane. Every name, id, line and folder is made up.
 
 - Two own sessions, both running: `WORKS` in `GARDEN` (listed first, so the panel opens on `GARDEN`) and `LEDGER` in
   `BOOKS`. `PLAIN` is a folder with no session.
-- `GARDEN` has two past conversations (the panel's «Resume a conversation» section); `BOOKS` and `PLAIN` have none.
+- `GARDEN` has two past conversations (under «or resume one»); `BOOKS` and `PLAIN` have none.
 - No session runs elsewhere: the scene `elsewhere`, given after this one, adds three.
 - The pane's pty: the agent view's line (`claude agents …`) draws a made-up list, then echoes what it is sent as `cat
   -v` does (the person's keys reach it); a line opened in `GONE` cannot start, as when the folder is gone. Every other

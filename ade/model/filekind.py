@@ -4,7 +4,8 @@ One rule for both pages: the Files tree's nodes and the Diff tab's files carry t
 glyph its kind takes, in the palette's role for that kind (diff.css: code blue, data yellow, image purple, table
 green, pdf red, text and other in the text colour, archive and binary dim), deciding nothing. Nine kinds, read from the
 base name (a path's last part), the first that matches, case ignored: code, text, pdf, image, table, data, archive,
-binary, else other. One kind, one glyph: the page never chooses between two.
+binary, else other. One kind, one glyph: the page never chooses between two. Which files the file pane can also show
+formatted is apart from these kinds: `model.file_views`.
 """
 from __future__ import annotations
 

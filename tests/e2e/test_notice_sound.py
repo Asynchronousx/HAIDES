@@ -1,12 +1,12 @@
 """The notice's soft tap, in headless Chrome on the fake app (scenes `notice_stack` and `notice_chord`), the stand-in of
 `test_notify_page` installed first (no desktop notification is ever made), the calm row attached in the pane, then the
 person's press on the terminal (the page counts as activated). Chrome runs muted: what is checked is what the page
-recorded for each ask (`window.__ade.noticeSounds`): the form, `ready` or `needs`, and the context's state.
+recorded for each ask (`window.__ade.noticeSounds`): the context's state.
 
-Checked, each in a run of its own: a «needs you» line brings one `needs` pop, a «ready» line one `ready` pop, a push
+Checked, each in a run of its own: a «needs you» line brings one pop, a «ready» line one pop, the same, a push
 with no event none; the pane's session's event (no line) none; with the setting `sound` off a line and no pop, on again
 one pop; hidden or behind a bubble and one pop. Events that come in one push draw one line (the window shows one at a
-time) and bring one pop, `needs` when one of them needs you; a second ask within a pop's length of the first is
+time) and bring one pop, also when one of them needs you; a second ask within a pop's length of the first is
 recorded `skipped`, never played. Each «no pop» is read after a
 drawn line and a pause, beside a pop of the same run.
 
@@ -30,7 +30,7 @@ from tests.fakes.scenes.notice_stack import FIRST, SECOND, THIRD, TURN       # t
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
 ONE_OF = """(ks => (l => l.length === 1 && ks.includes(l[0]) && l[0])([...document.querySelectorAll(
   '#notice .notice-line')].map((e) => e.dataset.key)))"""                    # one line, of one of `ks`
-RUNNING, READY = {"form": "needs", "state": "running"}, {"form": "ready", "state": "running"}  # a pop played
+RUNNING = {"state": "running"}                                               # a pop played: the one tap
 
 
 async def with_lines(person, _app) -> dict:
@@ -53,14 +53,14 @@ async def with_lines(person, _app) -> dict:
     return seen                                                              # for the assertions
 
 
-def test_a_line_brings_one_pop_of_its_kind_and_a_push_without_one_none(tmp_path, request):
+def test_a_line_brings_one_pop_whatever_it_says_and_a_push_without_one_none(tmp_path, request):
     """One run, every value read, then judged."""
     seen = run_pair(tmp_path, request, SCENE, with_lines)                    # one run
     print(f"seen: {json.dumps(seen, ensure_ascii=False)}")                   # every value, before any is judged
-    # Catches: a pop at every push, or at the gesture, instead of with a line; a «needs you» heard as «ready».
+    # Catches: a pop at every push, or at the gesture, instead of with a line; two taps for a «needs you».
     assert seen["none"] == [] and seen["one"] == [RUNNING]
-    # Catches: a «ready» line heard as «needs you», or a second pop for a push that drew nothing.
-    assert seen["two"] == [RUNNING, READY] and seen["still"] == [RUNNING, READY]
+    # Catches: a «ready» line with another sound, or a second pop for a push that drew nothing.
+    assert seen["two"] == [RUNNING, RUNNING] and seen["still"] == [RUNNING, RUNNING]
 
 
 async def pane_session(person, _app) -> dict:
@@ -181,9 +181,9 @@ def test_lines_of_one_push_bring_one_pop_and_a_second_inside_its_length_is_skipp
     seen = run_pair(tmp_path, request, ("notice_chord",), chorded)           # one run
     print(f"seen: {json.dumps(seen, ensure_ascii=False)}")                   # every value, before any is judged
     # Catches: one pop per event (three taps at once for one read of the list), or lines stacked again.
-    assert seen["one_line"] == 1 and seen["first"] == [READY]
-    # Catches: lines that come together heard as «ready» while one of them needs you.
-    assert seen["second"] == [READY, RUNNING]
-    # Catches: a second pop played over the first (a double tap that reads as «needs you»), or one queued after it.
+    assert seen["one_line"] == 1 and seen["first"] == [RUNNING]
+    # Catches: a second tap because one of the lines that come together needs you.
+    assert seen["second"] == [RUNNING, RUNNING]
+    # Catches: a second pop played over the first (heard as a double tap), or one queued after it.
     assert seen["apart"] is True
-    assert seen["four"] == [READY, RUNNING, READY, {"form": "ready", "state": "skipped"}]
+    assert seen["four"] == [RUNNING, RUNNING, RUNNING, {"state": "skipped"}]

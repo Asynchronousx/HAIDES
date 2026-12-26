@@ -20,7 +20,23 @@
 
 /* The brand: the mark, then the name; it never gives way. */
 .tb-brand { display: flex; flex: none; align-items: center; gap: var(--s10); }
-#topbar .tb-name { width: auto; height: var(--bar-wordmark); fill: var(--dim); }
+#topbar .tb-name { width: auto; height: var(--bar-wordmark); fill: var(--text); }
+
+/* The name of a session shown alone (js/name_above), after the brand: its CLI's sign, then its words in the strong
+   weight, as the line over a session has them in the manager, where this one is not there. It gives way, cut with an
+   ellipsis, before anything else of the bar, and leaves the notice's line its room in the middle. The field that
+   renames it stands in the words' place, here and on that line. Both take their own presses from a bar that drags. */
+.name-above { display: none; align-items: center; gap: var(--s8); flex: 0 1 auto; min-width: 0; max-width: 36vw;
+  margin-left: var(--s24); color: var(--dim); }
+:root:has(#app[data-alone]) .name-above:not([hidden]) { display: flex; }
+/* Its box is its capitals', so that they stand on the bar's middle, with the app's name and the signs. */
+.name-above-text { overflow-x: clip; text-overflow: ellipsis; text-box: trim-both cap alphabetic; color: var(--text);
+  font-weight: var(--weight-strong); }
+.name-field { box-sizing: border-box; min-width: 0; max-width: 100%; height: var(--s24); padding: 0 var(--s6);
+  outline: none; border: 1px solid var(--line); border-radius: var(--radius); background: transparent;
+  color: var(--text); font: inherit; font-weight: var(--weight-strong); }
+.name-field::placeholder { color: var(--dim); }
+:root[data-frame="own"] #topbar :is(.name-above-text, .name-field) { -webkit-app-region: no-drag; }
 
 /* The right group: from the bar's right end, the pane line's step between its controls. While the session is alone
    it holds the marks first (js/marks: shown while one has something to say), then help and the way back, drawn at
@@ -32,39 +48,13 @@
 #topbar #marks { flex: 0 1 auto; min-width: 0; overflow: hidden; }
 #topbar #marks .mark { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
-/* The account (js/account_menu), the group's last control. Signed out (`data-state="out"`), a round orange dot at the
-   icon's top right, ringed with 2 px of the ground over the drawing's edge (an SVG circle on a 10-unit grid: the fill
-   6 px, the ring outside it); in any other state, none. */
+/* The person icon (js/account_menu), the group's last control; what it opens is in accounts.css. Where a sign-in is
+   waited for (`data-state="out"`), a round orange dot at the icon's top right, ringed with 2 px of the ground over the
+   drawing's edge (an SVG circle on a 10-unit grid: the fill 6 px, the ring outside it); in any other state, none. */
 .tb-account { position: relative; }
 .tb-account .tb-dot { display: none; position: absolute; top: 1px; right: 1px; width: var(--s10); height: var(--s10);
   fill: var(--orange); stroke: var(--ground); stroke-width: 2; }
 .tb-account[data-state="out"] .tb-dot { display: block; }
-
-/* The account's menu: a box fixed under the icon (the module writes its top, the icon's bottom plus `--s6`, and its
-   right, the icon's right edge), over the page's layers (the scroll thumbs stand at 30), framed as the page's lists
-   are: the ground, one line, the page's corner, no shadow. Its width is its own measure; a narrow window keeps 12 px
-   on each side. The head (the method strong, the state dim), the lines that a press or ↵ runs (raised under the
-   pointer and while lit by the keys), the address once asked (text that can be selected), a rule, a dim note that
-   wraps, and a refusal in the problem colour (style.css's `.problem`, not drawn while empty). */
-#tb-menu {
-  position: fixed;
-  z-index: 40;
-  width: var(--account-menu);
-  max-width: calc(100vw - 2 * var(--s12));
-  padding: var(--s6) 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--ground);
-  outline: none;
-  white-space: normal;
-}
-#tb-menu .tb-menu-head { display: flex; gap: var(--s10); padding: var(--s6) var(--s14); }
-#tb-menu .tb-menu-strong { font-weight: var(--weight-strong); }
-#tb-menu .tb-menu-line { padding: var(--s6) var(--s14); cursor: pointer; }
-#tb-menu .tb-menu-line:hover, #tb-menu .tb-menu-line.lit { background: var(--raised); }
-#tb-menu .tb-menu-address { padding: var(--s6) var(--s14); overflow-wrap: anywhere; user-select: text; }
-#tb-menu .tb-menu-rule { height: 1px; margin: var(--s6) 0; background: var(--line); }
-#tb-menu .tb-menu-note, #tb-menu .tb-menu-said { padding: var(--s2) var(--s14) var(--s6); }
 
 /* The app's own frame (`data-frame="own"` on the root, js/window_frame): the bar is the window's handle, a drag on it
    moves the window, and the mark, every control and the marks take their own presses. With the desktop's frame

@@ -16,7 +16,7 @@ from typing import NotRequired, TypedDict                                    # a
 from ade.model.settings import SHELL_SCROLLBACK                              # the widget's history, in lines
 from ade.model.shell_pair import ADD_WORDS, END_ARMED, END_WORDS, Pair, can_open  # two shells side by side
 
-NO_SHELL_WORDS = "no shell here · ↵ or a click starts one"                   # the drawer shown, the session without one
+NO_SHELL_WORDS = "no shell here: ↵ or a click starts one"                   # the drawer shown, the session without one
 
 
 class ShellState(TypedDict):

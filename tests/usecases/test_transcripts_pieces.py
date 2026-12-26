@@ -11,9 +11,9 @@ import threading                                                             # w
 
 import pytest                                                                # the `timing` marker
 
-from ade.model.session import row_from_entry                                 # an entry → a row
 from ade.model.settings import TRANSCRIPT_PIECE_BYTES                        # the new bound: 8 MiB
-from ade.usecases import transcripts as module                               # its `digest`, `parse_line`, spied on
+from ade.model.claude import reading as module                               # its `digest`, `parse_line`, spied on
+from ade.model.claude.entry import row_from_entry                            # an entry → a row
 from ade.usecases.transcripts import Transcripts                             # under test
 from ade.usecases.view import ViewHub                                        # where the panels go
 from tests.contract.test_watch_helper import Heartbeat                       # the loop's 10 ms beat
@@ -24,6 +24,7 @@ from tests.fakes.scenes import crowd                                         # t
 from tests.fakes.settings_store import FakeSettingsStore                     # in memory
 from tests.fakes.transcript_reader import FakeTranscriptReader               # transcripts in memory
 from tests.usecases.changes_rig import edit, jsonl                           # a recorded edit line, re-aimed
+from tests.usecases.history_rig import over                                  # Claude Code's history over a reader
 
 LATE_MAX_S = 0.100                                                           # the gate of the parse
 SMALL_SID = "00000000-0000-4000-8000-0000000000aa"                           # a small conversation
@@ -46,11 +47,11 @@ def built(reader) -> tuple[Transcripts, list, FakeLog]:
     hub = ViewHub(FakeClock(), FakeSettingsStore(), log)                     # the one view state
     pushed: list = []                                                        # every tree pushed
     hub.subscribe(pushed.append)                                             # one page
-    return Transcripts(reader, hub, log), pushed, log                        # under test
+    return Transcripts(over(reader), hub, log), pushed, log                  # under test
 
 
 def spied(reader, monkeypatch) -> tuple[list, list]:
-    """Every read's length, and the thread every `digest` and `parse_line` of the use case ran in."""
+    """Every read's length, and the thread every `digest` and `parse_line` of a transcript's reading ran in."""
     sizes, threads, read, digest, parse = [], [], reader.read_from, module.digest, module.parse_line  # the originals
 
     async def read_from(path, offset):

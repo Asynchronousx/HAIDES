@@ -17,17 +17,17 @@ def test_checks_in_order_arguments_person_quiet(tmp_path):
         await rig.sessions.poll_once()                                       # listed
         page = rig.terminal.join(Sink())                                     # a page
         rig.terminal.report(page, "input", True)                             # the person is typing
-        assert await rig.table.call("keys-switch", {"on": "yes"}, CALLER) == {
-            "ok": False, "error": "keys-switch: argument 'on' must be true or false, not 'yes'"}
-        assert await rig.table.call("keys-switch", {"on": True}, CALLER) == {
-            "ok": False, "error": "keys-switch: a person's command, refused at the control endpoint"}
+        assert await rig.table.call("shell", {"shown": "yes"}, CALLER) == {
+            "ok": False, "error": "shell: argument 'shown' must be true or false, not 'yes'"}
+        assert await rig.table.call("delete", {"session": "0000000a"}, CALLER) == {
+            "ok": False, "error": "delete: only the person does this, in HAIDES's window"}
         assert await rig.table.call("setting", {"name": "cap", "value": "3"}, CALLER) == {
-            "ok": False, "error": "setting: a person's command, refused at the control endpoint"}
+            "ok": False, "error": "setting: only the person does this, in HAIDES's window"}
         assert await rig.table.call("tab", {"tab": "nope"}, CALLER) == {
             "ok": False, "error": "tab: argument 'tab' must be one of the choices ['session', 'diff', 'shell'], not 'nope'"}
         assert await rig.table.call("tab", {}, CALLER) == {
-            "ok": False, "error": "the person is typing: inside the quiet period"}
-        assert (await rig.table.call("keys-switch", {"on": True}, PAGE_CALLER))["ok"] is True  # the page's: it ran
+            "ok": False, "error": "the person is at the keys of HAIDES now: try again in a few seconds"}
+        assert (await rig.table.call("delete", {"session": "0000000a"}, PAGE_CALLER))["error"].startswith("`claude rm")  # it ran
     asyncio.run(body())
 
 
@@ -41,13 +41,13 @@ def test_an_outside_command_is_noticed_and_logged_without_its_arguments(tmp_path
         assert rig.hub.state()["driving"]["outside"] is None and rig.log.events == []
         await rig.table.call("tab", {"tab": "session"}, CALLER)              # from outside: ran
         await rig.table.call("open-file", {"path": "../secret"}, CALLER)     # ran, refused by its handler
-        await rig.table.call("keys-switch", {"on": True}, CALLER)            # refused before any handler
+        await rig.table.call("delete", {"session": "0000000a"}, CALLER)      # refused before any handler
         assert rig.hub.state()["driving"]["outside"] == {"command": "open-file", "caller": "a script",
                                                          "at": 1_800_000_000.0}  # the last that ran
         assert [e for e in rig.log.events if e[0] == "command"] == [
             ("command", {"command": "tab", "caller": "a script", "command_kind": "open", "outcome": "ok"}),
             ("command", {"command": "open-file", "caller": "a script", "command_kind": "open", "outcome": "refused"}),
-            ("command", {"command": "keys-switch", "caller": "a script", "command_kind": "person", "outcome": "refused"})]
+            ("command", {"command": "delete", "caller": "a script", "command_kind": "person", "outcome": "refused"})]
     asyncio.run(body())
 
 
@@ -61,7 +61,8 @@ def test_handlers_answer_their_use_cases_text(tmp_path):
         assert await rig.table.call("stop", {"session": "made-up twin"}, PAGE_CALLER) == {
             "ok": False, "error": "no single session is named 'made-up twin': candidates 0000000b, 0000000a"}
         assert await rig.table.call("stop", {"session": "0000000c"}, PAGE_CALLER) == {
-            "ok": False, "error": "stop does not apply to made-up text 0000000c: its process is not running"}
+            "ok": False, "error": "made-up text 0000000c is not running, so nothing is left to stop: open it to go "
+                                  "on, or hide it"}
         rig.cli.outcomes["remove"] = (1, "", "made-up refusal\n")            # `claude rm` refuses
         before = len(rig.cli.calls)                                          # what ran so far
         assert await rig.table.call("delete", {"session": "0000000c"}, PAGE_CALLER) == {

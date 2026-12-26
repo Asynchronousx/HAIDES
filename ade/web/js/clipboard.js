@@ -6,10 +6,13 @@
 // page adds no byte of its own. While the program in the widget asked for mouse reports (vim, htop, tmux), a plain
 // right press is the program's: xterm reports it and nothing is pasted; with Shift held it pastes, and xterm then
 // reports nothing (Shift is also how a selection is made there). The browser's own menu never opens over the widget.
+// A paste by a key brings the page an event with the text in it, which the widget takes. A file copied in a file
+// manager brings an event with no type at all, while the clipboard read as text holds its path: such a paste asks for
+// it, as a right press does, and the message line says when there is none. One that carries anything is left alone.
 // A clipboard that refuses or fails is said once on the message line, never dropped in silence. The Files rows' menu
 // (`js/files_menu`) writes a path through `copy`, from inside the click or the key that chose it; the file pane's copy
 // (`js/file_copy`) through `write`, which says nothing on success and tells its caller whether the text went in.
-import { say } from "./keymenu.js";                                  // the page's message line
+import { done as worked, say } from "./keymenu.js";                  // the page's message line
 
 /**
  * Give one widget copy on select and paste on a right press, once, after it was opened in its box.
@@ -27,6 +30,12 @@ export function wire(term, pasteInto) {
     drag.armed = false;                                              // once per press
     setTimeout(() => copySelection(term), 0);                        // after xterm closed its selection
   }, true);                                                          // capture: no listener can stop it first
+  term.element.addEventListener("paste", (ev) => {                   // a paste by a key
+    if (!ev.clipboardData || ev.clipboardData.types.length) return;  // it carries something: the widget's
+    ev.preventDefault();                                             // nothing in it for the browser
+    ev.stopImmediatePropagation();                                   // nor for the widget: it would send an empty one
+    pasteRead(pasteInto);                                            // what the clipboard holds as text
+  }, true);                                                          // capture: before the widget's own paste
   // the right press pastes: no menu over the widget, even where xterm puts its text area under the pointer first
   // (Firefox), which `js/context_menu` would take for an editable field
   term.element.addEventListener("contextmenu", (ev) => ev.preventDefault());  // kept from the browser
@@ -41,8 +50,25 @@ export function wire(term, pasteInto) {
  */
 function rightPress(term, pasteInto, ev) {
   if (term.modes.mouseTrackingMode !== "none" && !ev.shiftKey) return;  // the program's press: its report alone
+  read(pasteInto, () => {});                                         // an empty clipboard: nothing to paste
+}
+
+/**
+ * A paste that brought no text: the clipboard's own, or one line that says there is none.
+ * @param {function(string): void} pasteInto the widget's own paste path
+ */
+export function pasteRead(pasteInto) {
+  read(pasteInto, () => say("paste: the clipboard holds no text"));  // never silent
+}
+
+/**
+ * The clipboard read as text and pasted; a refusal said.
+ * @param {function(string): void} pasteInto the widget's own paste path
+ * @param {function(): void} none what an empty one does
+ */
+function read(pasteInto, none) {
   Promise.resolve().then(() => navigator.clipboard.readText())       // no clipboard at all fails here too
-    .then((text) => { if (text) pasteInto(text); },                  // an empty clipboard: nothing to paste
+    .then((text) => (text ? pasteInto(text) : none()),               // pasted, or nothing there
       (error) => say(`paste: the clipboard could not be read (${reason(error)})`));  // said, never silent
 }
 
@@ -64,7 +90,7 @@ function copySelection(term) {
  * @param {string} done what the message line says once it is in the clipboard
  */
 export function copy(text, done) {
-  write(text).then((ok) => { if (ok) say(done); });                  // its words once written; a refusal said
+  write(text).then((ok) => { if (ok) worked(done); });                // its words once written; a refusal said
 }
 
 /**

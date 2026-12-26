@@ -116,7 +116,8 @@ def test_each_refusal_of_step_one_sends_nothing(tmp_path, prepare, said):
 def test_a_gone_row_is_named_in_the_refusal(tmp_path):
     # Catches: a refusal that does not say which row (the person may have moved since the press).
     words, *_ = asyncio.run(refused(tmp_path, gone))
-    assert words == f"{KEY} is not listed now: nothing was done"              # its key: the made-up entry has no name
+    called = KEY.removeprefix("sid:")[:8]                                    # as the list calls one with no name
+    assert words == f"{called} is not listed now: nothing was done"
 
 
 def test_a_read_that_failed_in_step_two_is_not_gone_and_no_resume_runs(tmp_path):
@@ -161,14 +162,14 @@ def test_a_read_that_failed_in_step_four_is_not_a_failure_of_the_resume(tmp_path
     # Catches: «could not be continued» said of a list that could not be read after a resume that worked.
     async def case():
         rig = await ready(tmp_path)                                          # S selected
-        original = rig.cli.resume                                            # the fake's own
+        original = rig.cli.run_resume                                        # the fake's own
 
-        async def then_unread(session_id, cwd, settings):
+        async def then_unread(line):
             """The resume answers; every later read fails."""
-            result = await original(session_id, cwd, settings)               # recorded
+            result = await original(line)                                    # recorded
             rig.cli.list_error = UNREAD                                      # from now on
             return result                                                    # code 0
-        rig.cli.resume = then_unread                                         # this case's
+        rig.cli.run_resume = then_unread                                     # this case's
         answer = await until_done(rig, bring(rig))                           # to the bound
         return answer, lines(rig), len(resumed(rig))
     answer, said, runs = asyncio.run(case())
@@ -198,7 +199,7 @@ def test_an_outside_callers_bring_is_refused_by_the_table(tmp_path):
         answer = await rig.table.call("bring", {"session": KEY}, CALLER)     # through the control endpoint
         return answer, rig.adapters.process_end.asked, sent(rig)
     answer, asked, others = asyncio.run(case())
-    assert answer == {"ok": False, "error": "bring: a person's command, refused at the control endpoint"}
+    assert answer == {"ok": False, "error": "bring: only the person does this, in HAIDES's window"}
     assert asked == [] and others == []                                      # nothing sent
 
 

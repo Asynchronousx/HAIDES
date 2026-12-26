@@ -1,9 +1,9 @@
 """What the notice sound's browser checks share (`test_notice_sound`, `test_notice_sound_gate`, `test_pop_fidelity`):
 the pops the page recorded, read through the harness (`window.__ade.noticeSounds`, null where the page has none); the
 person's gesture, a real press on the terminal, after which the page counts as activated; the scene `notice_chord`'s
-start; and, for the sound itself, the two forms rendered in the page on an `OfflineAudioContext` by the page's own graph,
+start; and, for the sound itself, the tap rendered in the page on an `OfflineAudioContext` by the page's own graph,
 then measured here as the sound's figures were measured: sample peak, the share of energy from 2 kHz up (a Hann window
-and a radix-2 FFT written out below, no array library), the audible length, the largest sample after the form's length,
+and a radix-2 FFT written out below, no array library), the audible length, the largest sample after its length,
 and the knock's share of the first 40 ms. The expected figures are `tests/fixtures/pop_figures.json`'s, never the code's.
 
 A count of pops is awaited with no record still `suspended` (the context settling); «no pop» is the records unchanged,
@@ -24,11 +24,11 @@ from tests.e2e.test_window import until                                      # a
 FIGURES = Path(__file__).resolve().parents[1] / "fixtures" / "pop_figures.json"  # the sound's measured figures
 PLAYS = "(f => f ? f() : null)(window.__ade && window.__ade.noticeSounds)"   # the page's records, or null
 ACTIVE = "navigator.userActivation.hasBeenActive"                            # a key or a press in this document
-RENDER = """(async (form, rate, seconds) => {
+RENDER = """(async (rate, seconds) => {
   const { POP } = await import('./js/pop_recipe.js'); const { graph } = await import('./js/notice_sound.js');
   const render = async (shape) => { const ctx = new OfflineAudioContext(1, Math.round(seconds * rate), rate);
     graph(ctx, shape, 0); return Array.from((await ctx.startRendering()).getChannelData(0)); };
-  return [await render(POP.forms[form]), await render({ ...POP.forms[form], tones: [] })]; })"""  # whole; knock alone
+  return [await render(POP), await render({ ...POP, tones: [] })]; })"""  # whole; knock alone
 
 
 async def gesture(person) -> None:
@@ -38,7 +38,7 @@ async def gesture(person) -> None:
 
 
 async def pops(page) -> "list | None":
-    """The pops the page recorded, `{form, state}` each, oldest first; None where the page has no such hook."""
+    """The pops the page recorded, `{state}` each, oldest first; None where the page has no such hook."""
     return await page.eval(PLAYS)                                            # plain values
 
 
@@ -73,14 +73,14 @@ def together(stamps: list, keys: "list[str]") -> bool:
 
 
 def figures() -> dict:
-    """The sound's expected figures: the rate, the level played under the levelled forms, each form's measures."""
+    """The sound's expected figures: the rate, the level played under the levelled tap, its measures."""
     return json.loads(FIGURES.read_text(encoding="utf-8"))                   # as written
 
 
-async def rendered(page, form: str, rate: int, seconds: float) -> "tuple[list, list]":
-    """The form rendered in the page by its own graph, mono at `rate` for `seconds`: the whole, and its knock alone (the
+async def rendered(page, rate: int, seconds: float) -> "tuple[list, list]":
+    """The tap rendered in the page by its own graph, mono at `rate` for `seconds`: the whole, and its knock alone (the
     same graph with no tones)."""
-    whole, knock = await page.eval(f"{RENDER}({json.dumps(form)}, {rate}, {seconds})")  # the samples, as numbers
+    whole, knock = await page.eval(f"{RENDER}({rate}, {seconds})")  # the samples, as numbers
     return whole, knock                                                      # two lists
 
 

@@ -5,13 +5,14 @@ is pushed by the next read like any other change. Every expected value is writte
 import asyncio                                                               # the use case is async
 import json                                                                  # lines as written
 
-from ade.model.session import row_from_entry                                 # an entry → a row
+from ade.model.claude.entry import row_from_entry                            # an entry → a row
 from ade.usecases.transcripts import Transcripts                             # under test
 from ade.usecases.view import ViewHub                                        # where the strip is pushed
 from tests.fakes.clock import FakeClock                                      # the wall clock, moved by the test
 from tests.fakes.log import FakeLog                                          # in memory
 from tests.fakes.settings_store import FakeSettingsStore                     # in memory
 from tests.fakes.transcript_reader import FakeTranscriptReader               # transcripts in memory
+from tests.usecases.history_rig import over                                  # Claude Code's history over a reader
 from tests.usecases.rig import entry                                         # made-up entries
 
 SID = "00000000-0000-4000-8000-00000000000a"                                 # the row's conversation (rig.entry)
@@ -32,7 +33,7 @@ def test_marks_by_time_and_the_order_and_a_mark_that_ends_with_time_is_pushed():
         hub = ViewHub(clock, FakeSettingsStore(), FakeLog())                 # one page's tree
         pushed = []                                                          # what the page received
         hub.subscribe(pushed.append)
-        use = Transcripts(reader, hub, FakeLog(), clock)                     # with the clock, as the launcher builds it
+        use = Transcripts(over(reader), hub, FakeLog(), clock)               # with the clock, as the launcher builds it
         now = clock.now()                                                    # the made-up instant
         path = reader.write(SID, PROMPT)                                     # the session's conversation
         meta = lambda n, **more: {"agentType": "Explore", "description": f"made-up {n}", **more}
@@ -55,7 +56,7 @@ def test_with_no_clock_the_marks_are_the_rule_before_and_the_order_is_new():
     # Catches: a use case built without the clock (five construction sites of the tests) whose marks change.
     async def body():
         reader, hub = FakeTranscriptReader(), ViewHub(FakeClock(), FakeSettingsStore(), FakeLog())
-        use = Transcripts(reader, hub, FakeLog())                            # as before: no clock
+        use = Transcripts(over(reader), hub, FakeLog())                      # as before: no clock
         path = reader.write(SID, PROMPT)
         reader.add_subagent(path, "a1", PROMPT, {"agentType": "Explore", "finished": True}, 0.0)  # ✓, long ago
         reader.add_subagent(path, "a2", PROMPT, {"agentType": "Explore"}, 0.0)  # no flag, long ago: still ◐

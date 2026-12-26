@@ -1,49 +1,46 @@
 """The composition root: the one place that builds every object, and the one module that names the optional
 layer's package (`LAYER_PACKAGE`, given to `usecases.layer_seam` at start, never imported here).
 
-`build` wires the use cases over a set of adapters, real or fake (an optional layer is not built there: `start`
-gives the seam its package once the settings are loaded); `run` binds 127.0.0.1 on the port its adapters
-ask for (`model.settings.APP_PORT` for the real app, so that its address, and a browser's permission kept for it, stay
-the same from one start to the next), on a free one when that port is taken (said once in the log), writes the
-control file (a folder that cannot be written leaves the backend without outside control, said, never ended), opens
-the window on a one-time code, says so in one line on standard output (`window_line`: the port, never the secret
-nor the code) and serves until Ctrl+C, SIGTERM or a hang-up (closing the last page never ends the backend).
-When the backend ends it closes its ptys, removes its control file even when that fails, and stops no session.
-
-For a backend that starts with the desktop: before it binds, `run` claims the runtime folder (one backend per
-person: a second start says so and ends with `ANOTHER_RUNS`); it logs the config folder it reads and whether `claude`
-is on its PATH; with `Adapters.window` False it opens no window and writes `no_window_line` instead, and a backend
-with no window whose control file could not be written ends at once (nothing could reach it), with exit code 1.
+`build` wires the use cases over a set of adapters, real or fake: a new object is built there, in the order in which
+the ones it needs are made, and kept on `Backend`. (An optional layer is not built there: `start` gives the seam its
+package once the settings are loaded.) What starts, serves and stops them is `ade/serving.py`; `run`, `serve`, `start`
+and `stop` are asked here, by the entry points and the tests, and its other names stay importable from here.
 """
 from __future__ import annotations
 
 import asyncio                                                               # the event loop
-import os                                                                    # the PATH's folders, at the start
-import re                                                                    # an address in a browser's error
-import signal                                                                # Ctrl+C and SIGTERM end the backend
-import sys                                                                   # the line on standard output
 from dataclasses import dataclass, field                                     # the two bundles; a default reader
-from typing import Callable, TextIO                                          # the pty's maker; where the line goes
+from typing import Callable                                                  # the pty's maker
 
 from aiohttp import web                                                      # the server
 
+from ade import serving
+from ade.adapters.parents import Parents                                     # who started a program
 from ade.adapters.attach_clients import AttachClients                        # who else attaches
-from ade.adapters.browser import Browser, BrowserError                       # every adapter, built here; no window
-from ade.adapters.claude_cli import EXECUTABLE, ClaudeCli                    # `claude`, looked for at the start
+from ade.adapters.browser import Browser                                     # every adapter, built here
+from ade.adapters.carry_file import CarryFile                                # a move that an app's end cut short
 from ade.adapters.clock import Clock
-from ade.adapters.control_file import Claim, ControlFile, claim              # the claim: one backend per person
-from ade.adapters.default_app import DefaultApp                             # a file opened by the desktop
-from ade.adapters.diff_seen_store import DiffSeenStore                      # `diff_seen.json`
+from ade.adapters.control_file import ControlFile
+from ade.adapters.default_app import DefaultApp                              # a file opened by the desktop
+from ade.adapters.diff_seen_store import DiffSeenStore                       # `diff_seen.json`
 from ade.adapters.env import Env
-from ade.adapters.file_manager import FileManager                           # a path shown in its folder
+from ade.adapters.file_manager import FileManager                            # a path shown in its folder
 from ade.adapters.folder_dialog import FolderDialog
 from ade.adapters.font_lister import FontLister
-from ade.adapters.fork_source import ForkSource                              # a fork's job file
 from ade.adapters.fs_reader import FsReader
 from ade.adapters.fs_watch import FsWatch
+from ade.adapters.git_place import GitPlaces                                 # which repository a folder is in
 from ade.adapters.git_reader import GitReader
+from ade.adapters.first_offer_file import FirstOfferFile                     # `first_offer.json`
+from ade.adapters.lines_file import LinesFile                                # what is still to be seen
+from ade.adapters.lead_file import LeadFile                                  # that one session led the others
+from ade.adapters.own_command import finds, own_command                      # the whole path of `haides`
+from ade.adapters.groups_file import GroupsFile                              # `groups.json`
 from ade.adapters.highlighter import Highlighter
 from ade.adapters import hosted                                              # the host's halves, chosen in one place
+from ade.adapters.claude.cli import ClaudeCli                                # `claude`, behind its port
+from ade.adapters.claude.fork_source import ForkSource                       # a fork's job file
+from ade.adapters.claude.transcript_reader import TranscriptReader           # what its conversations say
 from ade.adapters.log import Log
 from ade.adapters.parent_link import ParentLink                              # the shell's mode
 from ade.adapters.peer import PeerReader                                     # who owns a connection's client end
@@ -53,51 +50,75 @@ from ade.adapters.ready_store import ReadyStore                              # `
 from ade.adapters.record_store import RecordStore                            # `record.json`
 from ade.adapters.seen_store import SeenStore
 from ade.adapters.settings_store import SettingsStore
+from ade.adapters.source_port import AccountMaker, SessionSource             # a coding CLI, as the app sees it
+from ade.adapters.sources import ClaudeAccounts, sources as built            # the coding CLIs the app runs over
+from ade.adapters.sources_store import SourcesStore                          # `sources.json`
+from ade.adapters.starts_store import StartsStore                            # `starts.json`
 from ade.adapters.terminal_profiles import TerminalProfiles
-from ade.adapters.transcript_reader import TranscriptReader
 from ade.api.access import Access, new_access, new_code                      # the page's way in
-from ade.api.server import (LAYER_FILES, add_account_check, add_shell_socket, add_shell_tab_socket,  # the routes;
-                            build_app)                                       # their checks
+from ade.api.server import (add_account_check, add_own_windows, add_shell_socket, add_shell_tab_socket,  # the routes
+                            build_app)
 from ade.api.socket_log import add_socket_log                                # each page socket's close, said
-from ade.model.own import Policy, claimed                                    # which rows are own
-from ade.model.session import shown_path                                     # the config folder, as `~/…`
+from ade.model.own import Policy, all_listed, claimed                        # which rows are own
+from ade.model.terminal.program_status import BLOCKED                        # its program asks the person something
+from ade.model.path_form import LINUX, WINDOWS                               # whose paths
 from ade.model.settings import APP_PORT                                      # the real app's port
+from ade.model.source import DEFAULT, full_key                               # the source the app runs on; a key
+from ade.model.start_lines import HOST, no_window_line                       # the loopback; the line without a window
+from ade.serving import ADDRESS, ANOTHER, ANOTHER_RUNS, SHUTDOWN_S, Steps, open_window_and_say, stop
 from ade.usecases.account import Account                                     # the account's menu in the top bar
+from ade.usecases.accounts import Accounts                                   # the accounts a person added
+from ade.usecases.carry import Around, Carrying                              # a session with another account
+from ade.usecases.apart import Apart                                         # sessions in windows of their own
+from ade.usecases.apart_start import ApartStart                              # one that does not run, started there
+from ade.usecases.called import Called                                       # who waits, told to the window's process
 from ade.usecases.changes import Changes                                     # every use case, built here
 from ade.usecases.clients import Clients
 from ade.usecases.commands import register_all
 from ade.usecases.commands.table import Deps, Table
 from ade.usecases.diff_seen import DiffSeen                                  # the Diff numbers once seen
 from ade.usecases.file_back import FileBack                                  # the file a pick brings back
-from ade.usecases.filepane import pane_for                                   # a file left open, back in its pane
+from ade.usecases.first_offer import FirstOffer                              # the sessions elsewhere, offered once
 from ade.usecases.folders import FolderPicker                                # the folder dialog's use case
-from ade.usecases import layer_seam                                         # an optional layer, through its one seam
+from ade.usecases.hiding import Hiding                                       # Hide, for a window its person closes
+from ade.usecases.held_build import Held, HeldAdapters, ask_before_closing, held_adapters, held_over  # described CLIs
+from ade.usecases.last_starts import LastStarts                              # what New session begins with
+from ade.usecases.own import begun_outside                                   # a session begun outside the app
+from ade.usecases.own_tree import OwnTrees                                   # a session in a worktree of its own
+from ade.usecases.closing import Closing                                     # what closing the app would end
+from ade.usecases.hands import Hands                                         # the person's last key
+from ade.usecases.kept_lines import KeptLines                                # what is still to be seen beside a terminal
+from ade.usecases.lead import Lead                                           # the session that leads the others
+from ade.usecases.lead_row import LeadRow                                    # its row, while the person is asked
+from ade.usecases.order_parts import Parts                                   # what its orders need
+from ade.usecases.thrown_away import ThrownAway                              # what an act on a session would lose
+from ade.usecases.typing_rule import ENTER_S, Typist                         # the one place that types
+from ade.usecases.unsent import Unsent                                       # words typed and not sent
+from ade.usecases.unseen import Unseen                                       # a terminal nobody sees
 from ade.usecases.lifecycle import Lifecycle
+from ade.usecases.model_lists import ModelLists                              # what a start can be given
 from ade.usecases.notify import Notices
-from ade.usecases import own                                                 # the start «as left»
-from ade.usecases.readiness import Readiness                                 # Claude Code absent, old, signed out
+from ade.usecases.places import PLACES_FILE, Places                          # accounts that were taken out of the app
+from ade.usecases.readiness import Readiness, first_run                      # Claude Code absent, old, signed out
 from ade.usecases.ready_mark import ReadyMarks                               # «ready»: finished, not looked at yet
 from ade.usecases.record import Recorder                                     # the app's own record
-from ade.usecases.search import Search                                       # the filter's rows, put again
+from ade.usecases.row_marks import row_marks                                 # both on every push of the rows
 from ade.usecases.seen import Seen
 from ade.usecases.sessions import Sessions
 from ade.usecases.settings import SettingsService
 from ade.usecases.shell import Shells                                        # the person's own shells
 from ade.usecases.shell_tab import TabShells                                 # the Shell tab's shells
+from ade.usecases.sources import Sources                                     # the CLI each session runs on
+from ade.usecases.stopped import Stopped                                     # what a person stopped
 from ade.usecases.terminal import Terminal
 from ade.usecases.transcripts import Transcripts
 from ade.usecases.tree import Tree
 from ade.usecases.view import ViewHub
+from ade.usecases.who_calls import WhoCalls                                  # a session, or the person's own program
 from ade.usecases.wake import Wake                                           # a bring here
 from ade.usecases.worktree import Worktrees                                  # the worktree switch
 
-HOST = "127.0.0.1"                                                           # loopback only; one backend per user
-SHUTDOWN_S = 3.0                                                             # handlers still running at the end
-ADDRESS = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s'\"]+")                 # any address in a message: never printed
 LAYER_PACKAGE = "ade_layer"                                                  # an optional layer's package: absent, no layer
-ANOTHER_RUNS = 3                                                             # `run`'s code: another backend holds the folder
-ANOTHER = ("another haides backend already runs for this account (it holds the runtime folder): this one starts "
-           "nothing.")                                                       # said by the start that found it held
 
 
 @dataclass
@@ -136,8 +157,21 @@ class Adapters:
     diff_seen: DiffSeenStore | None = None                                   # `diff_seen.json`; None: in memory only
     default_app: DefaultApp | None = None                                    # a file's default program; None: none
     forks: ForkSource | None = None                                          # the forks' job files; None: no fork
-                                                                             # joins (`Recorder.use_forks`)
+                                                                             # joins
     ready: ReadyStore | None = None                                          # `ready.json`; None: in memory only
+    carry: CarryFile | None = None                                           # `carry.json`; None: no session moves
+    lines: LinesFile | None = None                                           # `lines.json`; None: in memory only
+    groups: GroupsFile | None = None                                         # `groups.json`; None: in memory only
+    lead: LeadFile | None = None                                             # `lead.json`; None: the next start says nothing
+    accounts: AccountMaker | None = None                                     # one more account; None: none can be added
+    held: HeldAdapters | None = None                                         # the CLIs a file describes; None: none
+    added: SourcesStore | None = None                                        # `sources.json`; None: none is kept
+    places: SourcesStore | None = None                                       # `places.json`; None: none is kept
+    first: FirstOfferFile | None = None                                      # `first_offer.json`; None: never offered
+    parents: Parents | None = None                                           # who started a caller; None: only what it says
+    starts: StartsStore | None = None                                        # `starts.json`; None: in memory only
+    host: str = LINUX                                                        # whose paths and keys these are; the fakes: the
+                                                                             # first system's
 
 
 @dataclass
@@ -161,7 +195,22 @@ class Backend:
     tab_shells: TabShells | None = None                                      # the Shell tab's shells
     readiness: Readiness | None = None                                       # the first-run words
     diff_seen: DiffSeen | None = None                                        # the Diff numbers once seen
+    notices: Notices | None = None                                           # the notifications' events
     ready: ReadyMarks | None = None                                          # «ready»: finished, not looked at yet
+    sources: Sources | None = None                                           # the coding CLIs the app runs over
+    held: Held | None = None                                                 # the CLIs that a file describes
+    accounts: Accounts | None = None                                         # those a person added among them
+    places: Places | None = None                                             # those that were taken out again
+    models: ModelLists | None = None                                         # the models of each
+    last_starts: LastStarts | None = None                                    # what New session begins with
+    apart: Apart | None = None                                               # sessions in windows of their own
+    closing: Closing | None = None                                           # what closing the app would end
+    lead: Lead | None = None                                                 # the session that leads the others
+    first_offer: FirstOffer | None = None                                    # the sessions elsewhere, at a first start
+    unsent: Unsent | None = None                                             # words typed in a session and not sent
+    carrying: Carrying | None = None                                         # a session with another account
+    called: Called | None = None                                             # who waits, on the app's icon; None: no window
+                                                                             # started this backend
 
     def open_window(self) -> None:
         """Mint a one-time code and open a window on it: the secret is never on a command line."""
@@ -175,114 +224,212 @@ def real_adapters() -> Adapters:
 
 
 def adapters_over(env: Env) -> Adapters:
-    """The real adapters over `env`: the process's own, or the shell's mode's merged with its login shell's."""
-    log = Log(env)                                                           # one log for every adapter that says things
-    return Adapters(clock=Clock(), env=env, log=log, browser=hosted.browser(), cli=ClaudeCli(env), new_pty=Pty,
-                    file_manager=hosted.file_manager(str(env.home())),     # `~/…` read from the home, as given
-                    store=SettingsStore(env), transcripts=TranscriptReader(env), git=GitReader(), fs=FsReader(),
-                    watch=FsWatch(), highlighter=Highlighter(), fonts=FontLister(), profiles=TerminalProfiles(),
-                    control=ControlFile(env), clients=AttachClients(log),
-                    seen=SeenStore(env), dialog=hosted.folder_dialog(log),  # one of each; the dialog checked at start
+    """The real adapters over `env`: the process's own, or the shell's mode's merged with its login shell's. Those that
+    ask something of the system are the host's (`hosted`); the others are the same on every host."""
+    log, host = Log(env), hosted.name()                                      # one log for every adapter; the system
+    run, installed = hosted.run(), hosted.installed()                        # its own way to start a program, to find one
+    cli, git = ClaudeCli(env, run, installed), GitReader(run, hosted.git_program())  # each program so
+    return Adapters(clock=Clock(), env=env, log=log, browser=hosted.browser(), cli=cli, new_pty=hosted.new_pty(),
+                    file_manager=hosted.file_manager(str(env.home())),       # `~/…` read from the home, as given
+                    store=SettingsStore(env), transcripts=TranscriptReader(env), git=git, fs=hosted.fs(),
+                    watch=FsWatch(start=hosted.stream(), host=host),         # its helper, its paths
+                    highlighter=Highlighter(), fonts=hosted.fonts(), profiles=hosted.profiles(),
+                    control=ControlFile(env), clients=hosted.clients(log), parents=hosted.parents(log),
+                    seen=SeenStore(env), dialog=hosted.dialog(log),          # one of each; the dialog checked at start
                     record=RecordStore(env), diff_seen=DiffSeenStore(env),   # the app's own record; the Diff seen
-                    port=APP_PORT, process_end=ProcessEnd(log),              # one address; a bring's hang-up
+                    port=APP_PORT, process_end=hosted.process_end(log),      # one address; a bring's hang-up
                     default_app=hosted.default_app(), forks=ForkSource(env),  # a Files row's file; forks
-                    ready=ReadyStore(env))                                   # «ready», kept across a start
+                    accounts=ClaudeAccounts(env, host, run, installed), added=SourcesStore(env),  # one more; those added
+                    places=SourcesStore(env, PLACES_FILE),                   # and those taken out again
+                    starts=StartsStore(env),                                 # what New session begins with
+                    ready=ReadyStore(env), groups=GroupsFile(env), lead=LeadFile(env), carry=CarryFile(env), host=host,
+                    lines=LinesFile(env),                                    # what nobody has seen yet
+                    first=FirstOfferFile(env), held=held_adapters(env))      # the first start's offer; other CLIs
 
 
 def build(adapters: Adapters | None = None) -> Backend:
-    """Build every use case over `adapters` (the real ones with None), the command table with its five families,
+    """Build every use case over `adapters` (the real ones with None), the command table with its families,
     the access state and the application. Nothing is read, started or served here."""
     a = real_adapters() if adapters is None else adapters                    # real, unless a test gives fakes
     hub = ViewHub(a.clock, a.store, a.log)                                   # the one view state
-    settings = SettingsService(a.store, a.fonts, a.profiles, hub, a.log)     # settings and palettes
-    transcripts = Transcripts(a.transcripts, hub, a.log, a.clock)            # what the transcripts say; a mark's now
+    hub.use_host(a.host)                                                     # before anything is read or restored
+    sources = Sources(built(a.cli, a.env, a.transcripts, a.forks, a.host))   # Claude Code behind its port
+    settings = SettingsService(a.store, a.fonts, a.profiles, hub, a.log, sources.default.source.can)  # and palettes
+    transcripts = Transcripts(sources, hub, a.log, a.clock)                  # what the conversations say; a mark's now
     changes = Changes(a.git, a.fs, a.watch, transcripts, a.clock, hub, a.log, a.highlighter)  # diff, counts, pieces
     tree = Tree(a.fs, a.highlighter, changes, hub, a.log)                    # files
     changes.feed_to(tree.on_events)                                          # the tree hears the diff's watcher
     worktrees = Worktrees(a.git, a.fs, hub, str(a.env.home()), a.log)        # the worktree switch: `~/…` pushed
     tree.use_worktrees(worktrees.head)                                       # its list and note, with Files
-    worktrees.use_worked(transcripts.worked, (str(a.env.config_dir() / "projects"),))  # and the checkouts worked in
-    terminal = Terminal(a.cli, a.new_pty, a.env, a.clock, hub, settings, a.log,  # the pane; a page's return:
-                        on_visible=lambda shown: (sessions.set_visible(shown), clients.visible(shown),  # the poll, the
-                                                  diff_seen.visible(shown)),  # size told again; the Diff seen
+    worktrees.use_worked(transcripts.worked,                                 # and the checkouts worked in, but for
+                         lambda: (*sources.own_folders(), *a.env.temp_folders()))  # a CLI's own files, scratch files
+    terminal = Terminal(sources, a.new_pty, a.clock, hub, a.log,             # the pane; a page's return:
+                        on_visible=lambda shown: (sessions.set_visible(shown or backend.apart.visible),  # the poll,
+                        clients.visible(shown), diff_seen.visible(shown), changes.visible(shown or backend.apart.visible)),
                         on_input=lambda in_terminal: clients.returned(in_terminal))
     seen = Seen(a.seen, transcripts, terminal, hub, a.clock, a.log)          # when a question was looked at
-    sessions = Sessions(a.cli, a.clock, a.env, hub, a.log, transcripts, changes, a.fs, layer=None, seen=seen,
+    notices = Notices(hub, a.clock)                                          # the notifications' events
+    sessions = Sessions(sources, a.clock, a.env, hub, a.log, transcripts, changes, a.fs, layer=None, seen=seen,
                         followers=({"worktrees": worktrees, "files": tree},  # two groups side by side; the second's
                                    {"artifacts": transcripts, "diff": changes, "file": FileBack(hub, changes)}),  # file last
-                        notices=Notices(hub, a.clock), record=_recorder(a))  # the events; the record, forks attached
-    clients = Clients(a.clients, terminal, hub, a.clock)                     # the other attach clients
-    diff_seen, ready = _row_marks(a, hub, sessions, terminal)                # the Diff numbers seen; «ready»
-    sessions.on_selected(terminal.selected_row)                              # the pane follows its row's process
-    lifecycle = Lifecycle(a.cli, a.clock, hub, a.log, sessions, terminal, settings, a.fs)  # start, stop, restart, delete
+                        notices=notices, recorder=lambda source: _recorder(a, source))  # events; records
+    sessions.groups.use_file(a.groups)                                       # the groups made by hand
+    clients = Clients(a.clients, terminal, hub, a.clock, sessions.rows, sources.by_line)  # the other attach clients
+    diff_seen, ready = row_marks(a.diff_seen, a.ready, hub, sessions, terminal, a.clock, a.log)  # Diff seen; «ready»
+    for hears in (terminal.selected_row, worktrees.polled, changes.polled):  # the pane follows its row's process; the
+        sessions.on_selected(hears)                                          # checkouts worked in, the files written
+    terminal.use_unread(sessions.unread)                                     # a row not listed, told from one not read
+    lifecycle = Lifecycle(sources, a.clock, hub, a.log, sessions, terminal, settings, a.fs)  # start, stop, delete…
     table, access = Table(hub, settings, a.clock, a.log), new_access()       # the commands; who may ask
     shells = Shells(a.new_pty, a.env, a.clock, hub, sessions, changes, a.fs, a.log)  # the shell's drawer
-    sessions.on_selected(shells.polled)                                      # a whole read ends a hidden row's shell
-    sessions.on_selected(worktrees.polled)                                   # the checkouts worked in, read again
+    sessions.on_read(shells.polled)                                          # a whole read ends a hidden row's shell
     backend = Backend(a, hub, settings, transcripts, changes, tree, sessions, terminal, lifecycle, table, access,
-                      build_app(access, table, hub, terminal, a.clock, sessions=sessions), clients, seen, shells)
+                      build_app(access, table, hub, terminal, a.clock, who=WhoCalls(sessions, a.parents)), clients, seen, shells,
+                      sources=sources)                                       # kept for what looks at them later
     add_shell_socket(backend.app, access, shells)                            # its socket, under the secret
     backend.tab_shells = tab_shells = TabShells(a.new_pty, a.env, a.clock, hub, sessions, changes, a.fs, a.log)
-    sessions.on_selected(tab_shells.polled)                                  # a whole read ends a hidden row's
+    sessions.on_read(tab_shells.polled)                                      # a whole read ends a hidden row's
     add_shell_tab_socket(backend.app, access, tab_shells)                    # the Shell tab's socket
     _guarded(backend.app, a)                                                 # accounts checked, closes said
-    backend.readiness = _readiness(a, hub, sessions, terminal)               # first-run words, wired
-    backend.diff_seen = diff_seen                                            # loaded at start, flushed at the end
-    backend.ready = ready                                                    # «ready»: loaded and flushed as well
-    picker = None if a.dialog is None else FolderPicker(a.dialog, a.fs, a.env)  # the folder dialog, where there is one
-    wake = None if a.process_end is None else Wake(sessions, lifecycle, terminal, hub, a.process_end, a.clock)  # a bring
-    register_all(table, Deps(hub, sessions, lifecycle, terminal, transcripts, changes, tree, settings, a.cli,
-                             a.browser, a.file_manager, a.clock, a.log, open_window=backend.open_window, dialog=picker,
-                             wake=wake, worktrees=worktrees, shells=shells, tab_shells=tab_shells,
-                             account=Account(a.cli, terminal, sessions, a.env, hub), default_app=a.default_app))  # the opener
+    backend.readiness = first_run(sources.default, a.clock, hub, sessions, terminal, a.log)  # first-run words, wired
+    _accounts(backend)                                                       # the others; what each can start with
+    backend.diff_seen, backend.ready, backend.notices = diff_seen, ready, notices  # loaded at start, flushed at the end
+    _windows(backend)                                                        # a session in one of its own
+    _commands(backend, worktrees)                                            # every family, entered in the table
     return backend                                                           # ready for `run`
 
 
-def _readiness(a: Adapters, hub: ViewHub, sessions: Sessions, terminal: Terminal) -> Readiness:
-    """The first-run words: a verdict in the bar and in the card of nothing selected, a check asked after a failed read
-    and at once when the login's own pane ends."""
-    readiness = Readiness(a.cli, a.env, a.clock, hub, sessions, terminal, a.log)  # what a first run says
-    sessions.use_pushed_problem(readiness.pushed_problem)                    # a verdict in the bar
-    terminal.use_cards(readiness.card)                                       # and in the card of nothing selected
-    sessions.on_selected(readiness.polled)                                   # a failed read asks a check
-    terminal.on_view_ended(readiness.view_ended)                             # the login's end asks one at once
-    return readiness                                                         # kept on the backend
+def _recorder(a: Adapters, source: SessionSource) -> Recorder:
+    """The app's own record of `source`'s sessions: a file of its own, and which of the sessions it lists are the app's
+    own: all of them when it lists nothing that was started elsewhere."""
+    store = None if a.record is None else a.record.of(source.source.id)      # `record.json` for the default one
+    claim = a.claim if source.source.can.elsewhere else all_listed           # the real rule, or everything
+    return Recorder(store, source, a.env, a.clock, a.log, claim)             # read before its first list
 
 
-def _recorder(a: Adapters) -> Recorder:
-    """The app's own record over `a` (its constructor frozen), with the forks' source attached (`Recorder.use_forks`;
-    None: no fork joins)."""
-    record = Recorder(a.record, a.transcripts, a.env, a.clock, a.log, a.claim)  # the record, its claim policy
-    record.use_forks(a.forks)                                                # an own session's forks, or none
-    return record                                                            # for `Sessions`
+def _accounts(b: Backend) -> None:
+    """The accounts beside the one the app runs on, of Claude Code and of the CLIs that a file describes: each joins the
+    sources at the start, and none before. Then what a session of any of them can start with."""
+    a, first = b.adapters, b.readiness                                       # the outside world; the default's check
+    b.held = held_over(a.held, a.env, a.clock, a.log, a.new_pty, b.hub, b.settings, b.sources)  # none of them yet
+    b.accounts = added = Accounts(b.sources, b.sessions, b.terminal, b.hub, a.clock, a.log, a.added, a.accounts,
+                                  a.record, b.held)                          # none until it is loaded
+    b.places = Places(b.sources, a.places, a.accounts, a.clock, a.log)       # accounts taken out: a session may run there
+    b.lifecycle.one_alive.use_places(b.places.of)                            # asked before a conversation is started
+    added.use_first(first)                                                   # asked again after a sign-out
+    first.use_others(added.others)                                           # the first screen without Claude Code
+    b.closing = ask_before_closing(b.held, b.sessions, b.hub, a.parent)      # which of their sessions end with the app
+    b.called = None if a.parent is None else Called(b.hub, a.parent.say_need_you)  # and who waits, for the icon
+    b.first_offer = FirstOffer(a.first, b.sessions, b.hub, lambda: first.settled, b.lifecycle.starting, a.log)  # once
+    verdict = lambda id: first.said if id == DEFAULT else added.verdict(id)  # why one cannot be used now
+    b.models = ModelLists(b.sources, b.sessions, verdict)                    # asked of a CLI when somebody asks
+    b.last_starts = LastStarts(a.starts, GitPlaces(a.fs), b.sources, b.settings, b.models, verdict, b.hub, a.clock,
+                               a.log)                                        # read when there are two accounts
+    b.last_starts.use_list(b.sessions.lacking, b.sessions.put_sources)       # the default account, told with the others
+    added.use_gone(b.last_starts.forgotten)                                  # which a forgotten one is no longer
+    b.lifecycle.use_last_starts(b.last_starts)                               # kept when a person's start worked
 
 
-def _row_marks(a: Adapters, hub: ViewHub, sessions: Sessions, terminal: Terminal) -> tuple[DiffSeen, ReadyMarks]:
-    """The two marks every push of the rows carries: the Diff numbers once seen (`usecases/diff_seen`) and «ready»
-    (`_ready`), both returned: loaded at start, flushed at the end."""
-    diff_seen = DiffSeen(a.diff_seen, hub, a.clock, a.log)                   # the Diff numbers once seen
-    sessions.use_diff_seen(diff_seen)                                        # on every push of the rows
-    return diff_seen, _ready(a, hub, sessions, terminal)                     # «ready» on every push, cleared by a look
+def _windows(b: Backend) -> None:
+    """The sessions shown in windows of their own: a pane for each, over the same sources, pty and settings as the main
+    one; what is on such a screen counts as looked at; an account that leaves waits for its own."""
+    a, sessions, terminal = b.adapters, b.sessions, b.terminal               # what more than one of them needs
+
+    def pane(view, seen) -> Terminal:
+        """The pane of one such window: it attaches no session that goes on with another account just now either."""
+        own = Terminal(b.sources, a.new_pty, a.clock, view, a.log, on_visible=seen)
+        own.use_stops(b.lifecycle.stops)                                     # nor one that is being stopped
+        if b.carrying is not None:                                           # none moves otherwise
+            own.use_moving(b.carrying.leaves)                                # asked at every attach
+            own.use_barred(b.lifecycle.one_alive.barred)                     # as the pane of the main window
+            own.use_going(b.carrying.going.of)                               # until its terminal has drawn
+            own.use_kept(terminal.kept)                                      # what stays till it is pressed away
+            own.use_renewal(b.carrying.renews, b.carrying.renew)             # one that its CLI would open empty
+        return own
+    b.notices.use_before(lambda: b.ready.worked)                             # what ended while the app was closed
+    b.apart = apart = Apart(b.hub, sessions, terminal, a.clock, a.log, pane, a.parent)  # none is out
+    terminal.use_stops(b.lifecycle.stops)
+    b.lifecycle.stops.use_panes(lambda: (terminal, *apart.panes()))          # each lets go of what is stopped
+    apart.on_visible = lambda: sessions.set_visible(terminal.visible or apart.visible)  # any window at all
+    b.seen.use_apart(apart.looked)                                           # a question seen there
+    b.accounts.use_windows(apart.let_go)                                     # before an account leaves
+    if a.parent is not None:                                                 # who makes the windows
+        a.parent.use_closed(apart.closed)                                    # one that is gone gives its session back
+        a.parent.use_hide(apart.put_away)                                    # one its person closed hides it
+    add_own_windows(b.app, apart)                                            # their pages' socket and commands
 
 
-def _ready(a: Adapters, hub: ViewHub, sessions: Sessions, terminal: Terminal) -> ReadyMarks:
-    """The «ready» marks (`usecases/ready_mark`), kept in `a.ready`: handed every read of the list and stamped on
-    every push of the rows (`Sessions.use_ready`); asked for the look each time `Terminal.on_look` tells, and when a
-    mark went the rows are stamped and pushed again (`Sessions.order_again`) and the filter's put again
-    (`Search.refresh`), at once: never waiting for the next poll (the pin's own pair, `usecases/pinning`)."""
-    ready = ReadyMarks(hub, terminal)                                        # the marks
-    ready.use_store(a.ready, a.log)                                          # kept in `ready.json`
-    search = Search(hub, sessions, a.clock)                                  # the filter's results
+def _leading(b: Backend) -> None:
+    """One session may lead the others: the one place that types into a session, and what it has to know of the person's
+    own keys and of the size of the pane that shows it."""
+    a, terminal, stopped = b.adapters, b.terminal, Stopped()                 # what a person stopped
+    asks = lambda key: any(row.key == key and row.state == BLOCKED for row in b.sessions.shown_rows())  # its CLI, now
+    hands = Hands(a.clock, lambda key: (stopped.wakes(key), typist.entered(key)), asks)  # when a key was pressed
+    terminal.use_keyed(hands.typed)                                          # in the main window
+    b.apart.use_keyed(hands.typed)                                           # and in a session's own
+    unseen = Unseen(a.new_pty, a.clock, a.log, b.settings.palette)           # a terminal nobody sees
 
-    def looked() -> None:
-        """What a look reads may have changed: the row looked at loses its mark, pushed at once."""
-        if ready.look():                                                     # a mark went
-            sessions.order_again()                                           # the rows stamped and pushed again
-            search.refresh()                                                 # the filter's list follows
+    async def refuse(row, id: str) -> None:
+        """Never two in one conversation there either; one that is opened was stopped long enough."""
+        await b.lifecycle.one_alive.refuse(full_key(id, row.key), row.session_id)
+        b.lifecycle.stops.wanted(full_key(id, row.key))
+    unseen.refuse, unseen.stops = refuse, b.lifecycle.stops
+    b.lifecycle.stops.use_panes(lambda: (terminal, *b.apart.panes(), unseen))  # it lets go as well
 
-    sessions.use_ready(ready)                                                # read at every poll, stamped at every push
-    terminal.on_look(looked)                                                 # told after a report or a push of the pane
-    return ready                                                             # for the backend
+    def beside(source, row):
+        """The pane that shows it, its own window's or the main one's: that one's terminal may end of it. On Windows
+        Claude Code lets one alone show a session."""
+        key = full_key(source.source.id, row.key)
+        return (b.apart.pane(key) or terminal).beside(key, a.host == WINDOWS)
+    unseen.beside = beside
+    typist = Typist(b.sources, b.sessions, unseen, a.clock, a.log, hands.last,
+                    lambda key: (b.apart.pane(key) or terminal).size, hands.stands, ENTER_S if a.host == WINDOWS else 0.0)
+    b.unsent = Unsent(hands, unseen, b.sources, lambda key: (b.apart.pane(key) or terminal).size)  # asked before a move
+    b.lead = Lead(Parts(b.sessions, b.sources, typist, a.clock, a.log, lambda: own_command(a.env, a.host), lambda: None,
+                        stopped, hands, lambda row: finds(
+                            a.env, own_command(a.env, a.host), a.host, begun_outside(b.sessions, row))),
+                  b.hub, a.lead, lambda: b.settings.get().control)           # the person's setting, read at each call
+    LeadRow(b.hub, b.sessions, a.clock)                                      # its row says when the person is asked
+    b.settings.use_mark(a.lead)                                              # the press that lets any session lead
+    b.table.use_leading(b.lead)                                              # who may give orders
+    b.lifecycle.use_left(b.lead.left)                                        # hidden or deleted: its orders end
+    b.closing.use_lead(b.lead)                                               # it ends with the app
+
+
+def _commands(b: Backend, worktrees: Worktrees) -> None:
+    """The table's commands, over everything `build` made."""
+    _leading(b)                                                              # one session gives the others work
+    a, hub, sessions, terminal = b.adapters, b.hub, b.sessions, b.terminal   # what more than one of them needs
+    picker = None if a.dialog is None else FolderPicker(a.dialog, a.fs, a.env)  # the folder dialog, where there is one
+    if picker is not None:                                                   # its paths, in this system's form
+        picker.use_host(a.host)                                              # before its first use
+    end, account = a.process_end, Account(b.sources, terminal, sessions, hub, b.accounts)  # a hang-up; sign-ins
+    wake = None if end is None else Wake(sessions, b.lifecycle, terminal, hub, end, a.clock)  # a bring here
+    worktrees.use_anew(lambda: (sessions.let_go(), sessions.follow_soon()))  # one shown that is gone: all read again
+    terminal.use_kept(KeptLines(a.lines, a.log))                             # what stays beside it, until it was seen
+    if a.carry is not None:                                                  # kept while it lasts, or none is begun
+        b.carrying = Carrying(Around(sessions, b.lifecycle, terminal, b.sources, hub, a.clock, a.log, a.carry,
+                                     b.accounts.unsigned, wake, b.apart, (b.shells, b.tab_shells),
+                                     lambda key, to, own: b.lead.follows(key, to, own),  # the control goes along
+                                     b.unsent, lambda pid: hosted.alive(pid, a.host)))  # a session's own process
+        terminal.use_barred(b.lifecycle.one_alive.barred)                    # never two in one conversation
+        terminal.use_moving(b.carrying.leaves)                               # no pane attaches it meanwhile
+        terminal.use_going(b.carrying.going.of)                              # and says how far it is
+        terminal.use_renewal(b.carrying.renews, b.carrying.renew)            # one that its CLI would open empty
+        if wake is not None:
+            wake.use_renewal(b.carrying.renews, b.carrying.renew)            # or could not resume
+    thrown = ThrownAway(b.unsent, (b.shells, b.tab_shells), a.clock)         # asked before an act that loses something
+    b.apart.use_hide(thrown.only_safe(Hiding(sessions, b.lifecycle, terminal, hub, wake).hide))  # its window, closed
+    b.apart.use_start(ApartStart(b.lifecycle.offers, a.fs.kind_of, wake))    # one asleep starts in its own window
+    register_all(b.table, Deps(hub, sessions, b.lifecycle, terminal, b.transcripts, b.changes, b.tree, b.settings,
+                               b.sources, a.browser, a.file_manager, a.clock, a.log, open_window=b.open_window,
+                               dialog=picker, wake=wake, carrying=b.carrying, worktrees=worktrees, shells=b.shells,
+                               account=account, tab_shells=b.tab_shells, default_app=a.default_app,
+                               accounts=b.accounts,                          # all of them
+                               models=b.models, last_starts=b.last_starts, first_offer=b.first_offer, lead=b.lead,
+                               stopped=b.lead.stopped, thrown=thrown,
+                               apart=b.apart,                                # and who is out
+                               own_trees=OwnTrees(GitPlaces(a.fs), worktrees.folders_of, lambda: hub.host, a.log)))
 
 
 def _guarded(app: web.Application, a: Adapters) -> None:
@@ -293,195 +440,13 @@ def _guarded(app: web.Application, a: Adapters) -> None:
 
 
 async def start(backend: Backend) -> None:
-    """Start what runs behind the routes: the folder dialog checked once (bounded), the settings, an
-    optional layer through its seam (once, said once in the log), the view as «Open on» says (never the keys switch;
-    with nothing selected, the start card, nothing attached until the person picks), the
-    marks of «seen», of the Diff sums seen and of «ready» kept by the last run, one read of the list, the selection left attached by the attach
-    rule (never a restart: a session not running is only noted, and no pty opens before a page does), then the poll on
-    the clock."""
-    if backend.adapters.dialog is not None:                                  # the system's folder dialog
-        backend.settings.folder_dialog = await backend.adapters.dialog.available()  # checked once, bounded
-    backend.settings.load()                                                  # the settings and the key map, pushed
-    await backend.settings.load_terminal_font()                              # the terminal's own font
-    layer_seam.install(backend, LAYER_PACKAGE, backend.app[LAYER_FILES])     # an optional layer, or none
-    backend.hub.restore(start=backend.settings.get().start)                  # the start card, as left, or alone
-    if backend.seen is not None:                                             # built by `build`
-        await backend.seen.load()                                            # the marks the last run kept
-    if backend.diff_seen is not None:                                        # built by `build`
-        await backend.diff_seen.load()                                       # the Diff sums the last run saw
-    if backend.ready is not None:                                            # built by `build`
-        await backend.ready.load()                                           # the «ready» marks the last run kept
-    await backend.sessions.load_record()                                     # what was open when it stopped
-    await backend.sessions.poll_once()                                       # the rows; a selection not listed is said
-    if backend.hub.view.file is not None:                                    # a file left open (its Diff tab now read)
-        backend.hub.put("panels.file", pane_for(backend.hub, backend.hub.view.file))  # its pane, in its mode
-    key = backend.hub.view.selected                                          # the row left selected, if any
-    left, key = own.as_left(backend.sessions, backend.hub), backend.hub.view.selected  # own, or let go
-    if left is not None or key is None:                                      # listed, or nothing selected
-        await backend.terminal.attach(left, explicit=False)                  # the attach rule, «as left»; or the words
-    # otherwise the poll told the pane why (`Terminal.selected_row`): the list unread, or the row gone,
-    # and a later poll that lists it runs the attach rule for it
-    backend.readiness.start()                                                # Claude Code checked, in a task
-    backend.sessions.start()                                                 # then on the clock
-
-
-async def stop(backend: Backend) -> None:
-    """Stop what runs behind the routes: the poll (then the Diff sums seen and the «ready» marks not kept yet are
-    written), the Diff tab's watcher (its helper process ends with it, or it lives until the process ends), the pty
-    (its session keeps running) and a folder dialog still open."""
-    backend.readiness.stop()                                                 # a check under way ends
-    backend.sessions.stop()                                                  # no more polls, no re-root under way
-    if backend.diff_seen is not None:                                        # built by `build`
-        await backend.diff_seen.flush()                                      # the Diff sums seen and not written yet
-    if backend.ready is not None:                                            # built by `build`
-        await backend.ready.flush()                                          # the «ready» marks not written yet
-    await backend.changes.follow(None)                                       # the watcher, or the slow poll, stopped
-    await backend.terminal.detach()                                          # the attach client gets its hangup
-    if backend.shells is not None:                                           # built by `build`
-        await backend.shells.end_all()                                       # every shell hung up at once
-    if backend.tab_shells is not None:                                       # built by `build`
-        await backend.tab_shells.end_all()                                   # the Shell tab's too
-    if backend.adapters.dialog is not None:                                  # a folder dialog still open
-        await backend.adapters.dialog.close()                                # ended, reaped
-
-
-def window_line(port: int, reason: str | None = None, control_off: str | None = None) -> str:
-    """The line `python -m ade` writes once its window was asked for: that ade runs, on which port of the loopback
-    address, whether its window was opened (`reason` says why not), whether outside callers can reach it
-    (`control_off` says why not), how it ends. No address: one without the secret opens nothing, and one with it
-    must never be printed."""
-    where = f"haides runs on {HOST}, port {port}"                            # the loopback and its port
-    if reason is not None:                                                   # the browser refused
-        return f"{where}, but its window could not be opened: {reason}. It ends now; the sessions keep running."
-    off = f"; outside control is off: {control_off}" if control_off else ""  # `ade <command>` finds nothing
-    return f"{where}; its window was opened{off}. Ctrl+C here ends haides; the sessions keep running."  # the usual case
-
-
-def no_window_line(port: int, control_off: str | None = None) -> str:
-    """The line of a backend served without a window: that ade runs, on which port of the loopback
-    address, that `ade` opens its window and `ade --stop` ends it; with `control_off`, why outside callers cannot
-    reach it, and that it therefore ends now. No address."""
-    where = f"haides runs on {HOST}, port {port}, without a window"         # the loopback and its port
-    if control_off is not None:                                              # nothing could ever reach it
-        return (f"{where}, but outside control is off: {control_off}. Nothing could reach it: it ends now; the "
-                "sessions keep running.")                                    # then it ends
-    return f"{where}; `haides` opens its window, `haides --stop` ends it; the sessions keep running."  # the usual case
-
-
-def open_window_and_say(backend: Backend, out: TextIO | None = None, control_off: str | None = None) -> None:
-    """Open the window on a one-time code, then write `window_line` on standard output (`out`), with why outside
-    control is off when it is. A window that could not be opened is said with the reason, cut of the secret, the
-    token and every one-time code, and its `BrowserError` still ends the start, as before."""
-    try:
-        backend.open_window()                                                # `/<one-time code>` in the browser
-    except BrowserError as error:                                            # no window
-        reason = ADDRESS.sub("the address", str(error))                      # what the adapter said, no address in it
-        for value in (backend.access.secret, backend.access.token, *backend.access.codes):  # never printed
-            reason = reason.replace(value, "…")                              # cut out, the rest kept
-        print(window_line(backend.access.port, reason), file=out or sys.stdout, flush=True)  # said, then
-        raise                                                                # the backend's fate is today's
-    print(window_line(backend.access.port, control_off=control_off), file=out or sys.stdout, flush=True)  # after ADDRESS
-
-
-def _control_on(backend: Backend) -> str | None:
-    """Write the control file, by which `ade <command>` finds this backend: None when written, else why outside
-    control is off (a runtime folder that cannot be written never ends the backend). Never the token in it."""
-    try:
-        backend.adapters.control.write(f"http://{HOST}:{backend.access.port}", backend.access.token)  # `ade` finds it
-    except OSError as error:                                                 # the folder cannot be made or written
-        where = f": {error.filename}" if error.filename else ""              # the path the system named
-        return f"the control file could not be written ({error.strerror or type(error).__name__}{where})"
-    except ValueError as error:                                              # a value that would not read back
-        return f"the control file could not be written ({error})"            # its words name no value
-    return None                                                              # written
+    """Start what runs behind the routes (`serving.start`), an optional layer by its package's name among them."""
+    await serving.start(backend, LAYER_PACKAGE)
 
 
 async def serve(backend: Backend) -> int:                                    # public: the shell's mode awaits it
-    """Claim the runtime folder (one backend per person), serve, then let the claim go: `ANOTHER_RUNS` at once when
-    another backend holds it (said on standard output and in the log), else `_serve_claimed`'s code. A folder that
-    cannot be claimed (it cannot be written) is said in the log and the start goes on, as for the control file."""
-    log = backend.adapters.log                                               # where the start is said
-    try:
-        held: Claim | None = claim(backend.adapters.env)                     # `<runtime>/ade.lock`
-    except OSError as error:                                                 # a folder that cannot be made or written
-        log.event("server.unclaimed", error=str(error))                      # said once; served all the same
-        return await _serve_claimed(backend)                                 # with no claim
-    if held is None:                                                         # another backend holds it
-        log.event("server.another_runs")                                     # said in the log
-        print(ANOTHER, flush=True)                                           # and to whoever started this one
-        return ANOTHER_RUNS                                                  # nothing bound, nothing started
-    try:
-        return await _serve_claimed(backend)                                 # its whole life
-    finally:
-        held.release()                                                       # the next backend may start
-
-
-async def _serve_claimed(backend: Backend) -> int:
-    """Say the start, bind, start, write the control file, open the window (or say there is none), wait for a
-    signal, stop, then release the port; the control file is removed even when the window or the stop raises. The
-    exit code: 0, or 1 for a backend with no window whose control file could not be written (it ends at once)."""
-    _say_start(backend.adapters)                                             # the config folder, `claude` found
-    stop_now, loop = asyncio.Event(), asyncio.get_running_loop()             # set by a signal
-    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):               # Ctrl+C, a kill, a closed terminal
-        loop.add_signal_handler(sig, stop_now.set)                           # each ends the backend cleanly
-    if backend.adapters.parent is not None: await backend.adapters.parent.listen(stop_now.set, backend.open_window)  # its input's end; `address`
-    runner = web.AppRunner(backend.app, access_log=None, shutdown_timeout=SHUTDOWN_S)  # no access log: the secret
-    await runner.setup()                                                     # the application's start
-    backend.access.port = await _bind(runner, backend.adapters)              # from here the Host check can pass
-    await start(backend)                                                     # the first state, before any page
-    off, code = _control_on(backend), 0                                      # None: outside callers can reach it
-    try:
-        if not stop_now.is_set():                                            # not told to end meanwhile
-            code = _shown(backend, off)                                      # the window, or the line without one
-        if code == 0:                                                        # reachable
-            await stop_now.wait()                                            # until told to end
-        await stop(backend)                                                  # no session is stopped
-    finally:
-        if off is None:                                                      # this backend wrote one
-            backend.adapters.control.remove()                                # no stale file once it has ended
-    await runner.cleanup()                                                   # the port is released
-    return code                                                              # `run`'s
-
-
-def _shown(backend: Backend, off: str | None) -> int:
-    """Open the window and say so (`open_window_and_say`), or, with `Adapters.window` False, write `no_window_line`:
-    0, or 1 when there is no window and no control file (said in the log too: nothing could reach it)."""
-    if backend.adapters.window:                                              # `ade` alone, the fake app
-        open_window_and_say(backend, control_off=off)                        # `/<one-time code>`; then one line
-        return 0                                                             # served
-    print(no_window_line(backend.access.port, off), flush=True)              # no window until `ade` asks
-    if off is None:                                                          # reachable by `ade` and `ade --stop`
-        return 0                                                             # served
-    backend.adapters.log.event("server.unreachable", reason=off)             # why it ends
-    return 1                                                                 # not a clean end
-
-
-def _say_start(adapters: Adapters) -> None:
-    """One log event at the start: the config folder this backend reads, as `~/…` under the
-    home, and whether `claude` was found on its PATH; never the PATH, never a value of a conversation."""
-    env = adapters.env                                                       # the only reader of the environment
-    home = str(env.home())                                                   # as given, and as found on disk
-    folder = shown_path(str(env.config_dir()), [home, os.path.realpath(home)])  # `~/…`, or whole outside the home
-    path = env.pty_environment().get("PATH", "")                             # what every `claude` it runs gets
-    found = any(os.path.isfile(os.path.join(f, EXECUTABLE)) and os.access(os.path.join(f, EXECUTABLE), os.X_OK)
-                for f in path.split(os.pathsep) if os.path.isabs(f))        # as a shell would look, absolute only
-    adapters.log.event("start.environment", path=folder, state="claude found" if found else "claude not found")
-
-
-async def _bind(runner: web.AppRunner, adapters: Adapters) -> int:
-    """Bind the loopback on `adapters.port`, or on a free port when it is 0 or taken (a second app,
-    another program): the move is said once in the log, with the port asked for and the system's words. The port
-    actually bound is returned (the control file and the line on standard output carry it)."""
-    site = web.TCPSite(runner, HOST, adapters.port)                          # the port asked for
-    try:
-        await site.start()                                                   # bound and listening
-    except OSError as error:                                                 # taken, or refused
-        if not adapters.port:                                                # any free port failed: nothing to fall to
-            raise                                                            # the start fails as before
-        await site.stop()                                                    # the site that never bound, unregistered
-        adapters.log.event("server.port_taken", port=adapters.port, error=str(error))  # said once
-        await web.TCPSite(runner, HOST, 0).start()                           # a free port on the loopback
-    return runner.addresses[0][1]                                            # the port actually bound
+    """Claim the runtime folder, serve, stop (`serving.serve`), with the steps as this module has them now."""
+    return await serving.serve(backend, Steps(start, stop, open_window_and_say, no_window_line))
 
 
 def run(backend: Backend) -> int:

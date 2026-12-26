@@ -9,6 +9,7 @@ from pathlib import Path                                                     # t
 import pytest                                                                # tables of cases
 
 from ade.model import subagent                                               # under test
+from ade.model.claude.subagent import from_meta, items                       # how Claude Code writes one down
 from ade.model.subagent import Item, Mark, StripEntry                        # the records
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"                  # recorded, not produced by the code
@@ -22,7 +23,7 @@ def test_strip_entry_from_the_recorded_meta():
     time and `now` given as None, the rule without a time (`tests/unit/model/test_subagent_marks.py` gives them)."""
     meta = METAS["agent-a10c4cbb094cbabc3.meta.json"]                        # finished, after its session stopped
     for alive in (True, False):                                              # the process lives, or not
-        assert subagent.strip_entry("a10c4cbb094cbabc3", meta, alive, None, None) == StripEntry(
+        assert subagent.strip_entry(from_meta("a10c4cbb094cbabc3", meta, None), alive, None) == StripEntry(
             "a10c4cbb094cbabc3", "general-purpose", "made-up text 1", Mark.DONE)  # ✓
 
 
@@ -37,12 +38,13 @@ def test_mark_by_flag_and_session(meta, alive, mark):
     """◐ only while the flag is absent and the session lives; «ended» otherwise; ✓ only for true (no time given: the
     rule without a time)."""
     # Catches: a subagent shown running after its session died, or a tick for a flag that is not true.
-    assert subagent.strip_entry("ag", meta, alive, None, None).mark is mark  # written out above
+    assert subagent.strip_entry(from_meta("ag", meta, None), alive, None).mark is mark  # written out above
 
 
 def test_strip_entry_with_missing_text_fields():
     """A meta file without type or description still gives an entry, with empty text."""
-    assert subagent.strip_entry("ag", {}, True, None, None) == StripEntry("ag", "", "", Mark.RUNNING)  # what there is
+    assert subagent.strip_entry(from_meta("ag", {}, None), True, None) == StripEntry(
+        "ag", "", "", Mark.RUNNING)                                          # what there is
 
 
 def test_items_in_order():
@@ -60,7 +62,7 @@ def test_items_in_order():
         {"type": "system", "subtype": "away_summary", "content": "made-up"},
         {"type": "permission-mode", "permissionMode": "auto"},
     ]
-    assert subagent.items(lines) == (
+    assert items(lines) == (
         Item("prompt", "made-up prompt"), Item("text", "made-up answer"),
         Item("tool", '{"file_path": "/p/è.py", "old_string": "a"}', "Edit"),  # keys sorted, text unescaped
         Item("result", "made-up result"), Item("result", "r1\nr2"))          # written out

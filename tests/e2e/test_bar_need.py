@@ -11,9 +11,9 @@ import pytest                                                                # t
 from tests.e2e.pair_rig import run_pair, unfolded                            # the fake app, Chrome, the manager open
 
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
-IDS = ["sessions", "files", "artifacts"]                                     # the bar's sections, top to bottom
+IDS = ["sessions", "files"]                                                  # the bar's sections, top to bottom
 SIZES = f"{IDS!r}.map((id) => document.getElementById(id).getBoundingClientRect().height)"  # each one's height
-LIST = ":scope > .rows, :scope > .tree, :scope > .pages"                     # a section's list region
+LIST = ":scope > .rows, :scope > .tree"                                      # a section's list region
 # The first section whose list is drawn is made 40 px taller than its rows need (its box then stands taller than its
 # rows, as an empty list's does) and gets a line 19.5 px high above that list, as the problem line is. The bar follows
 # what is added under it and measures again. The section's id, or null when no list is drawn.

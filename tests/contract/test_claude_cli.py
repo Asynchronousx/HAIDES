@@ -1,4 +1,4 @@
-"""Contract of `adapters.claude_cli`: every command line exactly, with its working
+"""Contract of `adapters.claude.cli`: every command line exactly, with its working
 directory. The real `claude` is never run: a stand-in named `claude` in a folder that is the whole PATH records each
 call and prints the fixture, or fails with a message and a code."""
 import asyncio                                                               # the adapter's coroutines
@@ -10,9 +10,10 @@ from pathlib import Path                                                     # f
 import pytest                                                                # parametrised cases
 
 from ade.adapters import _process                                            # the background drains
-from ade.adapters import claude_cli as cli_module                            # its bounds, patched per test
-from ade.adapters.claude_cli import ClaudeCli, CliError, CommandLine, ListShapeError  # under test
+from ade.adapters.claude import cli as cli_module                            # its bounds, patched per test
+from ade.adapters.claude.cli import ClaudeCli                                # under test
 from ade.adapters.env import Env                                             # a made-up environment
+from ade.model.command_line import CliError, CommandLine, ListShapeError     # a line; its two failures
 from ade.model.settings import LAUNCH_SETTINGS                               # the inline launch settings
 from tests.contract.standins import calls, gone, standin, wait_until         # stand-in programs
 from tests.fakes.claude_cli import FIXTURE, FakeClaudeCli                    # the fake, same lines

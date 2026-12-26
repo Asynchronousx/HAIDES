@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import asyncio                                                               # the bring runs in a task
 
-from ade.adapters.claude_cli import CliError, CliResult, CommandLine         # a list that cannot be read
+from ade.model.command_line import CliError, CliResult, CommandLine          # a list that cannot be read
 from ade.usecases.commands.table import PAGE_CALLER                          # the page's caller
 from ade.usecases.wake import Wake                                           # the use case, built over the rig's parts
 from tests.usecases.rig import Rig, entry, interactive                       # the real wiring over the fakes

@@ -1,5 +1,5 @@
-"""Contract of `adapters.transcript_reader`, only inside `tmp_path`: a made-up config directory laid out as Claude
-Code 2.1.322 lays it out. The fake answers the same assertions from memory.
+"""Contract of `adapters.claude.transcript_reader`, only inside `tmp_path`: a made-up config directory laid out as
+Claude Code 2.1.322 lays it out. The fake answers the same assertions from memory.
 
 `read_from` returns at most one piece (`TRANSCRIPT_PIECE_BYTES`), never the whole rest of a file; a caller that
 wants the end reads again."""
@@ -10,8 +10,8 @@ from pathlib import Path                                                     # f
 
 import pytest                                                                # parametrised sides
 
+from ade.adapters.claude.transcript_reader import TranscriptReader           # under test
 from ade.adapters.env import Env                                             # a made-up environment
-from ade.adapters.transcript_reader import TranscriptReader                  # under test
 from ade.model.settings import TRANSCRIPT_PIECE_BYTES                        # one read's bound: 8 MiB
 from tests.fakes.transcript_reader import FakeTranscriptReader               # the same contract, in memory
 

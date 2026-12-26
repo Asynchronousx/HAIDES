@@ -196,6 +196,15 @@ def test_no_session_selected_and_no_opener_are_said():
         run(bare.open_default("a.py"))
 
 
+@pytest.mark.parametrize("name", ["a.exe", "a.JAR", "a.desktop", "a.txt.AppImage", "dir/a.msi"])
+def test_a_program_is_opened_by_nobody_on_any_system(name):
+    """Would catch: a program handed to another one that runs it (an archive of Java, one of another system)."""
+    _rig, acts, files, app = acts_rig(name)                                  # it is there, a plain file
+    with pytest.raises(ValueError, match="is of a kind that can start a program, and none is started from here"):
+        run(acts.open_default(name))                                         # refused
+    assert app.opened == [] and run(acts.reveal(name))["shown"] == "item"    # its place is shown all the same
+
+
 def test_a_session_below_the_checkouts_top_uses_the_checkout_path():
     """Row in `billing/`: the path the row carries (`billing/x.py`) is the checkout's, never joined to the folder
     again. Would catch: `<checkout>/billing/billing/x.py`."""
@@ -205,19 +214,32 @@ def test_a_session_below_the_checkouts_top_uses_the_checkout_path():
     assert app.opened == [f"{ROOT}/billing/x.py"]                            # the same file
 
 
+def test_a_row_is_left_to_the_window_that_asks_where_a_file_manager_stays_behind():
+    """The same way as a clicked path's (`show_in_folder`), with this act's own words for a refusal. Would catch: one of
+    the ways to ask for the file manager that still opens it behind the app."""
+    _rig, acts, files, _app = acts_rig("src/app.py")
+    files.behind = True                                                      # the third host's desktop
+    assert run(acts.reveal("src/app.py", window=True)) == {
+        "shown": "window", "target": "src/app.py", "problem": None, "path": f"{ROOT}/src/app.py"}
+    assert files.revealed == [] and run(acts.reveal("src/app.py"))["shown"] == "item"  # a browser asks: shown here
+    files.answer = FileManagerError("made up: on another computer")          # the adapter's own refusal
+    assert run(acts.reveal("src", window=True)) == {"shown": None, "target": "src", "problem": {
+        "kind": "file-manager", "message": "not shown: src: made up: on another computer", "raw": None}}
+
+
 def test_the_two_commands_are_declared_and_reached_through_the_table(tmp_path):
     """`reveal-file` is open and changes the view as `reveal-link` does; `open-default` is a person's, refused at
-    the control endpoint; both take one path. Would catch: a session starting the desktop's opener, or a command
-    the table does not reach."""
+    the control endpoint; both take one path, the first also who asks. Would catch: a session starting the desktop's
+    opener, or a command the table does not reach."""
     specs = {spec.name: spec for spec in SPECS}                              # the family's commands
     assert (specs["reveal-file"].kind, specs["reveal-file"].changes_view) == (Kind.OPEN, True)
     assert (specs["open-default"].kind, specs["open-default"].changes_view) == (Kind.PERSON, False)
     assert [(a.name, a.type) for a in specs["reveal-file"].args + specs["open-default"].args] == [
-        ("path", "path"), ("path", "path")]                                  # as `open-file` takes its own
+        ("path", "path"), ("window", "bool"), ("path", "path"), ("listed", "bool"), ("window", "bool")]  # the pane's
     rig = Rig(tmp_path)                                                      # the real wiring
     outside = Caller(Via.CONTROL, None, "a script")                          # a session's call
     assert asyncio.run(rig.table.call("open-default", {"path": "a.py"}, outside)) == {
-        "ok": False, "error": "open-default: a person's command, refused at the control endpoint"}
+        "ok": False, "error": "open-default: only the person does this, in HAIDES's window"}
     assert asyncio.run(rig.table.call("reveal-file", {"path": "/a.py"}, PAGE_CALLER)) == {
         "ok": False, "error": "reveal-file takes a path inside the selected session's checkout, not '/a.py'"}
     assert rig.file_manager.revealed == [] and rig.default_app.opened == []  # nothing shown, nothing opened

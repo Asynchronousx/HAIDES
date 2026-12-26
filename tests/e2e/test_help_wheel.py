@@ -1,7 +1,7 @@
 """The help's wheel (the person: «some small bugs into the help section: it doesnt scroll sometimes»), in headless
 Chrome on the fake app with the scene `alive` (its folder is on the fake disk), at zoom 110, in a 1920×1200 window and a 1280×800 one. A wheel turn
 over the keys list (it shows every key: nothing of its own to scroll) scrolls the help; over the commands list its
-own rows move first, and the help moves once that list is at its end; the new session's folder list, another list of
+own rows move first, and the help moves once that list is at its end; New session's list of folders, another list of
 `js/scroll`, still keeps every turn (only the help's two lists hand an unused turn on). No session is started.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_help_wheel.py [--shots DIR]
@@ -11,6 +11,7 @@ import json                                                                  # e
 
 import pytest                                                                # the `browser` marker
 
+from tests.e2e.new_session_page import press_line                            # a real press on a value
 from tests.e2e.pair_rig import run_pair, unfolded                            # the fake app, Chrome, the manager
 from tests.e2e.pane_page import command                                      # a command, as a click sends it
 from tests.e2e.test_window import until                                      # a page condition
@@ -42,7 +43,8 @@ async def commands_list(page) -> dict:
     await page.eval(f"{TO}({(await page.eval(PANEL))['max'] - 120})")       # the list in view, `#panel` not at its end
     await asyncio.sleep(0.3)                                                 # placed
     start, at, trace = (await page.eval(PANEL))["top"], await page.eval(f"{AT}('.panel-help .help-commands')"), []
-    for _ in range(90):                                                      # the list's rows, then the help (bounded)
+    rows = await page.eval("document.querySelectorAll('.panel-help .help-commands .help-row').length")  # one a turn
+    for _ in range(rows + 5):                                                # the list's rows, then the help (bounded)
         await page.wheel(at[0], at[1], 100)                                  # one turn
         await asyncio.sleep(0.1)                                             # its scroll
         trace.append([await page.eval(FIRST), (await page.eval(PANEL))["top"]])  # the list's first row, `#panel`
@@ -68,18 +70,20 @@ async def help_at(person, width: int, height: int) -> dict:
     await page.key("Escape")                                                 # the help closed
     await page.viewport(width, 420)                                          # a low window: the new panel scrolls
     await page.eval(OPEN.format(json.dumps("new")))                          # the new session's panel
-    await until(page, "!!document.querySelector('.panel-new .folders .list-body')")  # its folder list
+    await until(page, "!!document.querySelector('.panel-new .choice-fold')")  # drawn
+    await press_line(person, "in")                                           # its list of folders
+    await until(page, "!!document.querySelector('.folder-names .folder-name')")  # filled
     await asyncio.sleep(0.5)                                                 # laid out
     await page.eval(f"{TO}(0)")                                              # from the panel's top
-    await page.eval("(document.querySelector('.panel-new .folders').scrollIntoView({block: 'nearest', behavior: 'instant'}), 1)")
-    before, folders = (await page.eval(PANEL))["top"], await page.eval(f"{AT}('.panel-new .folders')")  # over its list
+    await page.eval("(document.querySelector('.folder-names').scrollIntoView({block: 'nearest', behavior: 'instant'}), 1)")
+    before, folders = (await page.eval(PANEL))["top"], await page.eval(f"{AT}('.folder-names .folder-name')")  # its first
     await turns(page, folders, 3)                                            # three turns
     over = (await page.eval(PANEL))["top"]                                   # the panel kept still
     await turns(page, await page.eval(BESIDE), 3)                            # beside the column
     seen["new"] = {"max": (await page.eval(PANEL))["max"], "before": before, "over_list": over, "at": folders,
-                   "rows": await page.eval("document.querySelectorAll('.panel-new .folders .list-body > *').length"),
+                   "rows": await page.eval("document.querySelectorAll('.folder-names .list-body > *').length"),
                    "beside": (await page.eval(PANEL))["top"]}                # where the panel went
-    await page.key("Escape")                                                 # closed
+    await page.key("Escape"); await page.key("Escape")                       # its list, then the panel
     return seen                                                              # for the assertions
 
 

@@ -7,8 +7,9 @@ import dataclasses                                                           # a
 import pytest                                                                # tables of cases
 
 from ade.model import session                                                # under test
+from ade.model.claude.entry import row_from_entry                            # a row as read
 from ade.model.search import matching_rows                                   # the filter's rule
-from ade.model.session import Group, row_from_entry                          # the groups; a row as read
+from ade.model.session import Group                                          # the groups
 from ade.model.state import row_state                                        # what a page draws
 
 DONE = {"state": "done", "status": "idle"}                                   # «your turn»

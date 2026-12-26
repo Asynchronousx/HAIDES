@@ -24,6 +24,8 @@ class FakeFsReader:
         self.dirs: set[str] = set()                                          # every folder
         self.links: dict[str, str] = {}                                      # path → target, as written
         self.programs: dict[int, str] = {}                                   # pid → its program, as its link writes it
+        self.elsewhere: set[str] = set()                                     # files whose text comes when it is read
+        self.fetched: list[str] = []                                         # each of them that was read, in order
         self._folder(self.root)                                              # the checkout and its parents
 
     def add_file(self, path: str, data: bytes | str = b"") -> str:
@@ -126,7 +128,13 @@ class FakeFsReader:
         real = self._real(path, strict=True)                                 # links followed
         if real in self.dirs:                                                # a folder holds no bytes
             raise IsADirectoryError(errno.EISDIR, "Is a directory", path)    # as the real one says
+        if real in self.elsewhere:                                           # its text comes now
+            self.elsewhere.remove(real), self.fetched.append(real)           # and stays
         return self.files[real][:max_bytes], len(self.files[real]) > max_bytes  # bounded
+
+    async def away(self, path: str) -> bool:
+        """Whether `path` is one of `elsewhere` (empty by default: no file is, as on the first host)."""
+        return self._abs(path) in self.elsewhere                             # nothing is fetched for it
 
     async def kind_of(self, path: str) -> str | None:
         """What the name itself is, its folders' links followed, its own not; None when nothing is there. `<folder>/.` is
@@ -138,7 +146,7 @@ class FakeFsReader:
             return None                                                      # nothing
         if name == ".":                                                      # seen from inside
             return DIR if place in self.dirs else None                       # only a folder is
-        place = posixpath.join(place, name)                                  # the name in it
+        place = self._down(place, name)                                      # the name in it
         return LINK if place in self.links else DIR if place in self.dirs else FILE if place in self.files else None
 
     async def resolve(self, path: str) -> str:
@@ -148,6 +156,10 @@ class FakeFsReader:
     async def resolve_shared(self, path: str) -> str:
         """The same; `Shifting` when a step of the way lies where each process sees its own, by the real reader's rule."""
         return self._real(path, strict=True, shared=True)                    # nothing of that is in memory
+
+    async def spelled(self, path: str) -> str:
+        """`path` as it is: a name has one spelling here, as on the first host."""
+        return path                                                          # nothing is asked
 
     async def program_of(self, pid: int, root: str = "/proc") -> str | None:
         """The program `programs` gives the pid (empty by default: no pid has one), or None; never the real `/proc`."""
@@ -165,6 +177,10 @@ class FakeFsReader:
                 break                                                        # done
             path = posixpath.dirname(path)                                   # its parent
 
+    def _down(self, folder: str, name: str) -> str:
+        """Where `name` is in `folder`: letter for letter (a disk that finds names otherwise gives its own)."""
+        return posixpath.join(folder, name)                                  # there or not
+
     def _real(self, path: str, strict: bool, hops: int = 0, shared: bool = False) -> str:
         """`os.path.realpath`: segment by segment, `..` after the links before it; with `strict`, the result
         must exist; with `shared`, no step may lie where each process sees its own."""
@@ -175,7 +191,7 @@ class FakeFsReader:
             if part == "..":                                                 # up from where the links led
                 current = posixpath.dirname(current)                         # the parent
                 continue                                                     # the next one
-            current = posixpath.join(current, part)                          # one step down
+            current = self._down(current, part)                              # one step down
             if shared and _shifting(current):                                # not what another program would find
                 raise Shifting(errno.EACCES, "another place for each process", path)  # as the real one says
             if current in self.links:                                        # a link: follow it

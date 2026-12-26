@@ -23,12 +23,14 @@ from __future__ import annotations
 import asyncio                                                               # the adapters' calls run in a thread
 import posixpath                                                             # a path as the terminal shows it
 from pathlib import Path                                                     # what the file manager is given
-from typing import TypedDict                                                 # the answer's shape
+from typing import NotRequired, TypedDict                                                 # the answer's shape
 
 from ade.adapters.browser import Browser, BrowserError                       # the one way an address is opened
 from ade.adapters.file_manager import FileManager, FileManagerError          # the one way a folder is shown
+from ade.model.path_form import inner, join                                 # a path's written forms
 from ade.model.paths import OutsideRoot, clean_clicked, nested_path, outside_path  # the clicked string's rules
 from ade.model.session import Row                                            # a session
+from ade.model.session_name import shown_name                                # what a session is called
 from ade.model.state import Problem                                          # what the page receives
 from ade.usecases.changes import Changes                                     # confinement to the checkout
 from ade.usecases.filepane import open_in_pane                               # the file pane's one rule
@@ -45,11 +47,13 @@ class LinkAnswer(TypedDict):
 
 
 class RevealAnswer(TypedDict):
-    """The answer of `reveal-link`: how it was shown (`item`, selected in its folder; `folder`, the folder alone; None
-    when nothing could be started), the checkout-relative path or, outside it, the absolute one, and the problem."""
+    """The answer of `reveal-link`: how it was shown (`item`, selected in its folder; `folder`, the folder alone; `window`,
+    left to the window that asked, which shows `path`; None when nothing could be started), the checkout-relative path
+    or, outside it, the absolute one, and the problem."""
     shown: str | None
     target: str
     problem: Problem | None
+    path: NotRequired[str]                                                   # absolute, with `window` alone
 
 
 class LinkSeen(TypedDict):
@@ -62,6 +66,21 @@ class LinkSeen(TypedDict):
 
 class _Missing(ValueError):
     """A path refused because it is not there (the words are `open-link`'s)."""
+
+
+async def show_in_folder(files: FileManager, full: str, target: str, window: bool, said: str = "") -> RevealAnswer:
+    """The absolute path `full` shown in its folder, answered as `target`. `window`: the app's own window asks, and can
+    show it too; it is left to it where the file manager stays behind otherwise (`FileManager.for_window`). An error
+    of the file manager is the answer's `Problem`, `said` before its words."""
+    path, own = Path(full), None                                             # what is shown; what the window is to show
+    try:                                                                     # both may look at a disk: off the loop
+        own = await asyncio.to_thread(files.for_window, path) if window else None
+        shown = "window" if own else await asyncio.to_thread(files.reveal, path)  # bounded
+    except FileManagerError as error:                                        # nothing could be started
+        problem = Problem(kind="file-manager", message=f"{said}{error}", raw=None)  # said, not hidden
+        return RevealAnswer(shown=None, target=target, problem=problem)      # nothing was shown
+    answer = RevealAnswer(shown=shown, target=target, problem=None)          # `item`, `folder` or `window`
+    return RevealAnswer(**answer, path=own) if own else answer               # the path for that window alone
 
 
 class _Elsewhere(ValueError):
@@ -86,18 +105,19 @@ class Links:
         """Open the clicked string: a path inside the selected session's checkout in the file pane, an `http` or
         `https` address in the browser. Anything else is refused with why (`ValueError`); a path with no session
         selected is refused (`LookupError`)."""
-        clicked = clean_clicked(text)                                        # a path, an address, or nothing
+        clicked = clean_clicked(text, self._hub.host)                        # a path, an address, or nothing
         if clicked is None:                                                  # a word, another scheme, a space inside
             raise ValueError(f"not opened: {text!r} is neither a path nor an http or https address")
         if clicked.kind == "url":                                            # an address
             return await self._browse(clicked.value)                         # the browser, and nothing else
         return self._show((await self._confined(clicked.value))[1])          # the file pane; outside: refused
 
-    async def reveal_clicked(self, text: str) -> RevealAnswer:
+    async def reveal_clicked(self, text: str, window: bool = False) -> RevealAnswer:
         """Show the clicked path selected in its folder: a path inside the selected session's checkout, read as
         `open_clicked` reads it, or a path outside it that exists. An address, anything else, a path that is not
-        there are refused with why (`ValueError`); a path with no session selected (`LookupError`)."""
-        clicked = clean_clicked(text)                                        # a path, an address, or nothing
+        there are refused with why (`ValueError`); a path with no session selected (`LookupError`). `window`: as in
+        `show_in_folder`."""
+        clicked = clean_clicked(text, self._hub.host)                        # a path, an address, or nothing
         if clicked is None:                                                  # a word, another scheme, a space inside
             raise ValueError(f"not shown: {text!r} is neither a path nor an http or https address")
         if clicked.kind == "url":                                            # an address has no folder
@@ -107,15 +127,15 @@ class Links:
         except _Elsewhere as error:                                          # outside the checkout
             if not await asyncio.to_thread(self._files.exists, Path(error.path)):  # one `lstat`
                 raise ValueError(f"not shown: {clicked.value}: No such file or directory") from None
-            return await self._reveal(error.path, error.path)                # shown by its absolute path
+            return await show_in_folder(self._files, error.path, error.path, window)  # by its absolute path
         root = await self._changes.root(row)                                 # the checkout, links resolved
-        return await self._reveal(posixpath.join(root, relative), relative)  # absolute for the file manager
+        return await show_in_folder(self._files, posixpath.join(root, relative), relative, window)  # absolute there
 
     async def would_open(self, text: str) -> LinkSeen | None:
         """What a click on `text` would do, with the same check (`clean_clicked`, then `_confined` for a path) and
         nothing opened: the page underlines a candidate only then. None where both `open_clicked` and
         `reveal_clicked` would refuse it."""
-        clicked = clean_clicked(text)                                        # a path, an address, or nothing
+        clicked = clean_clicked(text, self._hub.host)                        # a path, an address, or nothing
         if clicked is None:                                                  # a word, another scheme, a space inside
             return None                                                      # nothing to open
         if clicked.kind == "url":                                            # an address
@@ -137,15 +157,6 @@ class Links:
             return LinkAnswer(opened=None, target=url, problem=problem)      # nothing was opened
         return LinkAnswer(opened="browser", target=url, problem=None)        # asked for
 
-    async def _reveal(self, full: str, target: str) -> RevealAnswer:
-        """Hand the absolute path to `FileManager.reveal` (bounded, blocking: in a thread); its error as a `Problem`."""
-        try:
-            shown = await asyncio.to_thread(self._files.reveal, Path(full))  # off the loop
-        except FileManagerError as error:                                    # nothing could be started
-            problem = Problem(kind="file-manager", message=str(error), raw=None)  # said, not hidden
-            return RevealAnswer(shown=None, target=target, problem=problem)  # nothing was shown
-        return RevealAnswer(shown=shown, target=target, problem=None)        # `item` or `folder`
-
     async def _confined(self, path: str, verb: str = "opened") -> tuple[Row, str]:
         """The selected session's row and `path` relative to its checkout, after every link is followed; refused
         (in words naming `verb`) when no session is selected, when it leaves the checkout (`_Elsewhere`, carrying
@@ -161,7 +172,7 @@ class Links:
         except _Missing as missing:                                          # not there
             if path.startswith("~/"):                                        # the home's form
                 return row, await self._from_home(row, path, verb, missing)  # the home's reading, alone
-            folded = nested_path(path)                                       # a plain relative path, folded
+            folded = nested_path(path, self._hub.host)                       # a plain relative path, folded
             if folded is None:                                               # absolute, climbing, another `~`
                 raise                                                        # refused as today
             return row, await self._from_folders(row, folded, path, verb, missing)  # one folder down, alone
@@ -170,7 +181,8 @@ class Links:
         """`~/…` read from the home folder: inside the checkout and there, its relative path; outside it,
         `_Elsewhere` with the first refusal's words; anything else, the first refusal unchanged."""
         try:
-            return await self._inside(row, posixpath.join(self._files.home, path[2:]), path, verb)  # once more
+            full = join(self._home(), path[2:], host=self._hub.host)         # under the home folder
+            return await self._inside(row, full, path, verb)                 # once more
         except _Elsewhere as error:                                          # outside: perhaps shown
             raise _Elsewhere(str(missing), error.path) from missing          # said as before
         except ValueError:                                                   # not there in the home either
@@ -198,10 +210,10 @@ class Links:
         `said`, the path as the screen wrote it."""
         folder = self._changes.shown_folder(row)                             # the session's folder, or the worktree
         try:
-            relative = await self._changes.confine(row, posixpath.join(folder, path))  # links followed
+            relative = await self._changes.confine(row, join(folder, path, host=self._hub.host))  # links followed
         except OutsideRoot as error:                                         # a path or a link that leaves it
-            where = f"the checkout of {row.name or row.key}" if folder == row.cwd else f"the worktree shown, {folder}"
-            elsewhere = outside_path(folder, path, self._files.home)         # the absolute path as written
+            where = f"the checkout of {shown_name(row)}" if folder == row.cwd else f"the worktree shown, {folder}"
+            elsewhere = outside_path(folder, path, self._home(), self._hub.host)  # the absolute path as written
             words = f"not {verb}: {said} lies outside {where}"               # today's words
             raise (ValueError(words) if elsewhere is None else _Elsewhere(words, elsewhere)) from error
         except FileNotFoundError as error:                                   # not there
@@ -213,6 +225,10 @@ class Links:
         if not await self._changes.on_disk(row, relative):                   # confined, but not there
             raise _Missing(f"not {verb}: {said}: No such file or directory")  # as the screen showed it
         return relative                                                      # inside, relative to the checkout
+
+    def _home(self) -> str:
+        """The home folder, as the file manager was given it."""
+        return inner(self._files.home, self._hub.host)                       # in the one form of a path
 
     def _show(self, relative: str) -> LinkAnswer:
         """The file pane shows the file, as `open-file` does (`usecases.filepane`, the one rule of its mode)."""

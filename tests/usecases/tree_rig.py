@@ -9,8 +9,9 @@ import errno                                                                 # a
 
 from ade.adapters.git_reader import GitResult, _argv                         # a git answer; the real refusal
 from ade.model.changes import FileEntry, Status                              # what a test says has changed
+from ade.model.claude.entry import row_from_entry                            # an entry → a row
 from ade.model.paths import relative_to_root                                 # a folder's place under its checkout
-from ade.model.session import Row, row_from_entry                            # an entry → a row
+from ade.model.session import Row                                            # a session
 from ade.model.view import select                                            # the shared selection
 from ade.usecases.changes import Changes                                     # the real one
 from ade.usecases.transcripts import Transcripts                             # the touched paths C's code reads
@@ -26,6 +27,7 @@ from tests.fakes.settings_store import FakeSettingsStore                     # i
 from tests.fakes.transcript_reader import FakeTranscriptReader               # no transcript: nothing touched
 from tests.usecases.changes_rig import (NUMSTAT, REV_PARSE, STATUS, located, ordinary, status,  # git's lines
                                         untracked)                           # and its records, as C's code reads them
+from tests.usecases.history_rig import over                                  # Claude Code's history over a reader
 from tests.usecases.rig import entry                                         # made-up entries
 
 ROOT = "/home/user/project-1"                                                # the made-up checkout of the rows
@@ -46,6 +48,7 @@ class CheckoutGit(FakeGitReader):
         self.entries: list[FileEntry] = []                                   # the changed files, in git's order
         self.records: list[bytes] = []                                       # raw records after them
         self.ahead: int | None = None                                        # no upstream
+        self.head = b"main"                                                  # the branch, or `(detached)`
 
     async def run(self, cwd: str, subcommand: str, *args: str) -> GitResult:
         """`rev-parse`, `status` and `--numstat` as C's code runs them; anything else as the fake answers it."""
@@ -58,7 +61,7 @@ class CheckoutGit(FakeGitReader):
         if line == STATUS:                                                   # every change, then the raw records
             changed = [_RECORDS[e.status](e.path.encode()) for e in self.entries]  # porcelain v2
             upstream = [] if self.ahead is None else [b"# branch.upstream origin/main", f"# branch.ab +{self.ahead} -0".encode()]
-            return GitResult(0, status(*upstream, *changed, *self.records), "", False)  # on `main`
+            return GitResult(0, status(*upstream, *changed, *self.records, branch=self.head), "", False)
         if line == NUMSTAT:                                                  # the tracked files' numbers
             return GitResult(0, b"".join(f"{e.counts.added}\t{e.counts.removed}\t{e.path}\0".encode()
                                          for e in self.entries if e.counts and e.status is not Status.UNTRACKED), "", False)
@@ -73,7 +76,7 @@ class CountingFs(FakeFsReader):
         """An empty checkout at `root`."""
         super().__init__(root)                                               # the fake disk
         self.listed: list[str] = []                                          # `list_dir` paths, in order
-        self.read: list[tuple[str, int]] = []                                # `read_text` (path, max_bytes)
+        self.read: list[tuple[str, int]] = []                                # `read_text`, `read_bytes` (path, max_bytes)
         self.looked: list[tuple[str, str]] = []                              # `folders_holding` (folder, path)
         self.refused: set[str] = set()                                       # absolute paths the system will not read
 
@@ -89,10 +92,19 @@ class CountingFs(FakeFsReader):
 
     async def read_text(self, path: str, max_bytes: int):
         """Recorded, then read by the fake."""
-        self.read.append((path, max_bytes))                                  # which file, with which cap
+        self._asked(path, max_bytes)                                         # which file, with which cap
+        return await super().read_text(path, max_bytes)                      # the fake's answer
+
+    async def read_bytes(self, path: str, max_bytes: int):
+        """Recorded, then read by the fake."""
+        self._asked(path, max_bytes)                                         # which file, with which cap
+        return await super().read_bytes(path, max_bytes)                     # the fake's answer
+
+    def _asked(self, path: str, max_bytes: int) -> None:
+        """One read recorded, or refused as the system refuses it."""
+        self.read.append((path, max_bytes))                                  # in order
         if path in self.refused:                                             # not permitted, as the system says it
             raise PermissionError(errno.EACCES, "Permission denied", path)   # its number, words and absolute path
-        return await super().read_text(path, max_bytes)                      # the fake's answer
 
     def remove(self, path: str) -> None:
         """A file or an empty folder gone from disk (relative to the root, or absolute)."""
@@ -125,7 +137,7 @@ class TreeRig:
         clock = FakeClock()                                                  # stands still
         self.hub = ViewHub(clock, FakeSettingsStore(), self.log)             # the real hub
         self.pushes = Pushes(self.hub)                                       # what a page would get
-        transcripts = Transcripts(FakeTranscriptReader(), self.hub, self.log)  # no conversation: nothing touched
+        transcripts = Transcripts(over(FakeTranscriptReader()), self.hub, self.log)  # no conversation: nothing touched
         self.changes = Changes(self.git, self.fs, FakeFsWatch(), transcripts, clock, self.hub, self.log)  # C's own
         self.tree = Tree(self.fs, self.highlighter, self.changes, self.hub, self.log)  # under test
 

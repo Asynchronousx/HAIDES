@@ -1,0 +1,96 @@
+/* groups.css — the sheet of the groups in the session list (js/group_line, js/group_name): a group's line, the step its
+   sessions stand to the right, the thin line at their left, the free step that ends them, the field of a name. Every
+   colour a role variable, every length a measure of `model/scale`. What is in the accent, and what
+   the pointer changes, is the accent's sheet's. */
+
+/* Where the levels stand. By CLI (its headings have a sign) the arrows' column is 20 px in place of 28: a CLI's sign
+   stands at 32, its word at 56. Its loose sessions begin under the sign (`--names`, which `… n more` and what the
+   filter offers read too), and so does the arrow of a group there (`--in`), its name one column further, at 52. Only
+   the sessions of a group are stepped in: under its name there, half a step past it in the one list (`--step`). */
+#sessions { --step: var(--s14); }
+#sessions:has(.list-body .group-sign .cli-sign) { --arrow: var(--s20); --in: var(--s20); --step: 0px;
+  --names: calc(var(--s12) + var(--arrow)); }
+#sessions:has(.list-body .group-sign .cli-sign) .group-line:not(:has(.group-sign)) {
+  padding-left: calc(var(--s12) + var(--in)); }
+
+/* The line: a row's name with nothing under it. The chevron on the rows' left edge, in the signs' column (the 4 px are
+   the icon's own margin inside its box). The name gives way, never the count nor «needs you». */
+#sessions .group-line {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-width: 0;
+  padding: var(--s6) var(--s12);
+  white-space: nowrap;
+  cursor: pointer;
+}
+#sessions .group-mark { display: flex; flex: 0 0 var(--arrow, var(--s28)); color: var(--dim); }
+#sessions .group-mark .icon { margin-left: calc(-1 * var(--s4)); }
+#sessions .group-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+#sessions .group-line.front .group-name { color: var(--text); font-weight: var(--weight-strong); }
+#sessions .group-count { flex: none; margin-left: var(--s8); color: var(--dim); }
+#sessions .group-need { flex: none; margin-left: var(--s8); color: var(--orange); }
+#sessions :is(.group-count, .group-need):empty, #sessions .group-line .dot:empty { display: none; }
+#sessions .group-line .dot { flex: none; margin-left: var(--s8); font-size: 1.25em; }
+/* No room for the names beside «needs you» (js/group_line `fit`): its dot says it, in the same orange. */
+#sessions .group-line.tight .group-need { display: none; }
+#sessions .group-line > .spacer { flex-basis: 0; }  /* the dot keeps its own distance: all the rest is the name's */
+
+/* The arrows stand on it (js/line_stop): the band a pointer gives a row (accent.css), across the whole bar. */
+#sessions .group-line.stop { background: var(--row-hover); box-shadow: 0 0 0 100vmax var(--row-hover);
+  clip-path: inset(0 -100vmax); }
+
+/* The words of the line on one baseline, and the chevron and a CLI's sign on the middle of their capitals, in any font
+   at any size: a drawing of 16 px stands on the baseline by its foot and moves down by half of what it is taller than a
+   capital (`1cap`, the font's own), by whole pixels of the screen (`--pixel`, js/cells): by a part of one its edges
+   were soft on a Mac. A CLI's sign, and a chevron drawn as a thin line, go by their ink, which stands half a pixel above
+   the middle of the box where one of the two is an odd number of them (`--over`, js/cells). The box takes no part in
+   the line's height (the margin). A letter in a sign's place stands on the baseline with the words. */
+#sessions .group-line > :is(.group-mark, .group-sign, .group-name, .group-count, .group-need) {
+  align-self: baseline; }
+#sessions .group-line > :is(.group-mark, .group-sign) { margin-top: calc(-1 * var(--s8)); }
+#sessions .group-mark .cells:not(.lined) { translate: 0 round((var(--icon) - 1cap) / 2, var(--pixel, 1px)); }
+#sessions :is(.group-sign .cells, .group-mark .lined) { translate: 0 round((round(down, var(--icon) + 0.02px,
+  var(--pixel, 1px)) - 1cap) / 2 + var(--over, 0) * var(--pixel, 1px), var(--pixel, 1px)); }
+
+/* A CLI's heading (js/heading): its sign, 16 px, and one word: the CLI's name, or its account's own where the CLI has
+   several, in every width the same. */
+#sessions .group-sign { display: flex; flex: none; margin-right: calc(var(--s24) - var(--s16)); color: var(--text); }
+#sessions .group-sign .cli-sign { width: var(--s16); height: var(--s16); line-height: var(--s16); color: inherit; }
+
+/* A narrowed list: the name a word over the rows found, dim, and nothing to press. */
+#sessions .group-line.plain { cursor: default; }
+#sessions .group-line.plain .group-mark { visibility: hidden; }
+#sessions .group-line.plain :is(.group-name, .group-sign) { color: var(--dim); }
+
+/* Its sessions: a step in, from the group's name or past it, the ground of the selected one across the whole bar. The
+   line at their left is each row's own piece of it; the last one's stops where its words do. */
+#sessions .row.in-group {
+  padding-left: calc(var(--s12) + var(--in, 0px) + var(--arrow, var(--s28)) + var(--step)); }
+#sessions .row.in-group::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--s12) + var(--in, 0px) + 3px);
+  width: 1px;
+  background: var(--line);
+  pointer-events: none;
+}
+#sessions .row.in-group:has(+ .group-end)::after { bottom: var(--s8); }
+#sessions .group-end { flex: none; height: var(--s8); }
+
+/* The field of a name, where the name stands: its words do not move by a pixel. The count stays at its right. */
+#sessions .group-name:has(.group-field) { flex: 1 1 auto; overflow: visible; }
+#sessions .group-field {
+  box-sizing: border-box;
+  width: calc(100% + var(--s6));
+  height: var(--line-height);
+  margin: 0 0 0 calc(-1 * var(--s6));
+  padding: 0 var(--s6);
+  border: none;
+  background: var(--ground);
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}

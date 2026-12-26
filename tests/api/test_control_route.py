@@ -47,15 +47,14 @@ def test_the_token_opens_the_table_and_nothing_else(tmp_path):
 
 
 def test_a_persons_command_is_refused_there_by_the_table(tmp_path):
-    # Catches: the keys switch or a bounding setting reachable by a caller through the real route.
+    # Catches: a delete or a bounding setting reachable by a caller through the real route.
     async def body():
         async with served(tmp_path) as (backend, client):
             bearer = {"Authorization": f"Bearer {backend.access.token}"}     # the right token
-            switched = await client.post(ROUTE, headers=bearer, json={"command": "keys-switch", "args": {"on": True}})
+            deleted = await client.post(ROUTE, headers=bearer, json={"command": "delete", "args": {"session": "x"}})
             setting = await client.post(ROUTE, headers=bearer, json={"command": "setting",
                                                                      "args": {"name": "cap", "value": "9"}})
-            return await switched.json(), await setting.json(), backend.hub.state()["driving"]["keys_on"]
-    switched, setting, keys_on = asyncio.run(body())
-    assert switched == {"ok": False, "error": "keys-switch: a person's command, refused at the control endpoint"}
-    assert setting == {"ok": False, "error": "setting: a person's command, refused at the control endpoint"}
-    assert keys_on is False                                                  # the switch never moved
+            return await deleted.json(), await setting.json()
+    deleted, setting = asyncio.run(body())
+    assert deleted == {"ok": False, "error": "delete: only the person does this, in HAIDES's window"}
+    assert setting == {"ok": False, "error": "setting: only the person does this, in HAIDES's window"}

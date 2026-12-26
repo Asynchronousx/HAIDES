@@ -17,9 +17,9 @@ from tests.e2e.test_settings import click, scene_app                         # a
 from tests.e2e.test_window import until                                      # a page condition
 
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
-SETTINGS = ("settings.json holds a refused value, the default settings apply: size: must be from 9 to 24, not 99. "
+SETTINGS = ("settings.json: 1 setting was left out, every other one is as you set it: size: must be from 9 to 24, not 99. "
             "A change keeps the file as found beside it, as settings.json.refused-<time>")  # and what a change does
-KEYS = "keys.json is refused, the default key map applies: "                 # the key map's message begins so
+KEYS = "keys.json is refused, the default key map applies: "                 # it names no way back to the list
 TOP = "[...document.querySelectorAll('.settings-problems .problem')].map((e) => e.innerText)"  # the panel's top
 
 
@@ -29,7 +29,7 @@ async def checks(person) -> dict:
     seen["said"] = await until(page, "document.querySelector('#keymenu .said').innerText")  # once, after the start
     await person.key("q", CTRL)                                              # the manager: the key menu shown
     await until(page, "!document.getElementById('keymenu').hidden")          # unfolded
-    await click(person, ".menu-settings")                                    # the key menu's button
+    await click(person, ".tb-settings")                                    # the key menu's button
     seen["top"] = await until(page, f"(() => {{ const t = {TOP}; return t.length && t; }})()")  # at the panel's top
     seen["first"] = await page.eval("document.querySelector('.panel-settings').firstElementChild.className")
     await person.shot("settings-problems-01")
@@ -59,7 +59,7 @@ def test_problems_are_said_once_and_shown_while_they_last(tmp_path, request):
             app.send_signal(signal.SIGTERM)                                  # the fake app ends
             assert await asyncio.wait_for(app.wait(), 10) == 0               # cleanly
     seen = asyncio.run(body())                                               # one run
-    assert seen["said"].startswith(SETTINGS + " · " + KEYS)                  # both, in one line
+    assert seen["said"].startswith(SETTINGS + "; " + KEYS)                  # both, in one line
     assert seen["top"][0] == SETTINGS and seen["top"][1].startswith(KEYS)    # each on its line
     assert seen["first"] == "settings-problems"                              # at the panel's top
     assert seen["after"][0].startswith(KEYS) and seen["again"] == ""         # the file written whole; said once

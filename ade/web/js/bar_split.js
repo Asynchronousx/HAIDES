@@ -1,13 +1,13 @@
-// The left bar's split between its three sections, Sessions, Files and Artifacts (the person's words: «adaptive resize
-// on the sessions/files because having blank space seems weird … the three should balance occupying 1/3 of the bar
-// screen as they grow and should be other than toggable, resizable»). The page's own layout, like a scroll: no command
+// The left bar's split between its two sections, Sessions and Files (the person's words: «adaptive resize on the
+// sessions/files because having blank space seems weird … should be other than toggable, resizable»; each half of the
+// bar as they grow). The page's own layout, like a scroll: no command
 // and no state of the backend.
 // The balance: each section takes the height its content needs (its head, what stands above its list, every row);
 // while they need more than the bar has, each gets an equal share, and the room one leaves unused goes to the others in
 // equal shares. A section whose list is not drawn (folded by its label, or with nothing to list) keeps its head alone.
 // What room is left when every section fits goes to the last open section (the lowest one whose list is drawn), its
-// rows at its top: a section with its head alone after it stands at the bar's bottom, at a fixed place, and one before
-// it where it stands; with no open section the room stays under the last one. The section given that room has a box
+// rows at its top: Files with its head alone stands at the bar's bottom, at a fixed place, and Sessions with its head
+// alone at the top; with no open section the room stays under the last one. The section given that room has a box
 // taller than its rows: its need is then read from its rows, never from its box, until a measure sizes it to no more
 // than its need; hidden meanwhile, it keeps that box, and its rows are still what is read when it is shown again (its
 // box read then would take the room it once held for its need). Sizes are whole pixels.
@@ -17,11 +17,12 @@
 // unfold takes it back; a section shown or hidden, a list opened that was closed at the drag, a reload, and a double
 // press on a divider give the balance back. A divider next to a section whose list is not drawn does not drag. The split is measured again at the next frame after anything in the bar changed (rows,
 // a fold, a section shown or hidden), after every push, and when the bar's size changes.
+import { write } from "./aria.js";                                   // what a reader is told
 import { subscribe } from "./store.js";                              // every push: a measure, at the next frame
 
-const IDS = ["sessions", "files", "artifacts"];                      // the sections, top to bottom
-const LIST = ":scope > .rows, :scope > .tree, :scope > .pages";       // a section's list region
-const dividers = [];                                                 // the line above Files, the line above Artifacts
+const IDS = ["sessions", "files"];                                   // the sections, top to bottom
+const LIST = ":scope > .rows, :scope > .tree";                        // a section's list region
+const dividers = [];                                                 // the line above Files
 let bar = null;                                                      // `#bar`
 let held = null;                                                     // {key, weights}: a dragged split; null: the balance
 let drag = null;                                                     // the drag under way
@@ -31,11 +32,11 @@ const roomy = new Set();                                             // the sect
 
 /**
  * Put the dividers between the bar's sections and start following what changes the split, once.
- * @param {HTMLElement} el the bar (`#bar`), its three sections already mounted
+ * @param {HTMLElement} el the bar (`#bar`), its two sections already mounted
  */
 export function mount(el) {
   bar = el;                                                          // kept
-  for (const id of IDS.slice(1)) {                                   // a divider above Files and above Artifacts
+  for (const id of IDS.slice(1)) {                                   // a divider above Files
     const line = divider();                                          // its element and its listeners
     document.getElementById(id).before(line);                        // between the sections
     dividers.push(line);                                             // in order
@@ -131,13 +132,16 @@ function bottomOf(el) {
 }
 
 /**
- * The room the shown sections share: the bar's height less the dividers drawn, in whole pixels.
+ * The room the shown sections share: the height inside the bar's own padding (a peek has some above and below its
+ * sections, peek.css; the bar shown has none) less the dividers drawn, in whole pixels.
  * @param {object[]} shown the shown sections
  * @returns {number} px
  */
 function roomOf(shown) {
   const lines = dividers.filter((d) => !d.hidden).reduce((sum, d) => sum + d.getBoundingClientRect().height, 0);
-  return Math.max(0, Math.floor(bar.getBoundingClientRect().height - lines));  // the dividers take theirs first
+  const { paddingTop: above, paddingBottom: under } = getComputedStyle(bar);  // in px, at any zoom
+  const inner = bar.getBoundingClientRect().height - parseFloat(above) - parseFloat(under);  // where they may stand
+  return Math.max(0, Math.floor(inner - lines));                     // the dividers take theirs first
 }
 
 /**
@@ -250,8 +254,8 @@ function whole(px) {
 function divider() {
   const line = document.createElement("div");                        // the line between two sections
   line.className = "bar-divider";                                    // bar.css
-  line.setAttribute("role", "separator");                            // read as one
-  line.setAttribute("aria-orientation", "horizontal");               // between sections stacked
+  write(line, { role: "separator", "aria-orientation": "horizontal",  // read as one, between sections stacked
+    "aria-label": "Room between these two sections" });              // its name; the hint after it
   line.title = "Drag to move room between these two sections; a double press balances the bar again";  // its hint
   line.append(Object.assign(document.createElement("span"), { className: "grip" }));  // the grip
   line.addEventListener("pointerdown", (ev) => start(ev, line));     // a drag begins

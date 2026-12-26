@@ -1,0 +1,38 @@
+/* The session that leads the others: its sign, the control before help (js/lead) and the menu under it. */
+
+/* Cerberus (js/lead_sign), at an icon's height and as wide as he is drawn. His coat has the colour of what he stands in,
+   his ears are in the shade and his muzzles in the light, on a dark ground as on a light one; an eye shows the ground, and
+   is red and opens wider where a session leads (its whole sign is in the accent then: accent.css). 1.7 times as wide as
+   high holds every size that he is drawn in. As thin lines he has one ink, and his eyes are red the same way. */
+.lead-sign, .name:has(> .lead-sign) {
+  --lead-wide: round(down, calc(var(--sign, var(--icon)) * 1.7 + 0.02px), var(--pixel, 1px));
+}
+.icon.cells.lead-sign {
+  --sign-wide: var(--lead-wide);  /* cells.css gives it as his width */
+  flex: none;
+}
+/* In the filter's offer he ends where the icons over and under him end, so that every line's words begin at one place. */
+.filter-folder .name:has(> .lead-sign) { margin-left: calc(var(--icon) - var(--lead-wide)); }
+.lead-sign [class="cells-#"] { fill: currentColor; }  /* his coat: the whole accent where he leads, on a light ground too */
+.lead-sign .cells-s { fill: light-dark(color-mix(in srgb, currentColor 60%, var(--text)), color-mix(in srgb, currentColor 54%, var(--ground))); }
+.lead-sign .cells-l { fill: light-dark(color-mix(in srgb, currentColor 70%, var(--ground)), color-mix(in srgb, currentColor 30%, var(--text))); }
+.lead-sign .cells-e { fill: none; }
+.lead-sign.leads :is(.cells-e, .cells-b) { fill: var(--red); }  /* and wider: the shape tells it too */
+.lead-sign.leads .lines-eye { stroke: var(--red); }
+.tb-lead { display: contents; }  /* the top bar's place for it: no box, so no step of the group's */
+.tb-lead > .ctl { flex: none; }  /* never squeezed in a narrow window, as its neighbours */
+
+/* Its menu: a name is cut so that how its session stands is always whole; what is asked is orange, the orders left are
+   words and no line to press. */
+.popup-menu.lead {
+  max-width: min(calc(var(--column) * 0.7), calc(100vw - 2 * var(--s12)));
+  max-height: calc(100vh - 2 * var(--s12));
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.popup-menu.lead .popup-line.asks, .popup-menu.lead .lead-state.orange { color: var(--orange); }
+.popup-menu.lead .popup-end { padding-left: var(--s8); }
+.popup-menu.lead .lead-state:not(.orange), .popup-menu.lead .popup-plain { color: var(--dim); }
+.popup-menu.lead .popup-plain { padding: var(--s6) var(--s14); cursor: default; white-space: nowrap; }
+/* While nobody may lead yet (js/lead_first): what it means, a sentence on as many lines as it needs. */
+.popup-menu.lead.means .popup-plain { white-space: normal; }

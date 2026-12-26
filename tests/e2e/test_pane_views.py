@@ -46,7 +46,7 @@ async def login_cancelled(person, _app) -> dict:
     await until(page, attached_to(ONE), 15.0)                                # attached
     await page.eval(RECORD)                                                  # every command's name from now on
     await opened(person, "Not signed in")                                    # the icon, a real press: read once
-    await press_line(person, "Sign in…")                                     # the menu's line, a real press
+    await press_line(person, "sign in")                                     # the menu's line, a real press
     await until(page, LOGIN, 15.0)                                           # the login in the pane
     await settle(0.5)                                                        # drawn
     seen["while"] = {"lit": await page.eval(LIT), "selected": await page.eval(SELECTED),

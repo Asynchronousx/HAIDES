@@ -146,3 +146,13 @@ def test_a_first_pick_of_another_row_leaves_the_wings_hidden():
     assert (view.fold(back).wings, view.fold(back).file) == (BAR, "src/a.py")  # the fold brings both
     new = view.select(started, C)                                            # a new session first
     assert (new.wings, centre(new)) == (frozenset(), (Tab.SESSION, None, False, True))  # hidden; its default
+
+
+def test_what_is_kept_of_a_row_goes_along_to_the_one_that_takes_its_place():
+    # Catches: a session that went to another account while its person looked at another row, back without its open file.
+    v = view.select(left_on_a(), B)
+    kept = [(key, what) for key, what in v.centres]
+    assert [key for key, _ in kept] == [A]
+    after = view.follow_kept(v, A, "work/c")
+    assert after.centres == (("work/c", kept[0][1]),) and after.selected == B
+    assert centre(view.select(after, "work/c")) == centre(left_on_a())       # as it was left

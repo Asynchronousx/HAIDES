@@ -1,11 +1,10 @@
-/* The shell's drawer (`js/shell` draws it, `js/layout` drags its top edge): under the
-   shown tab's content in the pane's column, a 1 px line in `line` on top with a grip at its middle, then one head line
-   (`js/shell_pair`: the «+», each shell's «✕»), then one shell over its whole width or two side by side with a 1 px
-   `line` rule between them; no title, no frame, no tab; each widget on the palette's ground inside the pane's margin,
-   as the terminal's. Its height is the person's (`--shell-height`, set by `js/shell` from `view.widths.shell`) or
-   35 % of the pane, at least six lines of text under the head, at most 70 %. Not drawn under an open panel nor with a
-   file in the centre's place (the pane itself is hidden then). It follows the quiet look and has nothing to change
-   with «Coloured labels» on. Role variables and `model/scale` measures only. */
+/* The shell's drawer (`js/shell` draws it, `js/layout` drags its top edge): under the shown tab's content in the
+   pane's column, a 1 px line in `line` on top with a grip at its middle, then one head line (`js/shell_pair`: the
+   «+», each shell's «✕»), then one shell over its whole width or two side by side with a 1 px `line` rule between
+   them; no title, no frame, no tab; each widget on the palette's ground inside the pane's margin, as the terminal's.
+   Its height is the person's (`--shell-height`, set by `js/shell` from `view.widths.shell`) or 35 % of the pane, at
+   least six lines of text under the head, at most 70 %. Not drawn under an open panel nor with a file in the centre's
+   place (the pane itself is hidden then). Role variables and `model/scale` measures only. */
 #shell {
   position: relative;
   display: flex;
@@ -20,8 +19,8 @@
 #shell[hidden], #pane.panel-open #shell { display: none; }
 
 /* The handle: a band at the drawer's top edge, under the line, the drag's own. Its grip, a short bar at the edge's
-   middle in `dim`, says the edge can be dragged; while the pointer is over the band or drags it, the edge's line and
-   the grip take `text`. */
+   middle in `dim`, says the edge can be dragged; both are lit while the pointer is over the band or drags it
+   (accent.css). */
 #handle-shell { position: absolute; top: 0; left: 0; right: 0; height: var(--s6); cursor: row-resize; touch-action: none; }
 html.dragging-rows, html.dragging-rows * { cursor: row-resize !important; user-select: none; }
 .shell-grip {
@@ -35,8 +34,6 @@ html.dragging-rows, html.dragging-rows * { cursor: row-resize !important; user-s
   background: var(--dim);
   pointer-events: none;
 }
-#shell:has(> #handle-shell:hover), html.dragging-rows #shell { border-top-color: var(--text); }
-#handle-shell:hover .shell-grip, html.dragging-rows .shell-grip { background: var(--text); }
 
 /* The head: one line of the small control's height, one cell over each shell, the cells in the order the places are
    drawn, each «✕» at its cell's right end and the «+» at the head's right end; a cell at the right takes the rule.
@@ -54,15 +51,16 @@ html.dragging-rows, html.dragging-rows * { cursor: row-resize !important; user-s
 .shell-cell.shell-right { border-left: 1px solid var(--line); }
 .shell-head .ctl { position: relative; }
 .shell-plus { order: 9; }
-.shell-armed { overflow: hidden; color: var(--yellow); white-space: nowrap; text-overflow: ellipsis; }
-.shell-end.armed { color: var(--yellow); }
+.shell-armed { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .shell-head[hidden], .shell-cell[hidden], .shell-head .ctl[hidden], .shell-armed[hidden] { display: none; }
 
 /* The widgets' row: each place's box shares the width, the one at the right after a 1 px rule; inside the pane's
-   margin as the terminal's; the vendor's own scroll bar shows in the 14 px the fit keeps for it, thin (scroll_bars.css),
-   while the pointer is over the widget or just after a scroll; its shadow is not drawn. */
+   margin as the terminal's, its last row at the same height over the lower edge (centre.css); the vendor's own scroll
+   bar shows in the 14 px the fit keeps for it, thin (scroll_bars.css), while the pointer is over the widget or just
+   after a scroll; its shadow is not drawn. */
 .shell-panes { display: flex; flex: 1 1 auto; min-height: 0; }
-.shell-box { flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; padding: var(--s12) var(--s16) var(--s8); }
+.shell-box { flex: 1 1 0; align-content: end; min-width: 0; min-height: 0; overflow: hidden;
+  padding: var(--s12) var(--s16) var(--s8); }
 .shell-box.shell-right { border-left: 1px solid var(--line); }
 .shell-panes[hidden], .shell-box[hidden] { display: none; }
 #shell .xterm-viewport { overflow: hidden !important; }
@@ -71,15 +69,13 @@ html.dragging-rows, html.dragging-rows * { cursor: row-resize !important; user-s
 /* The words where no shell runs: dim, at the widget's place; a press or ↵ on them starts one. */
 .shell-words { flex: 1 1 auto; padding: var(--s12) var(--s16); color: var(--dim); cursor: pointer; outline: none; }
 .shell-words[hidden] { display: none; }
-.shell-words:focus-visible { color: var(--text); }
 
 /* The Shell tab (`js/shell_tab`): the selected session's own shell, a tab's content as the Session tab's (centre.css),
    hidden under a panel; its widget inside the terminal's margin, on the palette's ground; its words, where no shell
    runs, the drawer's at that margin. The session alone draws it alone, as it draws the Diff tab. */
 #shell-tab { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 #pane.panel-open #shell-tab { display: none !important; }
-#shell-tab .shell-box { flex: 1 1 auto; padding: var(--s16) var(--s16) var(--s12); background: var(--ground); }
+#shell-tab .shell-box { flex: 1 1 auto; padding: var(--s20) var(--s16) var(--s8); background: var(--ground); }
 .tab-words { flex: 1 1 auto; padding: var(--s16) var(--s16); color: var(--dim); cursor: pointer; outline: none; }
-.tab-words:focus-visible { color: var(--text); }
 #shell-tab .xterm-viewport { overflow: hidden !important; }
 #shell-tab .xterm-scrollable-element > .shadow { display: none !important; }

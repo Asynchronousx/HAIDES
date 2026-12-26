@@ -64,6 +64,6 @@ def test_the_head_stands_where_it_will_stay_from_the_push_that_shows_it(tmp_path
         s = seen[case]                                                       # its reading
         # Catches: a head fitted while not drawn (the label's tracking and the head's sides given away), shown for a
         # frame at the old place, so a press read there lands on the control beside.
-        assert list(s["first"]) == ["plus", "pencil", "history-ctl", "filter-ctl"], case  # the four, in order
+        assert list(s["first"]) == ["plus", "pencil", "history-ctl", "filter-ctl", "robot-ctl"], case  # in order
         assert s["first"] == s["later"], case                                # where they stay, from the push
         assert s["shifts"] == [], case                                       # no frame draws them elsewhere

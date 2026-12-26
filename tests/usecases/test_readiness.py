@@ -1,4 +1,4 @@
-"""Claude Code absent, too old, not logged in, said in the bar and in the pane's card (`usecases/readiness`).
+"""Claude Code absent, too old, not signed in, said in the bar and in the pane's card (`usecases/readiness`).
 On the rig (the real wiring over the fakes), with a subscriber that records EVERY pushed state: a check of the final
 state alone cannot see a raw problem pushed for an instant. Every value is made up; every expected word written out."""
 import asyncio                                                               # the use cases are async
@@ -6,7 +6,7 @@ import asyncio                                                               # t
 import pytest                                                                # one case per verdict
 
 from ade import launcher                                                     # the start and the stop
-from ade.adapters.claude_cli import CliError, CliResult, CommandLine         # a failure, as the adapter raises it
+from ade.model.command_line import CliError, CliResult, CommandLine          # a failure, as the adapter raises it
 from ade.usecases.commands.table import PAGE_CALLER                          # the page's caller
 from tests.start_choice import CHOICE                                        # every start's model and effort
 from tests.usecases.rig import Rig, entry                                    # the real wiring over the fakes
@@ -16,21 +16,22 @@ A, B = "0000000a", "0000000b"                                                # t
 INSTALL = "curl -fsSL https://claude.ai/install.sh | bash"                   # quoted from the setup page
 LINES = {                                                                    # kind → (bar line, card title, card lines)
     "claude-absent": (
-        f"Claude Code is not installed, or not on the PATH this app sees · to install it: {INSTALL}",
+        f"Claude Code is not installed, or not on the PATH this app sees. To install it: {INSTALL}",
         "Claude Code was not found",
         ["It is not installed, or it is not on the PATH this app sees.", "To install it, run this in a terminal:",
          INSTALL]),
     "claude-too-old": (
-        "Claude Code 2.1.300 is older than 2.1.317, the oldest this app supports · to update it: claude update",
+        "Claude Code 2.1.300 is older than 2.1.317, the oldest this app supports. To update it: claude update",
         "Claude Code is too old",
         ["Claude Code 2.1.300 was found; this app needs 2.1.317 or newer.",
          "Installed with a package manager? Update it there. Otherwise run this in a terminal:", "claude update"]),
     "claude-not-logged-in": (
-        "Claude Code is not logged in · to log in: Sign in… in the account's menu, or claude auth login",
-        "Claude Code is not logged in",
-        ["No account is logged in to Claude Code here.", "To log in, press Sign in… in the account's menu (the person icon, top right), or run this in a terminal:",
-         "claude auth login"]),
+        "Claude Code is not signed in. To sign in, run this in a terminal: claude auth login",
+        "Claude Code is not signed in",
+        ["No account is signed in to Claude Code here.",
+         "Sign in… opens Claude Code's own login in the pane. Or run this in a terminal:", "claude auth login"]),
 }
+SIGN_IN = {"claude-not-logged-in": {"words": "sign in…", "armed": "sign in…", "login": True}}  # the control, on that alone
 NONE_CARD = {"kind": "none", "title": "No session selected", "lines": [], "opens": False,
              "control": None}                                                # the card of nothing selected, today's
 
@@ -45,7 +46,7 @@ ABSENT = failure(127, "claude could not start in /home/user: [Errno 2] made-up: 
 
 
 def scripted(rig, kind: str) -> None:
-    """The fake `claude` of each verdict: absent (its list fails too), too old (it lists), not logged in (it lists)."""
+    """The fake `claude` of each verdict: absent (its list fails too), too old (it lists), not signed in (it lists)."""
     if kind == "claude-absent":                                              # nothing runs
         rig.cli.outcomes["version"], rig.cli.list_error = ABSENT, ABSENT     # neither the check nor the list
     elif kind == "claude-too-old":                                           # an old one
@@ -60,8 +61,11 @@ def problem_of(kind: str) -> dict:
 
 
 def card_of(kind: str) -> dict:
-    """The pane's card of a verdict, written out."""
-    return {"kind": kind, "title": LINES[kind][1], "lines": LINES[kind][2], "opens": False, "control": None}
+    """The pane's card of a verdict, written out: its last line is the command to run, apart from the others; the
+    sign-in on the one a login mends."""
+    *lines, command = LINES[kind][2]                                         # the words, then the command
+    return {"kind": kind, "title": LINES[kind][1], "lines": lines, "command": command, "opens": False,
+            "control": SIGN_IN.get(kind)}                                    # or none
 
 
 class Pushes:
@@ -148,8 +152,13 @@ def test_too_old_over_a_whole_list_shows_the_rows_and_refuses_nothing(tmp_path):
     asyncio.run(body())
 
 
-def test_a_list_that_fails_for_another_reason_while_claude_is_fine_shows_today_s_problem(tmp_path):
-    # Catches: a regression of the list's own problem (its words, its kind, its raw output) when Claude Code is fine.
+NO_LIST = {**NONE_CARD, "kind": "no_list", "title": "The sessions of Claude Code could not be listed", "lines": [
+    "made-up failure of the list", "It is asked again by itself. To see what is wrong, run that line in a terminal."]}
+
+
+def test_a_list_that_fails_for_another_reason_while_claude_is_fine_is_said_in_the_bar_and_in_the_pane(tmp_path):
+    # Catches: a regression of the list's own problem (its words, its kind, its raw output) when Claude Code is fine; a
+    # pane that says «No session selected» to somebody whose sessions could not be listed.
     async def body():
         rig = Rig(tmp_path, [entry(A)])                                      # one listed session
         rig.cli.list_error = failure(1, "made-up failure of the list")       # the list fails; `claude` is fine
@@ -159,7 +168,7 @@ def test_a_list_that_fails_for_another_reason_while_claude_is_fine_shows_today_s
         assert versions(rig) == 1 and "claude" not in pushes.kinds()          # read once, nothing said of it
         assert rig.hub.state()["rows_problem"] == {"kind": "list", "message": "made-up failure of the list",
                                                    "raw": "made-up failure of the list"}  # as today
-        assert rig.hub.state()["terminal"]["card"] == NONE_CARD              # today's card
+        assert rig.hub.state()["terminal"]["card"] == NO_LIST                # which line failed, and what follows
         await launcher.stop(rig.backend)                                     # ended
     asyncio.run(body())
 
@@ -207,7 +216,7 @@ def test_while_a_verdict_stands_it_is_read_every_thirty_seconds_and_goes_once_fi
 
 
 def test_the_login_s_own_end_reads_at_once_and_a_sign_in_made_there_clears_the_words(tmp_path):
-    # Catches: «not logged in» left in the bar and the card for up to 30 s after the person signed in from the
+    # Catches: «not signed in» left in the bar and the card for up to 30 s after the person signed in from the
     # account's menu (seen on 20 Dec: a second press of Sign in… was needed), or a read on another view's end.
     async def body():
         rig = Rig(tmp_path, [entry(A)])                                      # one listed session
@@ -308,7 +317,7 @@ def test_an_unreadable_or_newer_version_is_one_log_line_at_start_and_nothing_in_
             await rig.settle()                                               # the read ran
         assert versions(rig) == 3                                            # read again twice meanwhile
         assert [e for e in rig.log.events if e[0].startswith("claude.")] == [("claude.version", said)]  # once
-        assert "claude" not in pushes.kinds() and rig.hub.state()["terminal"]["card"] == NONE_CARD  # nothing shown
+        assert "claude" not in pushes.kinds() and rig.hub.state()["terminal"]["card"] == NO_LIST  # its list's failure alone
         await launcher.stop(rig.backend)                                     # ended
     asyncio.run(body())
 
@@ -328,3 +337,33 @@ def test_a_verdict_s_log_line_names_its_kind_only(tmp_path):
             ("claude.verdict", {"state": "claude-not-logged-in"}), ("claude.verdict", {"state": "none"})]
         await launcher.stop(rig.backend)                                     # ended
     asyncio.run(body())
+
+
+def test_a_list_that_does_not_come_holds_no_start_back_and_is_said_until_it_does(tmp_path):
+    # Catches: a page that waits for `claude`; an empty «No session selected» meanwhile; words that stay after the rows
+    # came; a read that nobody follows once the start went on.
+    async def body():
+        rig = Rig(tmp_path, [entry(A)])                                      # one listed session
+        read, gate = rig.cli.list_raw, asyncio.Event()
+
+        async def slow(*args, **more):
+            await gate.wait()                                                # as a `claude` that hangs
+            return await read(*args, **more)
+        rig.cli.list_raw = slow
+        starting = asyncio.ensure_future(launcher.start(rig.backend))
+        while not starting.done():
+            await rig.clock.advance(0.1)
+            await asyncio.sleep(0.001)
+        await rig.clock.advance(1.0)                                         # past the moment it is said
+        tree = rig.hub.state()
+        late = tree["rows_problem"], tree["terminal"]["card"]["title"], [row["key"] for row in tree["rows"]]
+        gate.set()
+        await rig.settle()
+        tree = rig.hub.state()
+        after = tree["rows_problem"], tree["terminal"]["card"], [row["key"] for row in tree["rows"]]
+        await launcher.stop(rig.backend)                                     # ended
+        return late, after
+    late, after = asyncio.run(body())
+    assert late == ({"kind": "waits", "message": "no answer from Claude Code yet", "raw": None},
+                    "No answer from Claude Code yet", [])
+    assert after == (None, NONE_CARD, [A])

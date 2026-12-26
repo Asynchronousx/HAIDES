@@ -8,7 +8,7 @@
  *   the window's guard reads the origin at each event, so it is attached ONCE, at the window's making.
  * - An address the page opens: the page's own origin is denied and goes nowhere (its path holds the page's secret,
  *   which is never put on a command line); another `http` or `https` address goes to the desktop's browser; any other
- *   scheme is refused. No second window is ever made.
+ *   scheme is refused. No page makes a window: the main process alone does (`apart.js`).
  * - Only three permissions are granted, and only to that origin, in the request handler and in the check handler
  *   (whose web contents may be null: the requesting origin decides): the notifications, and the clipboard's read and
  *   sanitized write (a selection is copied at its release, a right press pastes); every device is refused.
@@ -36,10 +36,12 @@ function sameOrigin(url, origin) {
 /**
  * The page window's web preferences.
  * @param {string} preload the bridge's script
- * @returns {object} context isolation, the sandbox, no Node, no spellchecker
+ * @returns {object} context isolation, the sandbox, no Node, no spellchecker; a page that loads never takes the
+ *   keyboard from the window that has it (`focusOnNavigation`, Electron's own default, does)
  */
 function webPreferences(preload) {
-  return { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, preload };
+  return { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, focusOnNavigation: false,
+    preload };
 }
 
 /**

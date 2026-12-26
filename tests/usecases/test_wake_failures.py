@@ -124,14 +124,14 @@ async def not_continued(tmp_path):
 
 def held_resume(rig) -> asyncio.Event:
     """The fake resume from now on waits for the returned event, then lists the conversation here."""
-    original, gate = rig.cli.resume, asyncio.Event()                         # the fake's own; the test's hold
+    original, gate = rig.cli.run_resume, asyncio.Event()                     # the fake's own; the test's hold
 
-    async def held(session_id, cwd, settings):
+    async def held(line):
         """Recorded once let go."""
         await gate.wait()                                                    # until the test lets it go
         works(rig)                                                           # the same conversation, listed
-        return await original(session_id, cwd, settings)                    # recorded with its line
-    rig.cli.resume = held                                                    # this case's
+        return await original(line)                                          # recorded with its line
+    rig.cli.run_resume = held                                                # this case's
     return gate                                                              # set by the test
 
 

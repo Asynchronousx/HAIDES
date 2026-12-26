@@ -128,9 +128,10 @@ def test_unavailable_watcher_falls_back_to_a_slow_poll_and_says_so():
         rig.select(row)                                                      # selected
         await rig.changes.follow(row)                                        # rooted, without a watcher
         await settle()                                                       # the start failed beside the read
-        assert rig.diff_panel()["notes"] == [{"kind": "watch", "raw": "the watcher cannot start: made-up watch limit "
-                                              "reached", "message": "the checkout cannot be watched: the Diff tab is "
-                                              "read again every 10 s"}]
+        (note,) = rig.diff_panel()["notes"]                                  # the limit, in plain words; its own on hover
+        assert note["kind"] == "watch" and note["raw"].endswith("\nthe watcher cannot start: made-up watch limit reached")
+        assert note["message"] == ("too many programs watch files at once on this computer: Files and the Diff tab are "
+                                   "read again every 10 s, and the watch is tried again every 60 s")
         rig.git.answer(*NUMSTAT, stdout=b"9\t1\tsrc/a.py\x00")               # the file changed again
         await rig.clock.advance(COUNTS_TICK_S)                               # one slow tick
         assert rig.diff_panel()["counts"] == {"added": 0, "removed": 0}      # untouched by this session: second

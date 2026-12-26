@@ -17,7 +17,8 @@ LENGTH = re.compile(r"(?<![\w.-])(\d+(?:\.\d+)?)px")                         # a
 COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)                                # a comment, on one line or more
 ROOT = re.compile(r"(?<![\w-]):root\s*\{([^}]*)\}")                          # a `:root { … }` block, comments blanked
 DEFINED = re.compile(r"(--[\w-]+)\s*:\s*([^;]+)")                            # `--name: value` in it
-TEXT_SIZE = "font-size: calc(var(--size) * var(--zoom))"                     # the one declaration that takes the factor
+TEXT_SIZE = "font-size: calc(var(--size) * var(--zoom))"                     # the text's size takes the factor
+LABEL_SIZE = "font-size: calc(1em + var(--zoom) * 1px)"                      # the two labels: the text's size, one pixel more
 OWN = ("--size", "--radius")                                                 # the setting and the corner, not measures
 
 
@@ -56,7 +57,7 @@ def zoom_uses(text: str) -> list[tuple[int, str]]:
     for number, line in enumerate(bare.splitlines(), 1):                     # each line
         for declaration in line.split(";"):                                  # each declaration on it
             body = declaration.split("{")[-1].strip()                        # without a selector before it
-            if "var(--zoom)" in body and body != TEXT_SIZE:                  # another length times the factor
+            if "var(--zoom)" in body and body not in (TEXT_SIZE, LABEL_SIZE):  # another length times the factor
                 out.append((number, body))
     return out                                                               # empty when only the text takes it
 
@@ -80,6 +81,7 @@ def test_only_the_text_takes_the_factor():
     found = {p.name: zoom_uses(p.read_text(encoding="utf-8")) for p in sheets()}  # sheet → declarations
     assert {name: uses for name, uses in found.items() if uses} == {}
     assert TEXT_SIZE in (WEB / "style.css").read_text(encoding="utf-8")      # the text's size does take it
+    assert LABEL_SIZE in (WEB / "style.css").read_text(encoding="utf-8")     # and the labels, one pixel more
 
 
 def test_the_defaults_are_the_measures():

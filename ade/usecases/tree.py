@@ -14,22 +14,29 @@ import asyncio                                                               # t
 import posixpath                                                             # paths inside the checkout
 from typing import Callable, Sequence                                        # the worktree switch's facts; a batch
 
-from ade.adapters.fs_reader import BinaryFile, FsReader                      # listing and reading; a file not text
+from ade.adapters.fs_reader import FsReader                                  # listing and reading
 from ade.adapters.git_reader import EXECUTABLE                               # the kind of a git problem (guard: its literal)
 from ade.adapters.highlighter import Highlighter                             # the five syntax classes
 from ade.adapters.log import Log                                             # events
 from dataclasses import replace                                              # an entry rebased
 
 from ade.model.changes import FileEntry, Status                              # what the status call reported
+from ade.model.file_views import two_views                                   # a file shown formatted too
 from ade.model.filekind import file_kind                                     # a file's icon, one rule for both pages
+from ade.model.outside import offered                                        # a long text, opened outside
+from ade.model.path_form import join                                         # a path under a folder, or alone
 from ade.model.paths import SESSION_FOLDER, OutsideRoot, unreadable          # its name; above the folder; a refusal's words
 from ade.model.session import Row                                            # a session
-from ade.model.settings import DIR_MAX_ENTRIES, FILE_MAX_BYTES, HIDDEN_FOLDERS  # the caps; folders never listed
+from ade.model.settings import DIR_MAX_ENTRIES, HIDDEN_FOLDERS               # the cap; folders never listed
 from ade.model.state import (FilesPanel, FileTextState, ListingState, NodeState,  # what the page receives
                              Problem)
 from ade.model.tree import (DIR, FILE, LINK, FsEvent, Listing, Node, apply_event,  # one change; the rules
                             mark_changes, nodes_from_listing)
 from ade.usecases.changes import Changes                                     # the root, confinement, the marks
+from ade.usecases.checkout_file import read_file                             # the one way to a file's text
+from ade.usecases.formatted import Formatted                                 # a file's other view
+from ade.usecases.outside import Outside                                     # a file the pane cannot show
+from ade.usecases.pictures import Pictures                                   # a picture file
 from ade.usecases.view import ViewHub                                        # where the panel is pushed
 
 _GONE = (FileNotFoundError, NotADirectoryError)                              # a listed folder no longer there
@@ -55,10 +62,19 @@ def _marked(directory: str, listing: Listing, entries: Sequence[FileEntry], base
     """One directory as the page draws it: deleted files put back, every node marked (`model.tree.mark_changes`),
     each with its path in the checkout (`base` is the session's folder's place there, `""` at the top)."""
     nodes = mark_changes(_with_deleted(listing, directory, entries), entries).nodes  # marked
-    return ListingState(nodes=[NodeState(name=n.name, path=n.path, kind=n.kind, mark=n.mark, outside=n.outside,
-                                         checkout_path=posixpath.join(base, n.path) if base else n.path,
-                                         file_kind=file_kind(n.name) if n.kind != DIR else OTHER_KIND)
-                               for n in nodes], more=listing.more)           # as JSON
+    return ListingState(nodes=[_node(n, base) for n in nodes], more=listing.more)  # as JSON
+
+
+def _node(node: Node, base: str) -> NodeState:
+    """One marked node as the page draws it; a file with two views names their kind (`model.file_views`)."""
+    folder = node.kind == DIR                                                # no kind of file
+    made = NodeState(name=node.name, path=node.path, kind=node.kind, mark=node.mark, outside=node.outside,
+                     checkout_path=posixpath.join(base, node.path) if base else node.path,  # for the other commands
+                     file_kind=OTHER_KIND if folder else file_kind(node.name))  # its icon
+    views = None if folder else two_views(node.name)                         # a folder named `a.md` has none
+    if views is not None:                                                    # shown formatted too
+        made["two_views"] = views                                            # for the row's menu
+    return made                                                              # as the page takes it
 
 
 def _rebased(entries: Sequence[FileEntry], base: str) -> tuple[FileEntry, ...]:
@@ -72,12 +88,6 @@ def _rebased(entries: Sequence[FileEntry], base: str) -> tuple[FileEntry, ...]:
 
 
 OTHER_KIND = file_kind("")                                                   # a folder's icon takes no kind's colour
-
-
-def _not_text(said: str, path: str) -> str:
-    """The reader's «not text» note (`<the absolute path it read>: <why>`) naming the file as it was asked. The
-    adapter's words are pinned by its contract tests, so the why is taken after its last `: ` (no why holds one)."""
-    return f"{path}: {said.rpartition(': ')[2]}"                             # `img.bin: not text`
 
 
 def _coloured(highlighter: Highlighter, path: str, text: str) -> list[list[list[str]]]:
@@ -110,6 +120,9 @@ class Tree:
         self._notes: dict[str, Problem] = {}                                 # what could not be read, by what it is about
         self._epoch = 0                                                      # moved by `let_go` and `follow`: late reads drop
         self._head = lambda row: (None, [])                                  # the worktree switch's facts
+        self.formatted = Formatted(fs, highlighter, changes)                 # a file with two views as pieces, same reader
+        self.outside = Outside(fs, changes)                                  # one opened outside the app, same reader
+        self.pictures = Pictures(fs, changes)                                # a picture file, same reader
 
     def use_worktrees(self, head: Callable[[Row], tuple]) -> None:
         """Push `head(row)` with Files (`Worktrees.head`: the list and its note; the launcher's, once)."""
@@ -148,41 +161,42 @@ class Tree:
     async def _text(self, row: Row, path: str) -> FileTextState:
         """`file_text` itself: `path` relative to the checkout, confined, read up to the cap, split by the
         highlighter."""
-        relative = await self._changes.confine(row, path)                    # inside the checkout, links followed
-        if not relative:                                                     # the checkout itself
-            raise IsADirectoryError(f"{path!r} names the checkout itself, not a file")  # refused
-        full = posixpath.join(await self._changes.root(row), relative)       # the file on disk
-        try:
-            text, cut = await self._fs.read_text(full, FILE_MAX_BYTES)       # bounded by the cap
-        except BinaryFile as error:                                          # not text
-            return FileTextState(path=path, lines=[], cut=False, note=_not_text(str(error), path))  # named as asked
-        except IsADirectoryError:                                            # a folder clicked as a file
-            return FileTextState(path=path, lines=[], cut=False, note=f"{relative}: a folder, not a file")
-        lines = await asyncio.to_thread(_coloured, self._highlighter, relative, text)  # off the loop, as JSON pairs
-        return FileTextState(path=path, lines=lines, cut=cut, note=None)     # cut: more was there
+        read = await read_file(self._fs, self._changes, row, path)           # confined, bounded; or named
+        if read.note is not None:                                            # not text, a folder
+            return FileTextState(path=path, lines=[], cut=False, note=read.note)  # said, nothing drawn
+        lines = await asyncio.to_thread(_coloured, self._highlighter, read.relative, read.text)  # off the loop, as pairs
+        answer = FileTextState(path=path, lines=lines, cut=read.cut, note=None)  # cut: more was there
+        return FileTextState(**answer, outside=True) if read.cut and offered(path) else answer  # whole, in another program
 
     async def on_events(self, row: Row, events: Sequence[FsEvent]) -> None:
         """A batch from the watcher: for each event `model.tree.apply_event` names the listed directory
         to read again; those are listed anew and `panels.files` is pushed. An empty batch (the watcher has just
         started: what changed while it started is known by no event) reads the marks and every listed
-        directory again."""
-        if self._where is None or not self._follows(row):                    # a late batch of another row, or let go
+        directory again. A session's folder that is not listed, gone for a while say, is looked for at each batch."""
+        if not self._follows(row):                                           # a late batch of another row, or let go
             return                                                           # nothing of this tree
         epoch = self._epoch                                                  # a `let_go` or `follow` meanwhile ends it
+        if self._where is None:                                              # its folder is not known
+            if "root" in self._notes:                                        # it was not there: it may be now
+                await self._root(row, epoch)
+            return                                                           # else it is being looked for
         named: set[str] = set() if events else set(self._listings)           # the directories to read again
         for event in events:                                                 # each change
             try:
-                directory = apply_event(self._listings.keys(), self._where[1], event)  # under the session's folder
+                directory = apply_event(self._listings.keys(), self._where[1], event, self._hub.host)  # under its folder
             except ValueError as error:                                      # a kind the watcher should not yield
                 self._notes["watch"] = Problem(kind="watch", message=str(error), raw=None)  # said
                 continue                                                     # the rest of the batch
             if directory is not None:                                        # one of ours
                 named.add(directory)                                         # read again below
+        if "" not in self._listings:                                         # gone, or it could not be read
+            named.add("")                                                    # it may be back: no event is under a folder
+                                                                             # that is not listed
         await self._remark(row, epoch)                                       # the marks may have moved
         for directory in sorted(named, key=lambda d: (d.count("/") if d else -1, d)):  # parents before children
             if epoch != self._epoch:                                         # overtaken: the tree is another row's now
                 return                                                       # nothing written, nothing pushed
-            if directory in self._listings:                                  # not forgotten by its parent's read
+            if directory in self._listings or directory == "":               # not forgotten by its parent's read
                 await self._reread(directory, epoch)                         # listed anew
         if epoch == self._epoch:                                             # still this tree's batch
             self._push()                                                     # drawn
@@ -205,8 +219,11 @@ class Tree:
         self._row, self._where, self._listings, self._entries, self._notes = row, None, {}, (), {}  # forgotten
         self._branch = (None, None)                                          # not known yet
         self._hub.put("panels.files", None)                                  # the old tree goes at once
-        if row is None:                                                      # nothing selected
-            return                                                           # emptied
+        if row is not None:                                                  # else nothing is selected: emptied
+            await self._root(row, epoch)
+
+    async def _root(self, row: Row, epoch: int) -> None:
+        """Find the followed row's folder and list it, or say why that cannot be: then `on_events` tries again."""
         try:
             where = await self._located(row)                                 # the checkout, the folder, its place
         except (OSError, ValueError) as error:                               # gone, unreadable
@@ -242,7 +259,8 @@ class Tree:
         after every link is followed. `OutsideRoot` for a path that leaves the checkout or lies above the folder."""
         if not path:                                                         # the session's folder itself
             return ""                                                        # the tree's top
-        relative = await self._changes.confine(row, posixpath.join(self._changes.shown_folder(row), path))  # inside
+        full = join(self._changes.shown_folder(row), path, host=self._hub.host)  # under it, or alone when absolute
+        relative = await self._changes.confine(row, full)                    # inside
         if base and relative != base and not relative.startswith(base + "/"):  # above the session's folder
             raise OutsideRoot(f"{path!r} lies above the session's folder: only its own tree is listed")
         return relative[len(base) + 1:] if base and relative != base else ("" if base else relative)
@@ -260,7 +278,7 @@ class Tree:
         report = await self._changes.status(row)                             # one bounded call
         if report is None:                                                   # not a repository
             return (), (None, None)                                          # nothing to mark, no branch
-        return _rebased(report.entries, base), (report.branch, report.ahead)  # below the folder; the branch
+        return _rebased(report.entries, base), (report.branch or report.commit, report.ahead)  # below the folder
 
     async def _remark(self, row: Row, epoch: int) -> None:
         """Read the marks and the branch again; a status that cannot be read lists the tree unmarked, with no
@@ -295,12 +313,13 @@ class Tree:
             return                                                           # nothing to list
         except OSError as error:                                             # unreadable: the old listing stays
             if epoch == self._epoch:                                         # still this tree's read
-                self._notes[f"dir:{directory}"] = Problem(kind="files", message=f"{directory or SESSION_FOLDER} could "
-                                                          "not be listed", raw=str(error))  # named as asked; raw on hover
+                self._notes[f"dir:{directory}" if directory else "root"] = Problem(
+                    kind="files", message=f"{directory or SESSION_FOLDER} could not be listed", raw=str(error))  # named
+                                                                             # as asked; raw on hover
             return                                                           # kept as it was
         if epoch != self._epoch:                                             # overtaken during the read
             return                                                           # nothing written
-        self._notes.pop(f"dir:{directory}", None)                            # read: nothing to say
+        self._notes.pop(f"dir:{directory}" if directory else "root", None)   # read: nothing to say
         self._listings[directory] = listing                                  # the new listing
         opened = {node.path for node in listing.nodes if node.kind in (DIR, LINK)}  # folders it still holds
         if not listing.more:                                                 # a whole listing tells what is gone
@@ -322,5 +341,6 @@ class Tree:
         branch, ahead = self._branch                                         # from the last status
         worktrees, said = self._head(self._row)                              # the list; a gone pick's note
         root = self._changes.shown_folder(self._row)                         # the session's folder, or a pick's top
-        self._hub.put("panels.files", FilesPanel(root=root, branch=branch, ahead=ahead, listings=listings,
+        top = self._where[0] if self._where and base else root               # the checkout, for a file above the folder
+        self._hub.put("panels.files", FilesPanel(root=root, top=top, base=base, branch=branch, ahead=ahead, listings=listings,
                                                  notes=list(self._notes.values()) + said, worktrees=worktrees))

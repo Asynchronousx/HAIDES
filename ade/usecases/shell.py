@@ -1,6 +1,6 @@
 """The person's own shells, at most two a session, drawn in a drawer under the session.
 
-What runs: `Env.shell_program()` as `<program> -l` (a login shell; interactive, its input being a terminal) in a pty of
+What runs: `Env.shell_line()`, the person's login shell (interactive, its input being a terminal), in a pty of
 `Adapters.new_pty` (the fake composition's runs its `cat -v` stand-in), in the folder Files shows for its session when
 it starts (`Changes.shown_folder`, read once: a worktree picked later moves nothing), with the environment every pty
 of the app gets. The app sets nothing in it and writes no byte of its own into it.
@@ -18,8 +18,8 @@ the free place, at most two a session and `SHELLS_MAX` in all; the «✕» (`end
 What a page sees: one socket per place (the frozen `join` is the first place's, `join_slot` names the place), each
 place with its own pages, owner, size and acknowledgements (`usecases.shell_slot.ShellSlot`). A place shows the
 selected session's shell of that place while the view's `shell` is true. When what a place shows changes, its pages
-get a numbered `reset`, the shell is told the place's size, then each page gets its tail (the last `SHELL_TAIL_BYTES`
-of its output, cut at its first line feed) and a `{type: "tail"}` frame; a page that joins, and a page whose socket
+get a numbered `reset`, the shell is told the place's size, then each page gets its tail (`usecases.shell_tail`: the last
+of its output, each part after the grid it was drawn on) and a `{type: "tail"}` frame; a page that joins, and a page whose socket
 fell behind and drained (`resync`), get the same. A page's bytes reach a shell only once it acknowledged that place's
 reset, which it does once its widget wrote the tail: what the widget answers to the queries in a tail is dropped. Page
 numbers are unique across the places, so `type_in(page, data)` finds the place of `page`.
@@ -35,7 +35,6 @@ from __future__ import annotations
 
 import asyncio                                                               # the ends, at once; one start at a time
 from dataclasses import dataclass, field                                     # one live shell
-from pathlib import PurePosixPath                                            # the program's name, lexically
 from typing import Callable                                                  # the pty's maker
 
 from ade.adapters.clock import Clock                                         # when it started; work after a push
@@ -43,15 +42,20 @@ from ade.adapters.env import Env                                             # t
 from ade.adapters.fs_reader import FsReader                                  # the folder, still there
 from ade.adapters.log import Log                                             # two events, never bytes
 from ade.adapters.pty_bridge import Pty, PtyClosed                           # the pty
+from ade.model.merge import holders                                          # where each conversation is now
+from ade.model.paths import program_name                                     # the program's, without its folder
 from ade.model.session import Row                                            # a session
-from ade.model.settings import SHELL_TAIL_BYTES, SHELLS_MAX                  # the bounds
+from ade.model.settings import SHELLS_MAX                                    # the bound
 from ade.model.shell_pair import (FULL_WORDS, NOT_A_SLOT, NOT_THERE, SLOTS, Pair, ended, focused,  # two side by side
                                   free_slot, opened)
 from ade.model.shell_state import shell_pair_state                           # the part
+from ade.model.source import conversation_of                                 # a conversation, across the sources
+from ade.model.unstarted import unstarted                                    # why a shell did not start
 from ade.model.view import set_shell                                         # the drawer shown or hidden
 from ade.usecases import shell_slot                                          # one place's pages
 from ade.usecases.changes import Changes                                     # the folder Files shows
 from ade.usecases.sessions import Sessions                                   # the rows, the last read's problem
+from ade.usecases.shell_tail import Tail                                     # its last output, kept
 from ade.usecases.terminal_types import PageSink                             # a page's sink
 from ade.usecases.view import ViewHub                                        # the view, the pushed tree
 
@@ -70,13 +74,13 @@ class _Shell:
     pty: Pty                                                                 # its pty
     program: str                                                             # as run
     started: float                                                           # on the monotonic clock
-    tail: bytearray = field(default_factory=bytearray)                       # its last output, bounded
+    tail: Tail                                                               # its last output, bounded
 
 
 @dataclass(eq=False)
 class _Held:
     """One session's live shells: by place, their drawn order and focus, and the conversation they follow."""
-    conversation: str | None                                                 # `Row.session_id`, followed to a new key
+    conversation: str | None                                                 # `conversation_of` its row, followed
     shells: dict[int, _Shell] = field(default_factory=dict)                  # place → its shell
     pair: Pair = Pair()                                                      # the order drawn, the focus
 
@@ -214,18 +218,25 @@ class Shells:
         self._forget(shell)                                                  # not live any more
         await self._end(shell)                                               # hung up, then the signals; logged
 
+    def follow(self, left: str, now: str) -> None:
+        """The conversation `left` goes on as `now` (another account's: `usecases/carry`): what runs for it is that
+        one's from the next read on, in its row, and no read ends it."""
+        for held in self._shells.values():
+            if held.conversation == left:
+                held.conversation = now
+
     async def polled(self, row: Row | None) -> None:
-        """After every poll (`Sessions.on_selected`): a whole read ends the shells whose session is gone from the
-        rows the person sees (hidden or deleted) and whose conversation no row holds; shells whose conversation is
-        held by another row follow it to that key, both of a pair together. A read with a problem (a list that timed
-        out) ends nothing."""
-        if self._sessions.problem() is not None:                             # not a whole read
-            return                                                           # nothing ends
+        """After every poll of any source (`Sessions.on_read`): a whole read ends the shells of its source whose
+        session is gone from the rows the person sees (hidden or deleted) and whose conversation no row holds; shells
+        whose conversation is held by another row follow it to that key, both of a pair together. A read with a problem
+        (a list that timed out) ends nothing of its source."""
         rows = self._sessions.shown_rows()                                   # hidden ones left out
         keys = {r.key for r in rows}                                         # the rows' keys
-        holder = {r.session_id: r.key for r in rows if r.session_id}         # conversation → its row now
+        holder = holders(rows)                                               # conversation → its row now
         gone, moved = [], False                                              # to end; whether a key changed
         for key, held in list(self._shells.items()):                         # every session with shells
+            if self._sessions.problem(key) is not None:                      # not a whole read of its source
+                continue                                                     # nothing ends
             new = holder.get(held.conversation) if key not in keys else key  # where they belong now
             if new is None or (new != key and new in self._shells):          # gone, or its new key has shells
                 gone += self._shells.pop(key).shells.values()                # they end
@@ -236,6 +247,11 @@ class Shells:
         if gone or moved:                                                    # what the pages show may change
             self._soon()                                                     # after this poll
         await asyncio.gather(*(self._end(shell) for shell in gone))          # hung up together
+
+    def at_work(self, key: str) -> bool:
+        """Whether a program runs in a shell beside the row `key`: it would end with the row."""
+        held = self._shells.get(key)                                         # None: it has no shell
+        return held is not None and any(shell.pty.busy() for shell in held.shells.values())
 
     async def end_all(self) -> None:
         """The backend ends: every shell hung up at once."""
@@ -255,34 +271,29 @@ class Shells:
             await self._fs.resolve(folder)                                   # still there
         except OSError:                                                      # gone, or not readable
             raise self._refuse(f"shell: the folder {folder} is gone: no shell started") from None
-        program = self._env.shell_program()                                  # `$SHELL`, the account's, `/bin/sh`
-        pty = self._new_pty()                                                # one unopened pty
-        shell = _Shell(row.key, slot, pty, program, self._clock.monotonic())  # not open yet
+        line = self._env.shell_line()                                        # the person's shell, as a login shell
+        program = line[0]                                                    # `$SHELL`, the account's, or the last resort
+        pty, size = self._new_pty(), self._slots[slot].pages.size            # unopened; its place's widget's grid
+        shell = _Shell(row.key, slot, pty, program, self._clock.monotonic(), Tail(*size))  # not open yet
         pty.on_output(lambda data: self._output(shell, data))                # its bytes
         pty.on_exit(lambda code: self._exited(shell, code))                  # its end
-        size = self._slots[slot].pages.size                                  # its place's widget's grid
         try:
-            await pty.open((program, "-l"), folder, self._env.pty_environment(), *size)  # a login shell
+            await pty.open(line, folder, self._env.pty_environment(), *size)  # the whole line, as the host gives it
         except (OSError, ValueError) as error:                               # the program is not there, or refused
-            raise self._refuse(f"shell: {program} could not start: {error}") from None  # no other program tried
-        held = self._shells.setdefault(row.key, _Held(row.session_id))       # the session's shells
-        held.conversation, held.shells[slot] = row.session_id, shell         # live, following its conversation
+            raise self._refuse(f"shell: {unstarted(program, folder, error)}") from None  # no other program tried
+        held = self._shells.setdefault(row.key, _Held(conversation_of(row)))   # the session's shells
+        held.conversation, held.shells[slot] = conversation_of(row), shell   # live, following its conversation
         held.pair = opened(held.pair, slot)                                  # drawn at the right, with the keys
-        self._log.event("shell.started", session=row.key, name=PurePosixPath(program).name)  # no folder, no bytes
+        name = program_name(program, self._hub.host)                         # its name alone
+        self._log.event("shell.started", session=row.key, name=name)         # no folder, no bytes
 
     def _live(self) -> int:
         """How many shells run, every session's together."""
         return sum(len(held.shells) for held in self._shells.values())       # both of each pair
 
     def _output(self, shell: _Shell, data: bytes) -> None:
-        """A shell's bytes: into its tail (bounded, cut at its first line feed), and to its place's pages when shown."""
-        tail = shell.tail                                                    # its last output
-        tail += data                                                         # appended
-        if len(tail) > SHELL_TAIL_BYTES:                                     # over the bound
-            del tail[:len(tail) - SHELL_TAIL_BYTES]                          # the oldest bytes go
-            cut = tail.find(b"\n")                                           # a whole line first
-            if cut >= 0:                                                     # one was found
-                del tail[:cut + 1]                                           # the cut line goes too
+        """A shell's bytes: into its tail, and to its place's pages when shown."""
+        shell.tail.add(data)                                                 # kept
         self._slots[shell.slot].output(shell, data)                          # its place's pages draw it when shown
 
     def _exited(self, shell: _Shell, code: int | None) -> None:
@@ -293,7 +304,8 @@ class Shells:
             return                                                           # nothing more to say
         self._log.event("shell.ended", session=shell.key, code=code)         # the key, the code
         if self._clock.monotonic() - shell.started < ENDED_AT_ONCE_S:        # a `nologin`, a program that failed
-            self._note = f"shell: {PurePosixPath(shell.program).name} ended at once (exit code {code})"  # said
+            name = program_name(shell.program, self._hub.host)               # its name alone
+            self._note = f"shell: {name} ended at once (exit code {code})"   # said
         self._forget(shell)                                                  # not live; the drawer follows
 
     def _forget(self, shell: _Shell) -> None:

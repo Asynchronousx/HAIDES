@@ -24,14 +24,16 @@ from ade.adapters.log import Log                                             # e
 from ade.model.changes import (Counts, FileEntry, Status, StatusReport, parse_numstat, parse_status,  # the rules
                                split_groups, sum_counts)
 from ade.model.difftext import untracked_as_added                            # an untracked file's lines, counted
+from ade.model.file_views import two_views                                   # its second view's kind
 from ade.model.filekind import file_kind                                     # a file's icon, one rule for both pages
 from ade.model.paths import (NESTED_MOST, OutsideRoot, is_inside, one_holder,  # leaving the checkout; one folder down
                              unreadable)                                     # a refusal's words
 from ade.model.session import Row                                            # a session
 from ade.model.settings import (COUNTS_TICK_S, DIFF_FILTER_FROM, DIFF_MAX_BYTES, DIFF_SHOWN_LINES, DIFF_TAB_MAX_BYTES,
-                                HIDDEN_FOLDERS)                              # the bounds; how the tab shows its files
+                                HIDDEN_FOLDERS, WATCH_AGAIN_S)               # the bounds; how the tab shows its files
 from ade.model.state import CountsState, DiffPanel, FileDiffState, FileState, Problem  # the page's shapes
 from ade.model.view import picked                                            # the worktree Files shows
+from ade.model.watch_note import lost                                        # what is said of a watch that is lost
 from ade.model.tree import FsEvent                                           # one change
 from ade.usecases._checkout import (Checkout, Failed, Locator, git_problem, literal, problem,  # where reads go
                                     respelled)
@@ -47,8 +49,12 @@ _NUMSTAT = ("diff", "--numstat", "-z", "--no-renames", "--no-ext-diff", "--no-te
 def _file_state(entry: FileEntry) -> FileState:
     """One changed file, as the Diff tab's index draws it."""
     counts = None if entry.counts is None else CountsState(added=entry.counts.added, removed=entry.counts.removed)
-    return FileState(path=entry.path, status=entry.status.value, counts=counts, old_path=entry.old_path,
+    made = FileState(path=entry.path, status=entry.status.value, counts=counts, old_path=entry.old_path,
                      drawable=entry.drawable, file_kind=file_kind(entry.path))  # every field, and its icon's kind
+    views = two_views(entry.path)                                            # Markdown, or another kind of the table
+    if views is not None:                                                    # it can be shown formatted too
+        made["two_views"] = views                                            # for its head's menu
+    return made                                                              # as the page takes it
 
 
 def _unavailable(error: Exception) -> WatchUnavailable:
@@ -84,10 +90,12 @@ class Changes:
         self._clock, self._hub, self._log = clock, hub, log                  # timers; the tree; events
         self._locator = Locator(git, fs)                                     # the checkout; git in it; confinement
         self._locator.use_picks(lambda key: picked(hub.view, key))           # every read follows the pick
+        self._locator.use_host(lambda: hub.host)                             # and the system the launcher named
         self._lines = FileLines(fs, self._locator, highlighter)              # one file's lines
         self._version = 0                                                    # moved whenever a file's content may have
         self._feed: Feed | None = None                                       # set by `feed_to`
         self._counts: dict[str, Counts | None] = {}                          # row key → its `+n,-n`, as last computed
+        self._wrote: dict[str, int] = {}                                     # row key → how many files it had written then
         self._followed: Row | None = None                                    # the row the watcher is rooted on
         self._generation = 0                                                 # bumped by every follow: late reads are dropped
         self._task: asyncio.Task | None = None                               # the watcher's consumer
@@ -95,12 +103,19 @@ class Changes:
         self._serving = 0                                                    # the follow's generation the watcher serves
         self._poll: Timer | None = None                                      # the slow poll, when the watcher cannot start
         self._watch_note: Problem | None = None                              # says that the slow poll took over
+        self._lost: tuple[list[str], float] | None = None                    # what to watch again, tried at (monotonic)
+        self._looked_at = False                                              # some window is visible
         self._following = asyncio.Lock()                                     # one follow at a time
 
     def feed_to(self, feed: Feed) -> None:
         """Hand every debounced batch of the watcher to `feed` as well (the launcher gives `Tree.on_events`), and
         an empty batch once the watcher has started: what changed while it started is known by no batch."""
         self._feed = feed                                                    # one listener
+
+    def visible(self, shown: bool) -> None:
+        """Whether any page's window is visible (chained with `Sessions.set_visible`): a lost watch is tried again only
+        while somebody can look."""
+        self._looked_at = shown                                              # asked at the next slow tick
 
     async def root(self, row: Row) -> str:
         """The checkout that contains the row's `cwd` (`git rev-parse --show-toplevel`), or the `cwd` itself
@@ -177,6 +192,18 @@ class Changes:
         if row.key == self._hub.view.selected and generation == self._generation:  # still the selected row's
             self._hub.put("panels.diff", panel)                              # the Diff tab, pushed
 
+    async def polled(self, row: Row | None) -> None:
+        """`Sessions.on_selected`'s listener, after every poll, which read the selected conversation on: once the session's
+        tools have written more files than at the tab's last read, the tab is read again. A file is the session's from the
+        answer to its tool's call on, and that may come after the file's own change was read (a hook runs in between).
+        Nothing is read here otherwise, nor while the tab's first read is under way: that one knows them."""
+        followed = self._followed                                            # the row whose tab is drawn
+        if row is None or followed is None or row.key != followed.key:       # none, or it moves just now
+            return                                                           # its own first read says it
+        wrote = self._transcripts.wrote(row)                                 # as the poll read them
+        if self._wrote.get(row.key, wrote) != wrote:                         # one more came back since
+            await self._refreshed(row)                                       # the panel and the counts
+
     def let_go(self) -> None:
         """The selection is moving: forget the followed row and push the empty Diff tab at once, as
         `follow(None)` does. Synchronous, no read; the watcher is not stopped here (`_stop` awaits: the next
@@ -192,7 +219,7 @@ class Changes:
         task (`watch.start`, on the checkout minus the hidden folders plus its git directory). When
         the start ends, what may have changed meanwhile is read again (the Diff tab, and the tree through an empty
         batch), then each batch is read and fed. If the watcher cannot start (`WatchUnavailable`) a slow poll on
-        the clock takes over and the panel's notes say so. With None, stop and empty the panel. Overtaken by a
+        the clock takes over, for the tab and the tree, the panel's notes say so, and the watch is tried again. With None, stop and empty the panel. Overtaken by a
         `let_go` during its awaits, it roots nothing, and a start that answers late is closed. A watcher that runs
         (or is starting) on the very roots the row's checkout has is KEPT: the row is followed from it, its first
         read pushed, no helper started again (a move to another session in the same checkout, a rename)."""
@@ -213,7 +240,7 @@ class Changes:
                 self._serving = generation                                   # it serves this follow now
             else:                                                            # a watcher of its own
                 read = asyncio.get_running_loop().create_future()            # the first read's end, for the task
-                self._start(row, where, generation, read)                    # starting beside the first read
+                self._start(row, _roots(where), generation, read)            # starting beside the first read
         try:
             await self.refresh(row)                                          # the panel and the counts, at once
         finally:                                                             # read, failed or cancelled
@@ -228,29 +255,38 @@ class Changes:
 
     async def _stop(self) -> None:
         """Stop the watcher's consumer (its stream closes the watcher) and the slow poll; forget the note."""
-        task, self._task, self._watch_note, self._roots = self._task, None, None, None  # nothing rooted
-        if self._poll is not None:                                           # the slow poll
-            self._poll.cancel()                                              # withdrawn
-            self._poll = None                                                # none pending
+        task, self._task, self._roots = self._task, None, None               # nothing rooted
+        self._end_poll()                                                     # the slow poll, and its tries
         if task is not None:                                                 # a consumer runs
             task.cancel()                                                    # its stream closes the watcher
             await asyncio.wait([task])                                       # ended before another starts
 
-    def _start(self, row: Row, where: Checkout, generation: int, read: asyncio.Future) -> None:
+    def _end_poll(self) -> bool:
+        """The slow poll withdrawn, its note and its next try with it; whether there was one."""
+        poll, self._poll, self._watch_note, self._lost = self._poll, None, None, None  # none pending
+        if poll is not None:
+            poll.cancel()
+        return poll is not None
+
+    def _start(self, row: Row, roots: list[str], generation: int, read: asyncio.Future) -> None:
         """The kept task that watches the checkout minus the hidden folders, and its git directory (a commit
         changes the diff); `_stop` cancels it, which ends a helper still starting."""
-        self._roots, self._serving = _roots(where), generation              # the git directory is a root of its own
+        self._roots, self._serving = roots, generation                       # the git directory is a root of its own
         self._task = asyncio.get_running_loop().create_task(self._watched(row, self._roots, read))  # beside
 
     async def _watched(self, row: Row, roots: list[str], read: asyncio.Future) -> None:
         """Start the watcher; once it answered and the first read is done, read again what may have changed
         meanwhile, then consume the batches, for the row followed now (a follow that kept it moved it on).
         Overtaken (the generation moved and no follow kept it) it closes the stream: nothing is rooted. A start
-        that fails hands over to the slow poll (said in the tab, read again the same way)."""
+        that fails hands over to the slow poll (said in the tab, read again the same way); one under that poll that fails
+        changes nothing, and one that works ends the poll and its note."""
         try:
             stream = await self._watch.start(roots, HIDDEN_FOLDERS)          # the helper counts and builds
         except Exception as error:                                           # noqa: BLE001 — any failure (a cancel goes on)
             await read                                                       # after the first read's push
+            if self._poll is not None:                                       # a watch tried again: no better
+                self._roots = None                                           # the poll goes on, its note stands
+                return
             if self._serving == self._generation:                            # still the followed row's
                 self._fall_back(self._followed or row, _unavailable(error))  # the slow poll, its note
                 await self._caught_up(self._followed or row, self._serving)  # said at once
@@ -260,6 +296,8 @@ class Changes:
             if self._serving != self._generation:                            # let go, or another follow
                 self._roots = None                                           # ending: no follow may keep it now
                 return                                                       # closed below: nothing rooted
+            if self._end_poll():                                             # it was lost, and is back
+                self._log.event("watch.back", session=row.key)
             await self._caught_up(self._followed or row, self._serving)      # what changed while it started
             await self._consume(row, stream)                                 # each batch from now on
         finally:                                                             # every way out, cancellation included
@@ -286,13 +324,27 @@ class Changes:
                 self._log.event("diff.feed.failed", session=row.key, error=f"{type(error).__name__}: {error}")
 
     def _fall_back(self, row: Row, error: WatchUnavailable) -> None:
-        """The slow poll takes over from the watcher; the panel's notes say so."""
+        """The slow poll takes over from the watcher, for the tab and the tree; the panel's notes say so."""
         self._log.event("watch.unavailable", session=row.key, error=str(error))  # said in the log too
+        said = lost(str(error), self._hub.host)                              # in plain words; the watcher's on hover
+        self._watch_note = problem(said.message, said.raw, kind="watch")
+        self._lost = (self._roots, self._clock.monotonic()) if said.again and self._roots else None  # worth a try
         self._roots = None                                                   # no watcher runs: none to keep
-        self._watch_note = problem(f"the checkout cannot be watched: the Diff tab is read again every "
-                                   f"{COUNTS_TICK_S:g} s", str(error), kind="watch")  # the watcher's words on hover
-        self._poll = self._clock.every(COUNTS_TICK_S, lambda: self._refreshed(row))  # read again on the clock
+        self._poll = self._clock.every(COUNTS_TICK_S, lambda: self._ticked(self._followed or row))  # on the clock
 
+    async def _ticked(self, row: Row) -> None:
+        """One slow tick: the panel and the tree read again (anything may have changed); then, about every
+        `WATCH_AGAIN_S` while a window is visible and no try is under way, the watch tried again in the kept task."""
+        await self._on_batch(row, ())
+        now = self._clock.monotonic()
+        busy = self._task is not None and not self._task.done()              # a try takes its time: one at once
+        if self._lost is None or busy or not self._looked_at or self._serving != self._generation \
+                or now - self._lost[1] < WATCH_AGAIN_S:                      # not worth it, not now, or not yet
+            return
+        self._lost = (self._lost[0], now)                                    # the next one, from here
+        read = asyncio.get_running_loop().create_future()
+        read.set_result(None)                                                # the tab stands already
+        self._start(row, self._lost[0], self._generation, read)
     async def _consume(self, row: Row, stream) -> None:
         """Each batch: the panel read again, then the tree fed. A watcher that stops on its own, or whose stream
         fails in any other way, hands over to the slow poll (a cancellation goes on)."""
@@ -330,20 +382,22 @@ class Changes:
         if self._followed is not None and row.key == self._followed.key and self._watch_note is not None:
             notes.append(self._watch_note)                                   # the slow poll, said in the tab
         if (said := unsaid(where)) is not None:                              # not a repository, not asked, or failed
-            return self._unreported(where, touched, notes, said, self._version), kept  # the touched paths by name
+            return self._unreported(where, touched, notes, said), kept       # the touched paths by name
         try:
             report = await self._status(where)                               # every change of the checkout
             entries = await self._counted(where, report)                     # with their numbers
         except (Failed, OSError) as error:                                  # git failed, or printed nonsense
             notes.append(error.problem if isinstance(error, Failed) else problem("git cannot run", str(error)))
-            return self._unreported(where, touched, notes, UNREAD, self._version), kept  # the touched paths by name
+            return self._unreported(where, touched, notes, UNREAD), kept     # the touched paths by name
         if report.no_commit:                                                 # nothing to compare against
             notes.append(problem("the repository has no commit yet: every file is shown as added"))
-        found = split_groups(entries, touched or frozenset(), where.root)    # the Diff tab's two groups
+        found = split_groups(entries, touched or frozenset(), where.root, self._hub.host)  # the Diff tab's two groups
         panel = DiffPanel(label=_label(report, len(entries)), first=[_file_state(e) for e in found.first],
                           listed=list(found.listed), second=[_file_state(e) for e in found.second],
                           counts=self._counts_state(sum_counts(found.first)), notes=notes, version=self._version,
                           shown={"lines": DIFF_SHOWN_LINES, "filter_from": DIFF_FILTER_FROM})  # the bounds, pushed
+        if not self._transcripts.tells_files(row):                           # nobody says which are the session's
+            panel["untold"] = True                                           # no change is called another's
         return panel, kept if where.picked else None if touched is None else sum_counts(found.first)  # unread: unknown
 
     @staticmethod
@@ -351,29 +405,32 @@ class Changes:
         """A group's sums as the page takes them."""
         return CountsState(added=counts.added, removed=counts.removed)       # `+n,-n`
 
-    @staticmethod
-    def _unreported(where: Checkout, touched: frozenset[str] | None, notes: list[Problem], label: str,
-                    version: int) -> DiffPanel:
+    def _unreported(self, where: Checkout, touched: frozenset[str] | None, notes: list[Problem],
+                    label: str) -> DiffPanel:
         """A panel with no change to show: the touched paths listed by name, and why (never silent)."""
-        listed = split_groups((), touched or frozenset(), where.root).listed # inside (relative), then outside
+        listed = split_groups((), touched or frozenset(), where.root, self._hub.host).listed  # inside, then outside
         said = label == NOTHING                                              # the summary already says «not a repository»
         reason = [where.problem] if where.problem is not None and not said else []  # git failed: said once
         panel = DiffPanel(label=label, first=[], listed=list(listed), second=[], counts=CountsState(added=0, removed=0),
-                          notes=reason + notes, version=version,             # said, never an empty panel
+                          notes=reason + notes, version=self._version,       # said, never an empty panel
                           shown={"lines": DIFF_SHOWN_LINES, "filter_from": DIFF_FILTER_FROM})  # the bounds, pushed
         return panel if where.closed is None else {**panel, "raw": where.closed}  # git is not run there: why, on hover
 
     async def _touched(self, row: Row, where: Checkout) -> tuple[frozenset[str] | None, list[Problem]]:
-        """The paths the row's conversations and subagents edited, respelled onto the root (None when they could
-        not be read), and the notes: a transcript that could not be read, its first line that did not parse."""
+        """The files that the file tools of the row's conversations and subagents wrote, respelled onto the root (None when
+        they could not be read, or its CLI names none), and the notes: what could not be read, the first line that did not
+        parse."""
         notes: list[Problem] = []                                            # what could not be read
+        root, host = where.root, self._hub.host                              # as git prints it; whose paths these are
         try:
             found = await self._transcripts.touched_paths(row, where.written)  # spelled as the transcripts write
-            touched = frozenset(p for p in respelled(found, where.written, where.root)  # onto the root git prints;
-                                if not where.picked or is_inside(where.root, p))  # under a pick, inside it
+            touched = None if found is None else frozenset(
+                p for p in respelled(found, where.written, root, host)       # onto the root git prints;
+                if not where.picked or is_inside(root, p, host))             # under a pick, inside it
         except (OSError, ValueError) as error:                               # unreadable, or a wrong config dir
             touched = None                                                   # not known: no group is the session's
             notes.append(problem("the transcript could not be read", str(error), kind="transcript"))  # raw on hover
+        self._wrote[row.key] = self._transcripts.wrote(row)                  # as this read knows them (`polled`)
         bad = self._transcripts.problem(row)                                 # a line that did not parse
         return touched, notes + ([bad] if bad is not None else [])           # said in the tab
 
@@ -416,15 +473,21 @@ class Changes:
 
     async def _added(self, root: str, entry: FileEntry, budget: int) -> tuple[FileEntry, int]:
         """An untracked file with its lines counted, read (confined) up to the per-file cap and what is left of the
-        tab's, and the budget left; a binary file named, not drawn; no numbers when it cannot be read."""
+        tab's, and the budget left; a binary file named, not drawn; no numbers when it cannot be read, or not whole, or
+        when its text would have to be fetched first (`FsReader.away`): this runs by itself, on every change of the
+        checkout."""
         if entry.path.endswith("/") or budget <= 0:                          # a folder reported whole; the cap spent
             return entry, budget                                             # no numbers
         try:
             real = posixpath.join(root, await self._locator.confine(root, entry.path))  # never a link out of the checkout
-            text, _cut = await self._fs.read_text(real, min(DIFF_MAX_BYTES, budget))  # bounded
+            if await self._fs.away(real):                                    # nobody asked for it
+                return entry, budget                                         # listed; its lines once it is opened
+            text, cut = await self._fs.read_text(real, min(DIFF_MAX_BYTES, budget))  # bounded
         except BinaryFile:                                                   # not text
             return replace(entry, status=Status.BINARY, drawable=False), budget  # named, not drawn
         except (OSError, OutsideRoot):                                       # gone since, unreadable, or outside
             return entry, budget                                             # no numbers
         spent = len(text.encode("utf-8", "surrogateescape"))                 # what the tab's cap loses
+        if cut:                                                              # its beginning alone was read
+            return entry, budget - spent                                     # no number: a part's is not the file's
         return replace(entry, counts=Counts(len(untracked_as_added(text)), 0)), budget - spent  # every line added

@@ -11,6 +11,8 @@ and `social-preview.svg`. Made, through headless Chrome (`tests/shots/chrome.py`
 - `hicolor/scalable/apps/<slug>.svg` and `hicolor/symbolic/apps/<slug>-symbolic.svg`, copies of the drawings;
 - `site/favicon.svg` (the app icon), `site/favicon-32.png` (the 32-unit drawing), `site/apple-touch-icon.png` (180,
   from the app icon), `site/social-preview.png` (1280 × 640);
+- `large/1024x1024.png`, from the app icon: the one size an icon file of another system has beyond the set's
+  (`packaging/icon_files.py`), kept out of `set/`, whose every size goes into a package;
 - `SOURCES.sha256`: one line per drawing (`<sha256>  src/<name>`) and per made file (`<sha256>  <path>  from
   src/<name>`), sorted by path, which a check reads to know what each picture was drawn from.
 """
@@ -47,7 +49,8 @@ def plan(name: str) -> "list[tuple[str, str, tuple[int, int] | None]]":
              ("site/favicon.svg", f"src/{name}.svg", None),
              ("site/favicon-32.png", f"src/{name}-32.svg", (32, 32)),        # the site's
              ("site/apple-touch-icon.png", f"src/{name}.svg", (180, 180)),
-             ("site/social-preview.png", "src/social-preview.svg", (1280, 640))]
+             ("site/social-preview.png", "src/social-preview.svg", (1280, 640)),
+             ("large/1024x1024.png", f"src/{name}.svg", (1024, 1024))]       # beyond the set's sizes
     return rows                                                              # every file
 
 

@@ -1,8 +1,8 @@
 """The key menu as chosen on pictures, in headless Chrome on the fake
-app: fewer entries, plainer words, each key bright and its word dim. From the list `n new session • ↵ open • f session alone • ? help`, with
+app: fewer entries, plainer words, each key bright and its word dim. From the list `n new session ↵ open f session alone ? help`, with
 `e file alone` after `↵ open` while a file is open and `w waiting` before `? help` while a session needs you; from the
-terminal `ctrl+q sessions • help`. Every entry and every bullet in the menu's own `dim`, each key in the text
-colour; no bar. `↵ open` and `e file
+terminal `ctrl+q quick commands help`. The entries stand apart by space alone, 28 px; every one in the menu's own `dim`, each key in
+the text colour; no sign, no bar. `↵ open` and `e file
 alone` run what their keys run, a press on them leaving the focus where it was. `d`, `tab`, `o` and `ctrl+q` left the
 list's menu: each still works from the list, and the help panel lists them. No session is started.
 
@@ -26,6 +26,8 @@ MENU = r"""(() => { const box = document.querySelector('#keymenu .menu-keys');
   const dim = getComputedStyle(d).color; d.remove();
   return {words: box.innerText.replace(/\s+/g, ' ').trim(), dim,
     parts: [...box.children].map((e) => [e.textContent, e.className, getComputedStyle(e).color === dim]),
+    apart: [...box.children].slice(1).map((e, i) => Math.round(e.getBoundingClientRect().left
+      - box.children[i].getBoundingClientRect().right)),
     bars: [...box.querySelectorAll('*')].filter((e) => e.textContent.includes('│')).length,
     help: (e => e && e.getAttribute('aria-label'))([...box.children].find((e) => e.textContent === '? help'))}; })()"""
 ATTACHED = """(k => (t => t.kind === 'attach' && t.session === k && t.alive && !t.card)(window.__ade.state().terminal))"""
@@ -34,10 +36,10 @@ IN_TERMINAL = f"(w => w === 'terminal' && w)({WHERE})"                       # t
 FIRST_SENT = "window.__sent.length > 0 && window.__sent.slice()"             # the first record, once there
 HELP_KEYS = """[...document.querySelectorAll('.help-keys .help-row')].map((r) =>
   [r.querySelector('.help-name').textContent, r.querySelector('.help-what').textContent])"""  # the help's key list
-LIST_WAITS = "n new session • ↵ open • f session alone • w waiting • ? help"   # a session needs you
-LIST_CALM = "n new session • ↵ open • f session alone • ? help"                # nobody waits
-LIST_FILE = "n new session • ↵ open • e file alone • f session alone • w waiting • ? help"  # a file open, someone waits
-TERMINAL = "ctrl+q sessions • help"                                          # the focus in the terminal
+LIST_WAITS = "n new session ↵ open f session alone w waiting ? help"   # a session needs you
+LIST_CALM = "n new session ↵ open f session alone ? help"                # nobody waits
+LIST_FILE = "n new session ↵ open e file alone f session alone w waiting ? help"  # a file open, someone waits
+TERMINAL = "ctrl+q quick commands help"                                          # the focus in the terminal
 ROOT_FILE = """(f => f && f.listings[''] && (f.listings[''].nodes.find((n) => n.kind === 'file') || {}).path)(
   window.__ade.state().panels.files)"""                                      # a file at the checkout's root, listed
 
@@ -123,9 +125,10 @@ async def list_checks(person, _app) -> dict:
 
 
 def one_tone(menu: dict) -> bool:
-    """Every entry a control and every bullet a bullet, nothing else, all in the menu's `dim`; no bar."""
+    """Every entry a control and nothing beside them, all in the menu's `dim`, 28 px between two; no bar."""
     kinds = {cls for _, cls, _ in menu["parts"]}                             # the classes drawn
-    return kinds <= {"ctl key", "bullet"} and all(dim for *_, dim in menu["parts"]) and menu["bars"] == 0
+    apart = set(menu["apart"]) <= {28}                                       # each two alike
+    return kinds == {"ctl key"} and apart and all(dim for *_, dim in menu["parts"]) and menu["bars"] == 0
 
 
 def test_the_list_s_menu_one_tone_and_the_keys_that_left_it(tmp_path, request):
@@ -143,12 +146,13 @@ def test_the_list_s_menu_one_tone_and_the_keys_that_left_it(tmp_path, request):
     # Catches: a key that stopped working when its entry left the menu.
     assert seen["left"]["tab"] == {"sent": ["tab"], "tab": "diff"}
     assert seen["left"]["ctrl+q"] == {"sent": ["unfold"], "focus": "list"}
-    assert seen["left"]["d"] == {"asked": None, "line": "d again to hide · esc", "sent": []}  # pressed twice
+    assert seen["left"]["d"] == {"asked": None, "line": "d again to hide · esc cancel", "sent": []}  # pressed twice
     # Catches: a key that left the menu and can no longer be found anywhere on the page.
     assert seen["help"] == {"tab": "show the Session, the Diff or the Shell tab", "o": "open the highlighted file",
                             "d": "take a session out of the list, stopping it when the app runs it; the history "
                                  "brings it back",                           # `d` hides
-                            "ctrl+q": "bring back what the last fold hid; nothing when something is shown"}
+                            "ctrl+q": "the quick commands: the keys go to the list, what they do stands at the foot; "
+                                      "esc goes back"}
 
 
 async def file_checks(person, _app) -> dict:

@@ -26,9 +26,6 @@ import sys                                                                   # t
 import zipfile                                                               # base_library.zip
 from pathlib import Path                                                     # the tree
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))       # the repository's tools, stdlib only
-from rewrite import login_is_public, name_words                              # noqa: E402  the one rule for the login
-
 REPO = Path(__file__).resolve().parents[1]                                   # the repository's root
 OUT = REPO / "packaging" / "out"                                             # the build's output
 IMAGE = "localhost/ade-build:jammy"                                          # the unpacking tools
@@ -49,11 +46,25 @@ def markers() -> dict[str, re.Pattern]:
     home = str(Path.home())                                                  # the home folder as it is
     found = {"home folder": re.compile(re.escape(home.encode())),            # e.g. /var/home/<account>
              "home folder (/home form)": re.compile(re.escape(f"/home/{user}".encode()))}  # the other form
-    if not login_is_public(*name_words()[::2], root=REPO):                   # a stated handle is no finding
+    if not stated():                                                         # a stated handle is no finding
         found["account name"] = re.compile(re.escape(user.encode()), re.IGNORECASE)  # anywhere
     found["machine name"] = re.compile(rb"(@" + re.escape(host.encode()) + rb"\b|\b" + re.escape(host.encode())
                                        + rb"\.local\b|/" + re.escape(host.encode()) + rb"/)", re.IGNORECASE)
     return found                                                             # by kind
+
+
+def stated() -> bool:
+    """Whether the account's name is the public handle, by the one rule for it (`tools/rewrite.py`). False where that
+    tool is not: the public tree leaves it out, and another system has no list of accounts for it to read. The name is
+    then private, whoever's it is."""
+    tools = str(REPO / "tools")                                              # the repository's tools, stdlib only
+    if tools not in sys.path:                                                # the first time
+        sys.path.insert(0, tools)                                            # `rewrite` imports by its name
+    try:
+        from rewrite import login_is_public, name_words                      # the rule, and what it is asked with
+    except ModuleNotFoundError:                                              # the tool, or what it reads accounts with
+        return False                                                         # nothing is taken for public
+    return login_is_public(*name_words()[::2], root=REPO)                    # as `product.json` states it
 
 
 def unpack() -> int:
@@ -69,15 +80,15 @@ def unpack() -> int:
     return subprocess.run(line, check=False).returncode                      # its exit code
 
 
-def blobs(root: Path):
-    """Every file under `root` as (its path, its bytes), and every member of a zip archive as one more."""
+def blobs(root: Path, base: Path = OUT):
+    """Every file under `root` as (its path under `base`, its bytes), and every member of a zip archive as one more."""
     for path in sorted(p for p in root.rglob("*") if p.is_file() and not p.is_symlink()):  # each file
         data = path.read_bytes()                                             # all of it
-        yield str(path.relative_to(OUT)), data                               # the file itself
+        yield str(path.relative_to(base)), data                              # the file itself
         if path.suffix == ".zip":                                            # base_library.zip: compressed
             with zipfile.ZipFile(io.BytesIO(data)) as archive:               # its members, read
                 for member in archive.namelist():                            # each one
-                    yield f"{path.relative_to(OUT)}!{member}", archive.read(member)
+                    yield f"{path.relative_to(base)}!{member}", archive.read(member)
 
 
 def scan(roots: list[Path], found: dict[str, re.Pattern]) -> tuple[list[str], int, int]:

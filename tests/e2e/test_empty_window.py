@@ -17,7 +17,7 @@ from tests.e2e.person import AutoPerson                                      # h
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
 REPO = Path(__file__).resolve().parents[2]                                   # the repository's root
 EMPTY = json.loads((REPO / "tests" / "fixtures" / "state-empty.json").read_text(encoding="utf-8"))  # written by hand
-REGIONS = ["bar", "sessions", "files", "artifacts", "pane", "tabs", "marks", "session-tab", "term", "strip",
+REGIONS = ["bar", "sessions", "files", "pane", "tabs", "marks", "session-tab", "term", "strip",
            "diff-tab", "panel", "filepane", "keymenu"]                       # the window's regions, by id (no top
                                                                              # line region)
 PAGE_FACTS = ("({path: location.pathname, regions: %s.filter((id) => document.getElementById(id) !== null), "
@@ -61,14 +61,15 @@ def test_empty_window(tmp_path):
     seen = asyncio.run(open_window(tmp_path))                                # one browser, one page
     assert seen["booted"], "the page never reported a first state"           # the socket delivered
     state = seen["state"]                                                    # the first state drawn
-    assert sorted(state) == sorted(EMPTY) and state["view"] == EMPTY["view"]  # the shape; the home view
+    assert sorted(state) == sorted([*EMPTY, "sources"]) and state["view"] == EMPTY["view"]  # the shape; the home view
     assert [row["key"] for row in state["rows"]] == ["00000003", "00000002", "00000001"]  # the fixture, polled
     assert state["terminal"]["kind"] is None and state["driving"] == EMPTY["driving"]  # no pty; the switch off
     assert state["extensions"] == [] and state["rows_problem"] is None and state["need_you"] == 0  # no layer; read
-    assert state["settings"]["values"] == EMPTY["settings"]["values"] and state["keys"] == EMPTY["keys"]  # defaults
+    settled = {**EMPTY["settings"]["values"], "quick_commands": "always"}    # the fake app's own one: the key menu there
+    assert state["settings"]["values"] == settled and state["keys"] == EMPTY["keys"]  # defaults
     assert state["settings"]["kind"] == "dark" and state["settings"]["vars"]["--radius"] == "0px"  # the default palette; square
-    assert state["panels"] == {**EMPTY["panels"], "folders": [{"path": "/home/user/project-1", "sessions": 3,
-                                                                "shown": "~/project-1"}]}  # under the fake app's home
+    folders = [{"path": "/home/user/project-1", "shown": "~/project-1"}]     # under the fake app's home
+    assert state["panels"] == {**EMPTY["panels"], "folders": folders}        # what New session begins with
     assert state["terminal"]["card"] == {"kind": "none", "title": "No session selected", "opens": False,
                                          "lines": [], "control": None}  # the backend's
     code = seen["url"].rsplit("/", 1)[1]                                     # the one-time code of the address
@@ -80,8 +81,9 @@ def test_empty_window(tmp_path):
     # window): the manager is drawn, its key menu included.
     assert seen["facts"]["menu"] is True and seen["facts"]["alone"] is False
     assert seen["facts"]["window"] == [1280, 800]                            # the harness's viewport
-    assert seen["facts"]["pane"] == [8, 36, 1264, 712]                       # right under the 36 px top bar,
-                                                                             # 8 px at the sides; the key menu
+    assert seen["facts"]["pane"] == [8, 36, 1248, 728]                       # right under the 36 px top bar,
+                                                                             # 8 px at the left and the arrow's
+                                                                             # 24 at the right; the key menu
                                                                              # under it: 28 high, 16 above, 8
                                                                              # below (800 - 36 - 16 - 28 - 8)
     picture = seen["picture"]                                                # the screenshot

@@ -7,7 +7,7 @@ import os                                                                    # g
 import random                                                                # the texts
 import subprocess                                                            # the real git
 
-from ade.adapters.fs_reader import FsReader                                  # the real disk
+from ade.adapters import hosted                                              # the real disk
 from ade.adapters.git_place import GitPlaces                                 # under test
 from ade.model.git_settings import NotUnderstood, parse                      # under test
 from tests.contract import made_repos as made                                # the person's settings kept out
@@ -92,7 +92,7 @@ def test_a_folder_is_a_repository_by_its_head_where_it_is_one_for_git(tmp_path, 
         text = head_of(dice)                                                 # made up
         (folder / ".git" / "HEAD").write_bytes(text.encode("latin-1"))       # on the disk
         by_git = subprocess.run(["git", "rev-parse", "--git-dir"], cwd=folder, capture_output=True, env=alone).returncode == 0
-        ours = asyncio.run(GitPlaces(FsReader()).holding(str(folder), 1)) is not None  # both answers
+        ours = asyncio.run(GitPlaces(hosted.fs()).holding(made.form(folder), hosted.name(), 1)) is not None  # both answers
         assert ours == by_git, repr(text)                                    # alike
         taken += by_git                                                      # one that it is
     assert TEXTS // 5 < taken < TEXTS - TEXTS // 5                           # the test is about both

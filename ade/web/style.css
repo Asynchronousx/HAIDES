@@ -22,6 +22,7 @@
   --syntax-keyword: #b294f0; --syntax-string: #86c06c; --syntax-comment: #8b8e98; --syntax-number: #dcc060;
   --syntax-name: #6fa8e8; --diff-added: #233127; --diff-removed: #3a2526; --accent: #3aa8a8;
   --font: "Hack Nerd Font Mono", monospace; --size: 13px; --radius: 0px; --zoom: 1;
+  --resting: 55%; --accent-word: #3aa8a8; --touch: var(--accent-word);
 }
 
 /* The measures (model/scale.MEASURES, name for name; tests/unit/test_sheets_scale.py): each one's value at 100 %, the
@@ -34,8 +35,15 @@
   --s16: 16px; --s18: 18px; --s20: 20px; --s24: 24px; --s28: 28px; --s32: 32px; --s40: 40px;
 }
 
-/* The breath of what works (accent.css's `alive`): one period, for every mark that breathes. */
-:root { --breath: 2.4s; }
+/* The times, each written here and nowhere else (tests/guard: `page_tokens`): what answers a hand, what slides in or
+   fades away with its curve, the breath of what works (accent.css's `alive`, one period for every mark that breathes),
+   the spinner's four glyphs of 120 ms each, how late the word «Loading…» comes (a read that ends sooner never flashes
+   it), and how slowly a scroll bar goes (the hand may be on its way back to it). */
+:root {
+  --answers: 120ms; --comes: 150ms ease-out; --goes: 150ms ease-in;
+  --breath: 2.4s; --breathes: var(--breath) ease-in-out infinite;
+  --spins: 480ms step-end infinite; --late: 300ms; --lingers: 800ms linear;
+}
 
 /* The type and box scale: one family and one size everywhere, two weights, one line (the text's size times the zoom
    times 1.5, to the half pixel: 19.5 px at 13 px and 100 %); the heights of the vocabulary's boxes (a small control, a
@@ -48,19 +56,19 @@
   --bar-width: clamp(var(--bar-min), 32vw, var(--bar-max));
 }
 
-/* The other lengths the sheets draw, one name each: a small icon, the line of `… n more`, a line of a file, the
-   branch's icon, the strip and its entries and list, a panel's column, the settings panel's columns and boxes, the help
-   panel's name column, the file pane's rule; the mark (its 16 px drawing), its box in the About panel, the wordmark's
-   height; the empty pane's mark box, the start card's mark box, its wordmark's height and its actions' column; the top
-   bar's mark (its 24 px drawing), the top bar's height and its name's height. */
+/* The other lengths the sheets draw, one name each: a small icon, the line of `… n more`, a line of a file, the sign
+   over a card's words, the strip and its entries and list, a panel's column, the settings panel's columns and boxes,
+   the help panel's name column, the file pane's rule; the mark (its 16 px drawing), its box in the About panel, the
+   wordmark's height; the empty pane's mark box, the start card's mark box, its wordmark's height and its actions'
+   column; the top bar's mark (its 24 px drawing), the top bar's height and its name's height. */
 :root {
-  --icon: 16px; --hint: 20px; --dline: 19px; --branch-icon: 14px;
+  --icon: 16px; --bar-sign: 12px; --hint: 20px; --dline: 19px; --card-sign: 25px;
   --strip: 34px; --strip-entry: 26px; --strip-list: 320px; --column: 600px;
   --account-menu: 320px;                                               /* the account's menu in the top bar */
   --theme-name: 96px; --swatch: 12px; --value-box: 48px; --choice: 76px; --help-name: 136px;
   --file-max: 460px; --file-min: 300px;
-  --mark: 16px; --about-mark: 56px; --wordmark: 17px; --card-mark: 56px; --first-mark: 64px; --first-wordmark: 19px; --start-column: 416px;
-  --mark-row: 24px; --topbar: 36px; --bar-wordmark: 11px;
+  --mark: 16px; --about-mark: 56px; --wordmark: 17px; --card-mark: 56px; --first-mark: 128px; --first-wordmark: 22px; --start-column: 416px;
+  --mark-row: 24px; --topbar: 36px; --bar-wordmark: 14px;
 }
 
 /* The window is filled exactly, with no page scroll, at any window size: the top bar (#topbar, topbar.css) at its
@@ -80,18 +88,25 @@ body { display: flex; flex-direction: column; }
 /* A hidden region takes no room, whatever its own display says. */
 [hidden] { display: none !important; }
 
+/* What a screen reader is told with no key moved (js/told): on the page for it alone, never seen, out of the flow, and
+   never selected: a card's command selected by three presses would end in a line break before it. */
+#told { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  white-space: nowrap; user-select: none; }
+
 /* The window's labels are not text: a drag or a double click selects
    nothing of the app's own words (a label, a row, a tab, a head, the key menu). What is text stays selectable: the
    terminal, a file's lines (the Diff tab, the file pane), a subagent's items, the fields, a card, a problem. */
-#app { user-select: none; }
+#app, #topbar { user-select: none; }
 #term, .dline, .agent-view .items, input, textarea, .pane-card, .problem { user-select: text; }
 
 /* The grid, under the top bar: the bar and its separator down the left, the pane (its one line on top: there is no
    top line's row), the file's handle and the file, all from the top; the key menu along the bottom, the whole row
    inside the margins, so that its keys stand on the window's middle (centre.css). A hidden region leaves the others
    where they are and the pane takes all the room that is left. The margin is on the scale's steps: at the top the room
-   under the top bar, 4; 24 at the sides, 16 at the bottom; with neither the bar nor the menu's wing shown the sides and
-   the bottom narrow to 8 and the top has none; the session alone has none at all (centre.css). */
+   under the top bar, 4; 24 at the sides; none at the bottom, where the key menu brings its own (centre.css), so that
+   without it the list, the session and the file all end at the window's edge, and with it all on one line over it;
+   with neither the bar nor the menu's wing shown the sides narrow to 8 and the top has none; the session alone has none
+   at all (centre.css). */
 #app {
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr) auto auto;
@@ -102,13 +117,19 @@ body { display: flex; flex-direction: column; }
   flex: 1 1 auto;
   min-height: 0;
   box-sizing: border-box;
-  padding: var(--s4) var(--s24) var(--s16);
+  padding: var(--s4) var(--s24) 0;
   background: var(--ground);
 }
-#app[data-folded] { padding: 0 var(--s8) var(--s8); }
+#app[data-folded] { padding: 0 var(--s24) 0 var(--s8); }
 /* The session alone (`data-alone`, js/layout): no margin at all, the shown tab's content
    from edge to edge under the top bar (centre.css hides the line and the strip, js/layout the key menu). */
 #app[data-alone] { padding: 0; }
+/* The bottom line: the lowest line of text stands with its middle 20 px above the window's lower edge, whatever is
+   there: the last line of Files (bar.css), the strip's words (files.css) and, without a strip, the terminal's last row
+   (centre.css). So a strip that comes or goes moves nothing at the left. The quick commands' arrow stands
+   on it too (centre.css). `--lift`: over a hidden key menu's message the terminal alone goes up. */
+#app { --lift: 0px; --foot-line: var(--s20); }
+#app:not([data-alone]):has(> #keymenu[hidden][data-said]:not(.peek)):has(#session-tab:not([hidden])):not(:has(#session-tab:not([hidden]) > #strip:not([hidden]))) { --lift: calc(var(--topbar) - var(--s10)); }
 #bar { grid-area: bar; }
 #handle-bar { grid-area: handlebar; }
 #pane { grid-area: pane; }
@@ -117,11 +138,12 @@ body { display: flex; flex-direction: column; }
 #keymenu { grid-area: 2 / 1 / 3 / -1; }
 
 /* The handles (js/layout drags): the bar's is a gutter with a thin line down its middle; the file's a narrow gutter
-   that draws nothing, its line the file pane's left border, which it lights (accent.css). So that the pointer can rest
-   on that line, the file's handle reaches over it and 5 px inside: a zone 6 px past its right edge that draws nothing,
-   its hover, cursor and press the handle's (the drawer's band is the same kind, shell.css). The handle's own box stays
-   16 px wide. Positioned, the zone lies over the file pane, a plain box after it, and under every layer that has a
-   z-index (the menus, the switcher, the peeks, the notice): none is set. It goes with the handle (`hidden`). */
+   that draws nothing, its line the file pane's left border, which it lights (accent.css). So that the pointer can
+   rest on that line, the file's handle reaches over it and 5 px inside: a zone 6 px past its right edge that draws
+   nothing, its hover, cursor and press the handle's (the drawer's band is the same kind, shell.css). The handle's own
+   box stays 16 px wide. Positioned, the zone lies over the file pane, a plain box after it, and under every layer
+   that has a z-index (the menus, the switcher, the peeks, the notice): none is set. It goes with the handle
+   (`hidden`). */
 #handle-bar { display: flex; justify-content: center; width: var(--gutter); }
 .handle-line { width: 1px; background: var(--line); }
 #handle-file { position: relative; width: var(--s16); }
@@ -131,12 +153,11 @@ body { display: flex; flex-direction: column; }
 .section-head { display: flex; align-items: center; gap: var(--s10); min-height: var(--head); white-space: nowrap; }
 .spacer { flex: 1 1 var(--s10); }
 
-/* The label: quiet («colour says one thing»), a bold word in the text
-   colour, no fill, no padding; «n need you» orange text in the normal weight (orange is «needs you» only). With
-   «Coloured labels» on (the root's `data-colours`, js/theme), filled blocks in the ground's ink:
-   Sessions the strongest (purple, bold), Files blue, Artifacts dim, «n need you» an orange box of the text's
-   height. The three section heads, quiet or coloured, are drawn in capitals tracked by 14 % of the size (the
-   wordmark's tracking), their words in the page as they are: a head is a label, never a label and an icon. */
+/* The label («colour says one thing»): a bold word in the text colour, no fill, no padding; «n need you» orange text
+   in the normal weight (orange is «needs you» only). The section heads are one: the same size, weight, colour and
+   place, at every width of the bar. They are drawn in capitals tracked by 14 % of the size (the wordmark's tracking),
+   their words in the page as they are: a head is a label, never a label and an icon. The tracking goes from all of
+   them at once, or from none (`#bar.tight`, bar.css). */
 .label {
   display: inline-flex;
   align-items: center;
@@ -144,24 +165,22 @@ body { display: flex; flex-direction: column; }
   color: var(--text);
   font-weight: var(--weight-strong);
 }
-.label-sessions, .label-files, .label-artifacts { text-transform: uppercase; letter-spacing: 0.14em; }
+.label-sessions, .label-files { text-transform: uppercase; letter-spacing: 0.14em; font-size: calc(1em + var(--zoom) * 1px); }
 .label-need { color: var(--orange); font-weight: var(--weight); }
-:root[data-colours="coloured"] .label {
-  min-height: var(--control);
-  padding: 0 var(--s10);
-  background: var(--purple);
-  color: var(--ground);
-  font-weight: var(--weight);
-}
-:root[data-colours="coloured"] .label-sessions { background: var(--purple); font-weight: var(--weight-strong); }
-:root[data-colours="coloured"] .label-files { background: var(--blue); }
-:root[data-colours="coloured"] .label-artifacts { background: var(--dim); }
-:root[data-colours="coloured"] .label-need { min-height: 0; background: var(--orange); }
 /* No focus mark on the labels (none is drawn, and the person named the underline): the list's
    focus shows only in the selected row. */
 
-/* A small control: a glyph or a 16 px icon in a 24 px box, dim until lit. An icon is a drawing of Lucide (js/lucide)
-   on its 24-unit grid, stroked 1.8 with round caps and joins: 1.2 px on screen at 16 px. */
+/* The bars of the window and the file pane's head: the left bar's heads, the top bar's tabs and the session's name in it,
+   the file's path in its head. They are the text's own size, and the labels SESSIONS and FILES one pixel more (decided
+   26 December). The signs are 12, under every word they stand beside (13; the labels 14), so no sign is larger
+   than its word. The quick commands are words of the text's size, so their sign is small. */
+:is(.tab, #pane-title, #whose, .name-above, .file-head > .path) { font-size: 1em; }
+:is(#topbar, #tabs, .file-head, .section-head) .icon { --sign: var(--bar-sign); }
+#keymenu .icon { --sign: var(--s12); }
+:is(#whose, .name-above) .cli-sign { width: var(--bar-sign); height: var(--bar-sign); }
+
+/* A small control: a glyph or a 16 px icon in a 24 px box, dim until lit. An icon is a sign of the
+   family (js/look), drawn on whole pixels of the screen (cells.css). */
 .ctl {
   display: inline-flex;
   align-items: center;
@@ -173,15 +192,17 @@ body { display: flex; flex-direction: column; }
   user-select: none;
 }
 .ctl.on { color: var(--text); }
-.icon { width: var(--icon); height: var(--icon); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round;
-  stroke-linejoin: round; }
+/* Beside words in a panel, a menu, the box of a row's facts or the lens, on the middle of the words' capitals in any
+   font (js/head_caps writes `--caps-shift`); the drawing alone moves. A sign that is a button by itself stays in it. */
+:is(#panel, #tb-menu, .popup-menu, .row-facts, .filter-line, .filter-folders-more) :is(.icon, .cli-sign:not(.letter, .cli-tog *)) {
+  position: relative; top: var(--caps-shift, 0px); }
 /* A key of the key menu or of the empty pane (`look.keyWord`): the key in the text colour, its word in its parent's. */
 .key-key { color: var(--text); }
 
 /* A list: it clips instead of scrolling (js/scroll), and says `… n more` under it, dim, where the rows' text begins:
    a list's rows are padded 12 at the sides, so is its hint (the folder table, the
-   completion list, the strip's list, the settings and help panels' lists); the bar's numbered rows put it further in
-   (bar.css). The hint's line (`--hint` and `--s2` above it) is written the same way wherever a list's bound counts it
+   completion list, the strip's list, the settings and help panels' lists); the bar's rows and tree put it where their
+   own begin (bar.css). The hint's line (`--hint` and `--s2` above it) is written the same way wherever a list's bound counts it
    (bar.css, panel.css), so that rounding cannot part them. */
 .rows, .list-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
 #sessions .rows { margin-top: var(--s12); }
@@ -190,26 +211,40 @@ body { display: flex; flex-direction: column; }
    rows do not fit exactly (no blank under the last row). */
 .list-body.list-end { justify-content: flex-end; }
 
-/* A row: two lines, 8 px above and below, 12 px at the sides; the number in a 28 px column, the second line under
-   the name; one not running has a dimmer name. The selected row, quiet: the raised ground, a 2 px marker at its left
-   in the brand's accent with a soft aura of its own colour, always (the brand's mark of the selection, whatever has the
+/* A row: two lines, 8 px above and below, 12 px at the right, both beginning where the list's names do (`--names`,
+   clis.css); one not running has a dimmer name. The selected row: the raised ground, a 2 px marker at its left in the
+   brand's accent with a soft aura of its own colour, always (the brand's mark of the selection, whatever has the
    keys; never «needs you», which stays orange), its name bold in the text colour, everything else in the tones it has
-   unselected; with «Coloured labels» on, an inverse block with no marker. The marker is one variable (`--marker`),
-   shared with the open file's row and the page last clicked (files.css), and drawn by the accent's sheet only
-   (accent.css). */
+   unselected. The marker is one variable (`--marker`), shared with the open file's row and the page last clicked
+   (files.css), and drawn by the accent's sheet only (accent.css). */
+:is(#sessions, .switcher) { --names: var(--s12); }
 .row {
   display: flex;
   flex-direction: column;
   flex: none;
-  padding: var(--s8) var(--s12);
+  position: relative;
+  padding: var(--s8) var(--s12) var(--s8) var(--names);
   border-radius: var(--radius);
   cursor: pointer;
   white-space: nowrap;
 }
 .row .line { display: flex; min-width: 0; }
-.row .line + .line { padding-left: var(--s28); color: var(--dim); }
-.row .num { flex: 0 0 var(--s28); color: var(--dim); }
+.row .line + .line { color: var(--dim); }
 .row .name, .row .where { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* A session's second line (js/row_line). At its left the folder, under the name, and right behind it the counts of
+   lines, which tell of it; at its right the state, under the dot that shows it: in every row it ends where the dots do.
+   The folder's name gives way first, down to `--least` (7 characters and a hair, a shorter name whole); then the counts
+   go, then the wait, each whole: they fall on a line that is not drawn. A state's own words are cut last; what a colon
+   adds to them is said where the list is wide. */
+.row .where.split { display: flex; gap: var(--s12); overflow: visible; }  /* its two sides cut themselves */
+.row :is(.where-place, .where-state) { display: flex; flex-wrap: wrap; height: var(--line-height); overflow: clip; }
+.row .where-place { flex: 1 1 0; min-width: var(--least); }
+.row .where-folder { flex: 1 1 var(--least); max-width: max-content; overflow: hidden; text-overflow: ellipsis; }
+.row .where-ends { flex: none; white-space: pre; }  /* whole, or not at all */
+.row .where-state { flex: 0 1 auto; justify-content: flex-end; min-width: 0; white-space: pre; }
+.row .where-state > * { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.row .words-more { display: none; }
+@container (min-width: 30em) { .row .words-more:not([hidden]) { display: block; } }
 /* A cut name keeps a step before its dot, a cut second line before its counts: a
    margin of the dot and of the counts, so that the name's own start does not move. Without it, the two touch. */
 .row .dot, .row .counts:not(:empty) { margin-left: var(--s8); }
@@ -217,31 +252,26 @@ body { display: flex; flex-direction: column; }
    elements»: about 10 px across at 13 px, beside the 16 px icons and the status letters), the same wherever it is
    drawn: the list's rows and the switcher's entries (`.row`), the notice's line and the help panel's legend. In `em`,
    so that the font's size and the zoom scale it; no line height of its own: the line keeps its height and the glyph
-   its centre. The subagent strip's `●` is not a session's dot and is not named here. */
-.row .dot, .notice-line .dot, .help-row .dot { font-size: 1.25em; }
+   its centre. A helper that works has the same one in the strip (files.css). */
+.row .dot, .notice-line .dot, .help-row .dot, #strip .mark.alive { font-size: 1.25em; }
 .row.still .name { color: var(--dim); }
 .row.selected { background: var(--raised); box-shadow: inset 2px 0 0 var(--text); }
 .row.selected .name { color: var(--text); font-weight: var(--weight-strong); }
 :root { --marker: inset 2px 0 0 var(--accent),
   inset 3px 0 var(--s4) -1px color-mix(in srgb, var(--accent) 60%, transparent); }
-:root[data-colours="coloured"] .row.selected { background: var(--text); color: var(--ground); box-shadow: none; }
-:root[data-colours="coloured"] .row.selected .name { font-weight: var(--weight); }
-/* How long a row needs you: an element of its own after the words, orange as they are. */
+/* A state's words have the weight of what they ask: orange where it needs you, its wait too; green where it is ready
+   and nobody looked, a little nearer to the text than its dot, so that it reads; every other as quiet as the folder. */
 .row .waited { color: var(--orange); }
-:root[data-colours="coloured"] .row.selected .line, :root[data-colours="coloured"] .row.selected .num, :root[data-colours="coloured"] .row.selected .name, :root[data-colours="coloured"] .row.selected .dot,
-:root[data-colours="coloured"] .row.selected .words, :root[data-colours="coloured"] .row.selected .waited, :root[data-colours="coloured"] .row.selected .pending, :root[data-colours="coloured"] .row.selected .added,
-:root[data-colours="coloured"] .row.selected .removed { color: var(--ground); }
+.row .words.ready { color: color-mix(in srgb, var(--ready) 85%, var(--text)); }
 
-/* Words and marks: orange means needs you and nothing else, and an orange dot glows, still (never the selected row's
-   in «Coloured labels»: it stands on the text's colour); green and red are added and removed lines; yellow a warning;
-   a dot is orange, alive (the accent whole, its aura breathing: accent.css), ready or dim, as the backend's `tone`
-   says. A
-   dim dot is quieter than the dim words, `dim` at 55 % (the person, 17 December: a working dot and an idle one were
-   equally bright, only the hue told them apart); the dot alone, never the `.dim` words, and no glow. In «Coloured
-   labels» the selected row's dot stands on the text's colour: no glow and no aura layer there, and a working one keeps
-   today's breath by opacity (`breath-ground`, accent.css); still when the person asks for less motion. */
+/* Words and marks: orange means needs you and nothing else, and an orange dot glows, still; green and red are added
+   and removed lines; yellow a warning; a dot is orange, alive (the accent whole, its aura breathing: accent.css),
+   ready, waits or dim, as the backend's `tone` says. A dim dot is quieter than the dim words, a share of `dim` (the person,
+   17 December: a working dot and an idle one were equally bright, only the hue told them apart); the dot alone, never
+   the `.dim` words, and no glow. The share is the backend's, `--resting` (`model/palette`): the least that reads at
+   3:1 on the ground and on the selected row's, held where a working dot would no longer be clearly the stronger. */
 .dim { color: var(--dim); }
-.dot.dim { color: color-mix(in srgb, var(--dim) 55%, transparent); }
+.dot.dim { color: color-mix(in srgb, var(--dim) var(--resting), transparent); }
 .orange { color: var(--orange); }
 .dot.orange { text-shadow: 0 0 var(--s8) color-mix(in srgb, var(--orange) 80%, transparent); }
 /* «ready» (the tone `ready`, 18 December): a session whose turn ended while nobody looked at it. A round dot like
@@ -249,18 +279,22 @@ body { display: flex; flex-direction: column; }
    never the accent, never orange, never `--green` as it is); its light is the orange dot's glow (the same radius, the
    same share of the colour) in that green; no animation and no aura layer: stillness tells it from a working dot. */
 .dot.ready { color: var(--ready); text-shadow: 0 0 var(--s8) color-mix(in srgb, var(--ready) 80%, transparent); }
-:root[data-colours="coloured"] .row.selected .dot { text-shadow: none; animation: none; }
-:root[data-colours="coloured"] .row.selected .dot::after { content: none; }  /* no aura layer on the text's colour */
-:root[data-colours="coloured"] .row.selected .dot.alive {
-  animation: breath-ground var(--breath) ease-in-out infinite;
-  text-shadow: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  :root[data-colours="coloured"] .row.selected .dot.alive { animation: none; }
-}
+/* «waiting» (the tone `waits`, 25 December): a session whose turn is over while what it started runs on. A round dot like
+   every other state's; its aura breathes as a working one's (accent.css), in this violet: something runs, and it calls
+   nobody. Its deep violet, `--waiting`, is the palette's own purple as deep as a dot still reads
+   (`model/waiting_colour`); its word is as quiet as «working». */
+.dot.waits { position: relative; --aura: var(--waiting); color: var(--waiting); }
 .plain { color: var(--text); }
 .added { color: var(--green); }
 .removed { color: var(--red); }
 .purple { color: var(--purple); }
 .problem { color: var(--yellow); white-space: pre-wrap; }
+/* Over the list and over Settings: its words where every line's begin. */
+:is(#sessions > .problem, #sessions .first-offer, .settings-problems) { padding: 0 0 0 var(--s12); }
+/* A word of a command, or of a line that says one (js/command_line): whole on the next line when it does not fit on
+   this one, broken inside only when it is wider than the line itself. */
+.word { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 .problem:empty { display: none; }
+/* The way on at the end of a line that counts accounts (js/problem_line): a word that is pressed, whole. */
+.problem-opens { color: var(--dim); }
+.problem-open { color: var(--text); white-space: nowrap; cursor: pointer; }

@@ -1,5 +1,5 @@
 """The peeked list's arrow keeps the list: while the left bar is the edge peek's, the Sessions head draws the arrow
-that keeps it (Lucide's `panel-left-open`, «Keep the left bar») in the chevron's place, and one press shows the bar
+that keeps it (`panel-left-open`, «Keep the left bar») in the chevron's place, and one press shows the bar
 for real, as `›` at the line's left end does. On the fake app (scene `whole`, the guide's row attached: the session
 alone; or `head_need` for the head's room), headless Chrome at 1440×900 unless said; no session is started.
 
@@ -60,7 +60,7 @@ STOP = """(() => { const rec = window.__handover; rec.on = false; rec.obs.discon
 ALONE = "document.getElementById('app').hasAttribute('data-alone')"         # the session alone
 BAR_BACK = "!document.getElementById('bar').hidden && window.__ade.state().view.wings.includes('bar')"
 KEEP = [{"icon": "panel-left-open", "title": "Keep the left bar", "width": 24}]  # C1: the one arrow in a peek
-HIDE = [{"icon": "chevron-left", "title": "Hide the left bar", "width": 24}]    # the arrow shown for real
+HIDE = [{"icon": "bar-hide", "title": "Hide the left bar", "width": 24}]    # the arrow shown for real
 
 
 async def peek_left(page, middle: "tuple[int, int]" = (720, 450)) -> dict:

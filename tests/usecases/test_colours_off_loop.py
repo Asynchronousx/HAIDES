@@ -20,7 +20,7 @@ import pytest                                                                # t
 
 from ade import launcher                                                     # the real wiring
 from ade.adapters.highlighter import Highlighter                             # the real colours
-from ade.model.session import row_from_entry                                 # an entry → a row
+from ade.model.claude.entry import row_from_entry                            # an entry → a row
 from ade.usecases.changes import Changes                                     # a file's diff
 from tests.contract.test_watch_helper import Heartbeat                       # the loop's 10 ms beat
 from tests.fakes.app import FIXTURE_HOME, fake_adapters                      # the fake app's adapters

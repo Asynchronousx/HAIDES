@@ -8,11 +8,12 @@ const os = require('node:os');                                               // 
 const path = require('node:path');                                           // joined
 const ws = require('../../window_state');                                    // under test
 const { FakeFiles } = require('./electron_fakes');                           // the file system in memory
+const { keptMode } = require('./fakes');                                     // a mode as this system keeps it
 
 const D = { width: 1280, height: 800, maximized: false, fullscreen: false, ground: '#20282a', accent: '#10b8b8',
-  dim: '#97a2a2', bar: 36 };                                                 // the defaults, written out here
+  dim: '#97a2a2', text: '#d3dddd', style: 'retro', bar: 36 };                // the defaults, written out here
 const GOOD = { width: 1000, height: 700, maximized: true, fullscreen: false, ground: '#112233', accent: '#445566',
-  dim: '#778899', bar: 40, mark: { x: 100, y: 120, size: 64 } };            // a whole valid file
+  dim: '#778899', text: '#99aabb', style: 'minimal', bar: 40, mark: { x: 100, y: 120, size: 64 } };  // a whole file
 
 /** @param {*} content what the file holds (a string as it is, anything else as JSON); undefined: no file */
 function readOf(content) {
@@ -27,7 +28,7 @@ function readOf(content) {
   }
 }
 
-test('the defaults are written out, and are the default palette\'s three colours', () => {
+test('the defaults are written out, and are the default palette\'s four colours', () => {
   // Catches: a default changed in one place only (the check of both trees reads the palette's).
   assert.deepEqual(ws.defaults(), D);                                        // no mark
   assert.deepEqual(ws.DEFAULTS, D);                                          // the frozen copy
@@ -47,6 +48,10 @@ test('a table of files and what each gives', () => {
     ['ground short', { ...GOOD, ground: '#123' }, { ...GOOD, ground: D.ground }],
     ['accent a name', { ...GOOD, accent: 'teal' }, { ...GOOD, accent: D.accent }],
     ['dim with alpha', { ...GOOD, dim: '#77889900' }, { ...GOOD, dim: D.dim }],
+    ['text a name', { ...GOOD, text: 'white' }, { ...GOOD, text: D.text }],
+    ['an older build\'s, with no text', (({ text, ...rest }) => rest)(GOOD), { ...GOOD, text: D.text }],
+    ['an older build\'s, with no style', (({ style, ...rest }) => rest)(GOOD), { ...GOOD, style: 'retro' }],
+    ['a style that is none', { ...GOOD, style: 'Minimal' }, { ...GOOD, style: 'retro' }],
     ['bar too small', { ...GOOD, bar: 23 }, { ...GOOD, bar: 36 }],
     ['bar too large', { ...GOOD, bar: 97 }, { ...GOOD, bar: 36 }],
     ['mark outside the window', { ...GOOD, mark: { x: 960, y: 10, size: 64 } }, (({ mark, ...rest }) => rest)(GOOD)],
@@ -102,7 +107,7 @@ test('the save: one temporary file beside it, 0o600, then one rename; the round 
   const real = fs.mkdtempSync(path.join(os.tmpdir(), 'window-state-'));    // and on a real folder
   try {
     ws.write(real, GOOD);                                                    // written
-    assert.equal(fs.statSync(path.join(real, ws.FILE)).mode & 0o777, 0o600); // the owner's alone
+    assert.equal(fs.statSync(path.join(real, ws.FILE)).mode & 0o777, keptMode(0o600));  // the owner's alone
     assert.deepEqual(ws.read(real), GOOD);                                   // read back
     assert.deepEqual(fs.readdirSync(real), [ws.FILE]);                       // no temporary file left
   } finally {

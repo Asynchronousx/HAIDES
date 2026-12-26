@@ -12,11 +12,9 @@ B1. Every working mark, the three working rows' dots, the two running subagents'
 B2. One phase: every breath's `startTime` modulo its period is the same, also for a dot whose row went back to work a
     second later (two restarts), for a notice drawn later, and for the dots of the bar hidden and shown again.
 B3. A subagent's tool dot stays green and still; the cards' spinner is the accent.
-B4. In «Coloured labels» the selected working row's dot takes the ground's colour and still breathes as today, by its
-    opacity (`breath-ground`, in the same phase), with no aura layer; the switcher's marked working entry the same.
-B5. An orange dot glows, still (`--s8`, the orange at 80 %), its colour the orange; a dim one has no glow and is
-    quieter (`dim` at 55 %); the selected row's in «Coloured labels» does not glow.
-B6. Under `prefers-reduced-motion: reduce`: no animation, the mark at opacity 1 with no shadow of its own, its layer
+B4. An orange dot glows, still (`--s8`, the orange at 80 %), its colour the orange; a dim one has no glow and is
+    quieter (a share of `dim`).
+B5. Under `prefers-reduced-motion: reduce`: no animation, the mark at opacity 1 with no shadow of its own, its layer
     still with the aura at half (the breath's middle: `--s4`, the accent at 40 %); the working row's second line says
     «working».
 
@@ -142,23 +140,13 @@ async def checks(person, _app) -> dict:
     await page.eval(f"{NOTICE}({THREE!r})")                                  # a notice drawn now
     await asyncio.sleep(0.4)                                                 # its breath started
     seen["later"] = await page.eval(MARKS)                                   # every mark again
-    seen["needs"] = await page.eval(f"{DOT}({NAMES[NEEDS]!r})")              # B5
+    seen["needs"] = await page.eval(f"{DOT}({NAMES[NEEDS]!r})")              # B4
     seen["turn"] = await page.eval(f"{DOT}({NAMES[TURN]!r})")
     await command(page, "show-subagent", {"agent": RUNNING[0]})              # B3: a running subagent's items
     seen["tool"] = await until(page, f"({TOOL})", 15.0)
     await command(page, "show-subagent", {})                                 # `main` again
-    await command(page, "colours", {"value": "coloured"})                    # B4
-    await until(page, "window.__ade.state().settings.values.colours === 'coloured'")
-    await asyncio.sleep(0.3)                                                 # drawn
-    seen["coloured"] = await page.eval(f"{DOT}({NAMES[ONE]!r})")            # selected, at work
-    seen["coloured-switcher"] = await switched(person)                       # B4: the switcher's marked entry
-    await command(page, "select", {"session": NEEDS})                        # B5: the selected orange dot
-    await until(page, f"window.__ade.state().view.selected === {NEEDS!r}")
-    await asyncio.sleep(0.3)                                                 # drawn
-    seen["coloured-needs"] = await page.eval(f"{DOT}({NAMES[NEEDS]!r})")
-    await command(page, "colours", {"value": "quiet"})                       # back
     await page.send("Emulation.setEmulatedMedia", {"features": [{"name": "prefers-reduced-motion", "value": "reduce"}]})
-    await asyncio.sleep(0.3)                                                 # B6
+    await asyncio.sleep(0.3)                                                 # B5
     seen["reduced"] = await page.eval(MARKS)
     seen["reduced-row"] = await page.eval(f"{DOT}({NAMES[ONE]!r})")
     await page.send("Emulation.setEmulatedMedia", {"features": []})          # back
@@ -166,7 +154,7 @@ async def checks(person, _app) -> dict:
 
 
 def test_what_works_breathes_in_one_phase_and_what_needs_you_glows(tmp_path, request):
-    """B1-B6."""
+    """B1-B5."""
     seen = run_pair(tmp_path, request, ("alive",), checks)                   # one run
     print(f"seen: {json.dumps(seen, ensure_ascii=False)}")                   # every value, before any is judged
     role = seen["roles"]                                                     # the tones
@@ -182,16 +170,7 @@ def test_what_works_breathes_in_one_phase_and_what_needs_you_glows(tmp_path, req
     assert sorted(m["where"] for m in later) == ["notice", "row", "row", "row", "strip", "strip"]
     # Catches: the tool dot of a subagent's items turned to the accent or moving; the spinner left purple.
     assert seen["tool"] == {"colour": role["green"], "moving": 0} and seen["spin"] == role["accent"]
-    # Catches: the selected row's dot in «Coloured labels» drawn in the accent on the text's colour, or still.
-    assert (seen["coloured"]["colour"], seen["coloured"]["breath"]) == (role["ground"], 1)
-    # Catches: an aura drawn on the text's colour there, the opacity breath lost (it would read as an idle dot), or it
-    # out of phase; the same on the switcher's marked working entry.
-    coloured, switcher = seen["coloured"], seen["coloured-switcher"]         # the two dots of C2
-    assert (coloured["names"], coloured["offs"], coloured["shadow"], coloured["layer"]) == (
-        ["breath-ground"], [0], "none", "none"), coloured                    # no aura layer either
-    assert switcher and (switcher["colour"], switcher["names"], switcher["offs"], switcher["shadow"],
-                         switcher["layer"]) == (role["ground"], ["breath-ground"], [0], "none", "none"), switcher
-    needs, turn = seen["needs"], seen["turn"]                                # B5
+    needs, turn = seen["needs"], seen["turn"]                                # B4
     # Catches: an orange dot with no glow or another, a glow on a dot that does not need you, or a breathing orange.
     assert needs["cls"] == "dot orange" and needs["shadow"].endswith(" 0px 0px 8px") and needs["breath"] == 0
     assert needs["shadow"].startswith("color(srgb") and "/ 0.8)" in needs["shadow"], needs
@@ -199,8 +178,6 @@ def test_what_works_breathes_in_one_phase_and_what_needs_you_glows(tmp_path, req
     assert (turn["cls"], turn["shadow"], turn["breath"]) == ("dot dim", "none", 0)
     # Catches: an idle dot as bright as a working one (only the hue told them apart), or its tone not the quieter one.
     assert turn["colour"] == role["quiet"] != role["dim"], (turn, role)
-    # Catches: the glow kept on the selected row's dot in «Coloured labels», where it stands on the text's colour.
-    assert seen["coloured-needs"]["shadow"] == "none"
     # Catches: a breath kept under reduced motion, a mark left half lit or with a shadow of its own, an aura gone or at
     # its top while still, or the words alone no longer saying it.
     assert seen["reduced"] and all((m["breath"], m["opacity"], m["own"]) == ([], "1", "none")

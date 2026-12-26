@@ -4,7 +4,7 @@ controls (`#controls`: it held the fold control alone, and now holds the HAIDES 
 help at the top for whoever does not know the window yet), and no place of a layer (`.trail`, `.top-marks`: a layer's own module puts its
 nodes after the spacer); the
 panel's title stands at the left in the tabs' place; with nothing selected the line holds no words; the bar's arrow is
-Lucide drawings (`chevron-left` in the Sessions head, `panel-left-open` at the line's left end while the bar is hidden
+signs of the family (`bar-hide` in the Sessions head, `panel-left-open` at the line's left end while the bar is hidden
 here); the key menu is drawn
 with the manager whatever the wing `menu` says, its left cell kept. In headless Chrome on the fake app (scenes `whole`
 and `waits`, no layer installed).
@@ -125,7 +125,7 @@ def test_the_one_line_over_the_session(tmp_path, request):
     # Catches: a place of a layer left in the line by the page itself (a layer's module makes its own), more than
     # one control.
     assert seen["guide"]["layer"] == 0                                       # no `.trail`, no `.top-marks`
-    assert seen["guide"]["controls"] == ["Help: what each part does", "Session alone"]  # the mark: the top bar; the
+    assert seen["guide"]["controls"] == ["Let this session lead the others", "Help: what each part does", "Session alone"]  # the mark: the top bar; the
     assert seen["guide"]["menu"] is True                                     # shell's left
     # Guards: the Diff tab shown sets the pane's tab (the outline's colour keys on it).
     assert seen["diff"]["tab"] == "diff" and seen["diff"]["shown"] == "Diff"

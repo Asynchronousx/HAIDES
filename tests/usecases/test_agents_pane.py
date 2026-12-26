@@ -172,7 +172,7 @@ def test_an_explicit_open_of_the_selected_row_closes_the_view(tmp_path):
 
 
 def test_the_views_own_end_gives_the_pane_back_by_the_attach_rule(tmp_path):
-    # Catches: «the attach ended · ↵ attaches again» said of a view, a pane left on the ended view, or a session
+    # Catches: «the attach ended: ↵ attaches again» said of a view, a pane left on the ended view, or a session
     # attached at once without the rule's rest and fresh read.
     async def body():
         rig, _page = await attached(tmp_path)                                # A attached

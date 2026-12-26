@@ -3,7 +3,7 @@
 // permission itself), and «Sound» (`on` `off`, the notice's soft tap) sent through `setting`. It builds its parts once
 // per opening and draws them from the values the panel hands in; every change goes out through the panel's `send`.
 // It decides nothing and imports nothing from the panel.
-import { button, div, row } from "./settings_builders.js";          // the panel's small builders
+import { choices, div, row } from "./settings_builders.js";          // the panel's small builders
 
 const NOTIFY = [["off", "off"], ["needs", "needs you"], ["all", "all"]];  // the setting's values and their words
 const NOTIFY_NOTES = {                                               // the browser's answer, when it is not a yes
@@ -35,8 +35,7 @@ export function build(sendTo, onAnswer) {
  */
 export function draw(values) {
   drawNotify(values.notify);                                         // desktop notifications
-  parts.sound.end.replaceChildren(...["on", "off"].map((value) => button(`settings-btn${values.sound === value ?
-    " chosen" : ""}`, value, () => send("setting", { name: "sound", value }))));  // the notice's sound, as «Updates»
+  choices(parts.sound, ["on", "off"], values.sound, (value) => send("setting", { name: "sound", value }));  // its tap
 }
 
 /**
@@ -45,8 +44,7 @@ export function draw(values) {
  * @param {string} chosen `state.settings.values.notify`
  */
 function drawNotify(chosen) {
-  parts.notify.end.replaceChildren(...NOTIFY.map(([value, word]) =>  // `off` `needs you` `all`
-    button(`settings-btn${chosen === value ? " chosen" : ""}`, word, () => chooseNotify(value))));
+  choices(parts.notify, NOTIFY, chosen, chooseNotify);               // `off` `needs you` `all`
   const allowed = permission();                                      // what the browser lets the page do
   parts.notifyNote.textContent = chosen === "off" || allowed === "granted" ? "" : NOTIFY_NOTES[allowed] || "";
 }

@@ -4,6 +4,7 @@
 // the same session is selected and goes with another. Its field keeps every key from the key map (each mapped
 // letter would run a command, `s` stops the selected session, and never reach the field), but a chord, Tab and Esc,
 // which stay the key map's (the reserved chord, zoom, the other tab, back).
+import { write } from "./aria.js";                                   // what a reader is told
 import { span } from "./look.js";                                    // the look's small builders
 
 const HINT = "filter by path";                                       // the field's placeholder, dim
@@ -25,6 +26,7 @@ export function filterLine(onChange) {
   field.type = "text";                                               // plain text
   field.spellcheck = false;                                          // paths, not words
   field.placeholder = HINT;                                          // what it is for
+  write(field, { "aria-label": "Filter the files by path" });        // its name: the line's own text is a `/`
   field.addEventListener("keydown", onKey);                          // the key map kept out
   field.addEventListener("input", () => { apply(line.parentElement); changed(); });  // filtered as typed
   line.append(span("diff-filter-mark", "/"), field);                 // a dim mark, then the field

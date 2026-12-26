@@ -1,14 +1,20 @@
 """The backend's link to the program that started it in the shell's mode (`ade --shell`): the one
 module that writes an `ADDRESS <url>` line on standard output and reads the parent's lines on standard input.
 
-The contract: standard output carries, among lines the parent ignores, lines of one kind,
-`ADDRESS <url>`, a fresh one-time address of the page; a line `address` on standard input asks for another one; the
-end of standard input ends the backend cleanly.
+The contract: standard output carries, among lines the parent ignores, lines of five kinds, `ADDRESS <url>`, a fresh
+one-time address of the page, `LOSING <n>`, how many sessions would lose something if the app ended now, `NEED_YOU <n>`,
+how many wait for the person (both none until the first such line), `APART <json>`, every window there is to be for a
+session shown in its own, as a list of `{id, title, width?, height?}` (none until the first such line), and `RAISE
+<json>`, the id of the one to bring to the front ("" the main window). A line `address` on standard input asks for
+another address, a line `closed <json>` says by its id that such a window is gone or could not be opened, a line `hide
+<json>` that its person closed it, which puts its session in the history; the end of standard input ends the backend
+cleanly.
 
 - `say_address(url)` may be called from any thread (an outside caller's `open-window` and a link clicked in a
-  terminal open their window through `asyncio.to_thread`): each line is ONE `write` of the whole line with its line
-  end, then a flush, under a lock, through `sys.stdout` (`os.write` belongs to the pty's module alone). A parent that
-  is gone (a broken pipe) drops the line and every later one, said once in the log.
+  terminal open their window through `asyncio.to_thread`), and so may `say_losing(count)` and
+  `say_need_you(count)`: each line is ONE `write` of
+  the whole line with its line end, then a flush, under a lock, through `sys.stdout` (`os.write` belongs to the pty's
+  module alone). A parent that is gone (a broken pipe) drops the line and every later one, said once in the log.
 - `listen(on_end, on_address)` reads standard input through the running event loop, never by a blocking read, on a
   copy of its descriptor (fd 0 itself is never closed here): `address` calls `on_address`, any other line is
   ignored, the end of the input calls `on_end` once. An `address` that comes before the first `ADDRESS` line is
@@ -22,6 +28,7 @@ end of standard input ends the backend cleanly.
 from __future__ import annotations
 
 import asyncio                                                               # the loop's reader
+import json                                                                  # a window's id and title, on one line
 import os                                                                    # the descriptor's copy, its mode, blocking
 import stat                                                                  # what kind of file standard input is
 import sys                                                                   # standard output and input
@@ -30,7 +37,12 @@ from typing import BinaryIO, Callable, TextIO                                # t
 
 from ade.adapters.log import Log                                             # a parent gone, said once
 
-PREFIX = "ADDRESS "                                                          # the one kind of line the parent reads
+PREFIX = "ADDRESS "                                                          # the line that brings an address
+LOSING = "LOSING "                                                           # the one that says what an end would cost
+NEED_YOU = "NEED_YOU "                                                       # the one that says how many wait for the person
+APART, RAISE = "APART ", "RAISE "                                            # sessions' own windows; one to raise
+CLOSED = b"closed "                                                          # the parent's word that one is gone
+HIDE = b"hide "                                                              # and that its person closed it
 REQUEST = b"address"                                                         # the parent's one request
 MAX_LINE = 4096                                                              # bytes of one input line kept, at most
 
@@ -64,6 +76,10 @@ class _Lines(asyncio.Protocol):
         for line in lines:                                                   # in order
             if line.strip() == REQUEST:                                      # the one request
                 self._link._asked(self._on_address)                          # a fresh address, when one was said
+            elif line.startswith(CLOSED):                                    # a session's own window
+                self._link._named(line[len(CLOSED):], self._link._on_closed)  # by its id
+            elif line.startswith(HIDE):                                      # closed by its person
+                self._link._named(line[len(HIDE):], self._link._on_hide)     # by its id too
                                                                              # any other line is ignored
 
     def eof_received(self) -> bool:
@@ -77,13 +93,15 @@ class _Lines(asyncio.Protocol):
 
 
 class ParentLink:
-    """The `ADDRESS` lines on standard output and the parent's lines on standard input."""
+    """The backend's lines on standard output and the parent's lines on standard input."""
 
     def __init__(self, log: Log, out: TextIO | None = None, source: TextIO | None = None):
         """`out` and `source` are standard output and standard input unless a test gives its own streams."""
         self._log, self._out, self._source = log, out, source                # who says; where to
         self._lock = threading.Lock()                                        # one line at a time
         self._gone, self._said = False, False                                # a broken pipe; a first line written
+        self._on_closed: Callable[[str], None] = lambda id: None             # told of a window that is gone
+        self._on_hide: Callable[[str], None] = lambda id: None               # told of one its person closed
         self._pipe: BinaryIO | None = None                                   # the descriptor's copy, read by the loop
         self._transport: asyncio.BaseTransport | None = None                 # the loop's reader
 
@@ -92,18 +110,55 @@ class ParentLink:
         refused (`ValueError`): it would break the line. A parent that is gone drops the line, said once."""
         if not url or any(ord(c) < 33 or c == "\x7f" for c in url):         # a line break would split the contract
             raise ValueError("an address on the parent's line holds no space and no control character")
-        line = f"{PREFIX}{url}\n"                                            # the whole line with its end
         with self._lock:                                                     # never two lines at once
-            if self._gone:                                                   # nobody reads any more
-                return                                                       # dropped
-            out = self._out if self._out is not None else sys.stdout         # as it is now (a test may capture it)
-            try:
-                out.write(line)                                              # one write
-                out.flush()                                                  # then out
-                self._said = True                                            # `address` is answered from now on
-            except (OSError, ValueError, AttributeError) as error:           # a broken pipe, a closed or no stream
-                self._gone = True                                            # no line is written again
-                self._log.event("parent.gone", error=type(error).__name__)   # said once, never the address
+            self._said = self._write(f"{PREFIX}{url}\n") or self._said       # `address` is answered from now on
+
+    def say_losing(self, count: int) -> None:
+        """Write `LOSING <count>` as one line, from any thread: so many sessions would lose something if the app ended
+        now. The parent asks its person before it closes the window, as long as there are any."""
+        with self._lock:                                                     # never two lines at once
+            self._write(f"{LOSING}{count}\n")                                # nothing is asked back
+
+    def say_apart(self, out: list[dict[str, str | int]]) -> None:
+        """Write `APART <json>` as one line: every window there is to be for a session shown in its own, each with its
+        `id`, its `title` and perhaps the size it is to be made at (`width`, `height`). The parent
+        opens those it lacks, names each, and closes the others."""
+        with self._lock:                                                     # never two lines at once
+            self._write(f"{APART}{json.dumps(out)}\n")                       # ASCII, one line whatever a title holds
+
+    def say_raise(self, id: str) -> None:
+        """Write `RAISE <json>` as one line: the window `id` is to come to the front, the main one when it is
+        empty."""
+        with self._lock:                                                     # never two lines at once
+            self._write(f"{RAISE}{json.dumps(id)}\n")                        # as in `APART`
+
+    def use_closed(self, on_closed: Callable[[str], None]) -> None:
+        """Tell `on_closed` the id of each window that the parent says is gone, or could not be opened."""
+        self._on_closed = on_closed                                          # from the next line on
+
+    def use_hide(self, on_hide: Callable[[str], None]) -> None:
+        """Tell `on_hide` the id of each window that its person closed: its session goes to the history."""
+        self._on_hide = on_hide                                              # from the next line on
+
+    def say_need_you(self, count: int) -> None:
+        """Write `NEED_YOU <count>` as one line, from any thread: so many sessions wait for the person now. The parent puts
+        the number on the app's icon."""
+        with self._lock:                                                     # never two lines at once
+            self._write(f"{NEED_YOU}{count}\n")                              # nothing is asked back
+
+    def _write(self, line: str) -> bool:
+        """One whole line, written and flushed by whoever holds the lock; whether it went out."""
+        if self._gone:                                                       # nobody reads any more
+            return False                                                     # dropped
+        out = self._out if self._out is not None else sys.stdout             # as it is now (a test may capture it)
+        try:
+            out.write(line)                                                  # one write
+            out.flush()                                                      # then out
+            return True
+        except (OSError, ValueError, AttributeError) as error:               # a broken pipe, a closed or no stream
+            self._gone = True                                                # no line is written again
+            self._log.event("parent.gone", error=type(error).__name__)       # said once, never the address
+            return False
 
     async def listen(self, on_end: Callable[[], None], on_address: Callable[[], None]) -> None:
         """Read the parent's lines through the running loop from now on, and return: `address` calls `on_address`,
@@ -119,6 +174,15 @@ class ParentLink:
             self._restore()                                                  # before the copy is closed
             self._transport.close()                                          # the copy is closed by the loop
             self._transport = None                                           # once
+
+    def _named(self, text: bytes, told: Callable[[str], None]) -> None:
+        """What stands after `closed` or `hide`: the id it names, `told`; anything else is ignored."""
+        try:
+            id = json.loads(text)                                            # as `RAISE` writes one
+        except ValueError:                                                   # not this contract's
+            return                                                           # ignored, as any other line
+        if isinstance(id, str):                                              # an id
+            told(id)                                                         # back in the list, or in the history
 
     def _asked(self, on_address: Callable[[], None]) -> None:
         """An `address` line: `on_address` once the first `ADDRESS` line was written; a failure is logged."""

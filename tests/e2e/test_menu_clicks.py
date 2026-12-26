@@ -1,8 +1,8 @@
 """The key menu can be clicked and follows the focus; help gives the focus back («No new key»), in headless
 Chrome on the fake app with the scene `waits`. After a click on a row the focus is in
-the terminal and the menu holds `ctrl+q sessions` and `help` alone; `?` typed there goes to
+the terminal and the menu holds `ctrl+q quick commands` and `help` alone; `?` typed there goes to
 the session; a click on `help` opens the help panel and Esc gives the focus back to the terminal, or to the list when
-help was asked from it; a click on `ctrl+q sessions` from the terminal sends `unfold` once and puts the focus in the
+help was asked from it; a click on `ctrl+q quick commands` from the terminal sends `unfold` once and puts the focus in the
 list; from the list a click on each entry does what its key does, and the press does not move the focus; `tab` and
 `ctrl+q`, which left the list's menu, still do what they did from the list. With help open, a push leaves its
 twenty-three chords all shown. No session is started.
@@ -20,8 +20,8 @@ from tests.e2e.test_window import click_row, until                           # a
 from tests.fakes.scenes.waits import BUSY, NEW                               # a running row of the scene
 
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
-ENTRIES = """[...document.querySelectorAll('.menu-keys > *')].filter((e) => !e.classList.contains('sep')
-  && !e.classList.contains('bullet')).map((e) => [e.textContent, e.classList.contains('ctl')])"""  # each entry
+ENTRIES = """[...document.querySelectorAll('.menu-keys > *')]
+  .map((e) => [e.textContent, e.classList.contains('ctl')])"""  # each entry
 WHERE = """(() => { const a = document.activeElement; if (!a) return null; if (a.closest('#term')) return 'terminal';
   if (a.closest('#sessions')) return 'list'; if (a.closest('#panel')) return 'panel'; return a.id || a.tagName; })()"""
 PANEL = "(p => p.hidden ? null : document.getElementById('pane').dataset.panel || null)(document.getElementById('panel'))"
@@ -44,7 +44,7 @@ async def click_entry(person, text: str) -> "str | None":
 
 
 async def from_terminal(person, seen) -> None:
-    """A click on a running row, then the menu there, `?`, `help` and Esc, `ctrl+q sessions`."""
+    """A click on a running row, then the menu there, `?`, `help` and Esc, `ctrl+q quick commands`."""
     page = person.page                                                       # page 1
     await click_row(person, BUSY)                                            # a click: its terminal
     seen["focus"] = await until(page, f"(w => w === 'terminal' && w)({WHERE})", 10.0)
@@ -58,7 +58,7 @@ async def from_terminal(person, seen) -> None:
     seen["back"] = await until(page, f"(w => w === 'terminal' && w)({WHERE})", 5.0)  # the terminal again
     await page.eval(SENT)                                                    # every command from now on
     await page.eval(CLEAR)
-    seen["list_held"] = await click_entry(person, "ctrl+q sessions")         # the reserved chord's entry
+    seen["list_held"] = await click_entry(person, "ctrl+q quick commands")         # the reserved chord's entry
     seen["list_focus"] = await until(page, f"(w => w === 'list' && w)({WHERE})", 5.0)
     await settle(0.5)
     seen["list_sent"] = await page.eval("window.__sent.slice()")             # `unfold`, once
@@ -131,7 +131,7 @@ def test_the_menu_is_clicked_follows_the_focus_and_help_gives_it_back(tmp_path, 
     seen = run_pair(tmp_path, request, ("waits",), checks)                   # one run
     print(f"seen: {json.dumps(seen, ensure_ascii=False)}")                   # every value, before any is judged
     # Catches: a menu that shows keys the terminal never lets through (the person's measured defect).
-    assert seen["focus"] == "terminal" and seen["terminal"] == [["ctrl+q sessions", True], ["help", True]]
+    assert seen["focus"] == "terminal" and seen["terminal"] == [["ctrl+q quick commands", True], ["help", True]]
     # Catches: a key taken from the session (`?` is the session's in the terminal).
     assert seen["typed"] and seen["typed_panel"] is None
     # Catches: help out of reach once a row was clicked, or the focus not given back where it was.
@@ -150,5 +150,4 @@ def test_the_menu_is_clicked_follows_the_focus_and_help_gives_it_back(tmp_path, 
     # drawn for it.
     assert seen["left"] == {"tab": {"sent": ["tab"], "shown": False}, "ctrl+q": {"sent": ["unfold"], "shown": False}}
     # Catches: the twenty-first chord under `… 1 more` after a push (the help panel's key list).
-    assert seen["keys"] == {"rows": 28, "more": False} and seen["help_back"] == "list"  # 27 + the pin's `p`
-                                                                             # + `h` + the switcher's chord
+    assert seen["keys"] == {"rows": 32, "more": False} and seen["help_back"] == "list"  # each action once, in groups

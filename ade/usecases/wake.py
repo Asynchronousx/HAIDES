@@ -22,17 +22,22 @@ import asyncio                                                               # t
 from dataclasses import dataclass                                            # a kept conversation; a way
 from typing import Callable                                                  # a way's cards
 
-from ade.adapters.claude_cli import CliResult                                # the resume's answer
 from ade.adapters.clock import Clock                                         # the waits, on the clock
 from ade.adapters.process_end import ProcessEnd                              # the hang-up
 from ade.model import pane                                                   # the cards of a bring
+from ade.model.begun import begun_here                                       # who started it
+from ade.model.command_line import CliResult                                 # the resume's answer
+from ade.model.path_form import same                                         # whether two folders are one
 from ade.model.session import Row                                            # a session
+from ade.model.session_name import kept_name, shown_name                     # what a session is called, and stays
+from ade.model.source import conversation_of, full_key, source_of            # a conversation, across the sources
 from ade.model.state import CardState, TrustOffer                            # a card; the trust act's
-from ade.model.trust import untrusted                                        # a resume refused for its folder
+from ade.model.went import opened_again                                      # that it waits for its next prompt
 from ade.usecases import own                                                 # a resume's copy: the app's own
 from ade.usecases.lifecycle import NEW_ENTRY_READS, NEW_ENTRY_WAIT_S, Lifecycle  # a start's wait; the resume
 from ade.usecases.sessions import Sessions                                   # the list, read afresh
 from ade.usecases.terminal import Terminal                                   # the pane's card
+from ade.usecases.terminal_types import PaneHub                              # the view of the window it is woken in
 from ade.usecases.view import ViewHub                                        # the selection
 
 END_WAIT_S, END_READ_S = 10.0, 0.5                                           # step 2: read every half second, 10 s in all
@@ -55,7 +60,7 @@ class Way:
     card: str                                                                # the card while they run
     unknown: Callable[[str | None], CardState]                               # no read could be read
     failed: Callable[[str | None], CardState]                                # the resume did not list it
-    copied: Callable[[], CardState]                                          # a copy was started
+    copied: Callable[[str], CardState]                                       # a copy was started, by the CLI named
     still_there: Callable[[], CardState]                                     # its key is listed (again)
     either: bool                                                             # its conversation in rows of either kind
 
@@ -71,7 +76,12 @@ class Kept:
     session_id: str                                                          # the conversation
     cwd: str                                                                 # its folder, as listed
     way: Way = BRING                                                         # a bring's, or a wake's
-    label: str | None = None                                                 # the app's label: `--name`
+    label: str | None = None                                                 # what it is called: `--name`
+
+    @property
+    def conversation(self) -> str:
+        """Its name across the sources (`model.source.conversation_of`): it says which CLI and account hold it."""
+        return full_key(source_of(self.key), self.session_id)                # as its row's
 
 
 class Wake:
@@ -86,10 +96,23 @@ class Wake:
         self._running = False                                                # a bring or a retry under way
         self._busy: str | None = None                                        # its conversation (for `hide`)
         self._tasks: set[asyncio.Task] = set()                               # retries, kept until they end
+        self._seats: dict[str, tuple[PaneHub, Terminal]] = {}                # a row's key → the window it is woken in
+        self._apart: Callable[[str], bool] = lambda key: False               # whether a window of its own has a row
+        self._renews: Callable[[Row], bool] = lambda row: False              # whether waking one begins it anew
+        self._renew: Callable[[Row], None] = lambda row: None                # and what does that
+
+    def use_renewal(self, renews: Callable[[Row], bool], renew: Callable[[Row], None]) -> None:
+        """Ask `renews` whether a session came from another account and had no prompt since (`usecases/carry`): `renew`
+        then begins it anew, for its CLI has nothing of it to resume."""
+        self._renews, self._renew = renews, renew
+
+    def use_apart(self, given: Callable[[str], bool]) -> None:
+        """Ask `given` whether a session is in a window of its own: it is woken there (`open_in`), never here."""
+        self._apart = given
 
     def busy(self) -> str | None:
-        """The conversation a bring, a wake or a retry is under way for, or None (`hide` refuses its row,
-        `restore` waits for its end)."""
+        """The conversation a bring, a wake or a retry is under way for (`model.source.conversation_of`), or None
+        (`hide` refuses its row, `restore` waits for its end)."""
         return self._busy if self._running else None                         # only while one runs
 
     async def bring(self, row: Row) -> None:
@@ -101,15 +124,15 @@ class Wake:
         refused."""
         if self._running:                                                    # one at a time
             raise RuntimeError(RUNNING)                                      # nothing sent
-        self._running, self._busy = True, row.session_id                     # from now on; whose
+        self._running, self._busy = True, conversation_of(row)               # from now on; whose
         try:
             fresh = await self._same(row)                                    # step 1: refused, or the read's row
-            if await self._unwritten(fresh.session_id):                      # nothing was ever sent in it
+            if await self._unwritten(fresh.key, fresh.session_id):           # nothing was ever sent in it
                 self._kept = None                                            # nothing to try again
-                raise NotBrought(pane.never_sent(wake=False))                # nothing sent: no hang-up, no resume
-            label = self._label(fresh.session_id)                            # its label, while its row is drawn
+                raise NotBrought(pane.never_sent(False))                # nothing sent: no hang-up, no resume
+            label = self._label(fresh) or kept_name(fresh)                   # its name, while its row is drawn
             self._kept = None                                                # a new bring replaces a kept one
-            await self._end_there(fresh)                                     # step 2
+            await self._end_there(fresh, label)                              # step 2
             await self._continue_here(Kept(fresh.key, fresh.session_id, fresh.cwd, BRING, label))  # steps 3 and 4
         except NotBrought as failure:                                        # a step failed
             self._put(row.key, failure.card)                                 # said in the pane, when it may be
@@ -123,12 +146,38 @@ class Wake:
         the pane's rule); once the conversation's row is listed the selection follows it by the list's own rule and
         the attach rule attaches it at the next poll: nothing is attached here. Refused before anything
         starts: a row that is not a recorded one (`ValueError`), a bring or a wake under way (`RuntimeError`)."""
+        if row.moving:                                                       # it goes on with another account just now
+            raise RuntimeError(own.MOVES.format(name=shown_name(row)))
         if not row.recorded or not row.session_id:                           # only a lost session is resumed by id
-            raise ValueError(f"{row.name or row.key} is not asleep here: nothing was done")
+            raise ValueError(f"{shown_name(row)} is not asleep here: nothing was done")
+        if self._apart(row.key):                                             # its own window starts it
+            return                                                           # nothing here
         if self._running:                                                    # one at a time, checked now
             raise RuntimeError(RUNNING)                                      # nothing started
-        self._running, self._kept, self._busy = True, None, row.session_id  # from now on; a new wake replaces a kept one
-        self._start(Kept(row.key, row.session_id, row.cwd, WAKE, row.label))  # steps 3 and 4, not awaited
+        if self._renews(row):                                                # nothing to resume: from what it came with
+            return self._renew(row)                                          # it says how that ends
+        self._running, self._kept, self._busy = True, None, conversation_of(row)  # a new wake replaces a kept one
+        self._start(Kept(row.key, row.session_id, row.cwd, WAKE, kept_name(row)))  # steps 3 and 4, not awaited
+
+    async def open_in(self, row: Row, view: PaneHub, terminal: Terminal) -> None:
+        """`wake` for a session in a window of its own: its cards are put in that window's `terminal`, over `view`. It
+        waits for its turn, so that two windows opened at once start one after the other: each would take the other's
+        new row for a copy of its own. Nothing is kept to try again: that window starts it anew when asked."""
+        if self._renews(row):                                                # nothing to resume: from what it came with
+            return self._renew(row)
+        terminal.put_card(pane.card(pane.WAKING))                            # said while it waits too
+        while self._running:                                                 # another bring or wake
+            await self._sleep(END_READ_S)
+        if view.view.selected != row.key:                                    # back in the main window meanwhile
+            return
+        self._running, self._busy = True, conversation_of(row)               # from now on; whose
+        self._seats[row.key] = (view, terminal)                              # where its cards go
+        try:
+            await self._again(Kept(row.key, row.session_id, row.cwd, WAKE, kept_name(row)))  # steps 3 and 4
+        finally:
+            del self._seats[row.key]                                         # the main window's from now on
+            if self._kept is not None and self._kept.key == row.key:         # not this one's to try again
+                self._kept = None
 
     def retry(self, key: str) -> bool:
         """`select key …` from a page (↵ or a click on the card `not_brought` or `not_woken` that opens): steps 3 and 4
@@ -144,13 +193,14 @@ class Wake:
             return False                                                     # the caller answers as today
         if self._running:                                                    # one at a time
             raise RuntimeError(RUNNING)                                      # nothing started
-        self._running, self._busy = True, kept.session_id                    # from now on; whose
+        self._running, self._busy = True, kept.conversation                  # from now on; whose
         self._start(kept)                                                    # steps 3 and 4, not awaited
         return True                                                          # started
 
-    def _label(self, session_id: str | None) -> str | None:
-        """The app's label of the conversation, as its drawn row carries it, or None."""
-        return next((r.label for r in self._sessions.shown_rows() if r.session_id == session_id and r.label), None)
+    def _label(self, row: Row) -> str | None:
+        """The app's label of `row`'s conversation, as its drawn row carries it, or None."""
+        return next((r.label for r in self._sessions.shown_rows()
+                     if r.label and conversation_of(r) == conversation_of(row)), None)  # `row` is as listed: no label
 
     def _start(self, kept: Kept) -> None:
         """Steps 3 and 4 for `kept` in a task of their own, kept until it ends."""
@@ -164,17 +214,18 @@ class Wake:
             await self._continue_here(kept)                                  # the resume, then its entry
         except NotBrought as failure:                                        # failed again
             self._put(kept.key, failure.card)                                # said in the pane, when it may be
+        except (ValueError, RuntimeError) as refused:                        # `Lifecycle.resume` would not run it
+            self._put(kept.key, kept.way.failed(str(refused)))               # its words, never «Waking it…» for ever
         finally:
             self._running = False                                            # the next one may run
 
     async def _same(self, row: Row) -> Row:
         """Step 1: the list read afresh; the row with `row`'s key, still interactive, with the same `sessionId` and a
         pid, as that read lists it. Anything else is refused, nothing sent."""
-        await self._sessions.poll_once()                                     # a fresh read
-        if self._sessions.problem() is not None:                             # it proves nothing
+        if await self._read(row.key) is None:                                # a fresh read, which proves nothing
             raise RuntimeError(UNREAD)                                       # refused
         fresh = next((r for r in self._sessions.rows() if r.key == row.key), None)  # as listed now
-        name = row.name or row.key                                           # as the list names it
+        name = shown_name(row)                                               # as the list names it
         if fresh is None:                                                    # gone
             raise ValueError(f"{name} is not listed now: nothing was done")
         if fresh.kind != "interactive":                                      # a background row
@@ -186,7 +237,7 @@ class Wake:
             raise ValueError(f"{name} lists no process: nothing was done")
         return fresh                                                         # its pid and folder are this read's
 
-    async def _end_there(self, row: Row) -> None:
+    async def _end_there(self, row: Row, label: str | None) -> None:
         """Step 2: `bringing`, one hang-up to the row's pid, then the list read until a read that could be read no
         longer shows it. `NotBrought` when the hang-up raised, the row is still listed at the bound, or no read could
         be read (then the conversation is kept: a retry reads first)."""
@@ -197,7 +248,7 @@ class Wake:
             raise NotBrought(pane.not_ended(_words(error), nothing_sent=True)) from None
         gone, unread = await self._gone(row.key)                             # the list, on the clock
         if gone is None:                                                     # no read could be read
-            self._kept = Kept(row.key, row.session_id, row.cwd)              # ↵ reads before it runs anything
+            self._kept = Kept(row.key, row.session_id, row.cwd, BRING, label)  # ↵ reads before it runs anything
             raise NotBrought(pane.unknown_ended(unread))                     # said, with the read's message
         if not gone:                                                         # still listed at the bound
             raise NotBrought(pane.not_ended())                               # the control again
@@ -207,14 +258,13 @@ class Wake:
         lists `key`; False when every readable read listed it; None when no read could be read (with its message)."""
         start, readable, message = self._clock.monotonic(), False, None      # the bound's start
         while True:                                                          # bounded below
-            await self._sessions.poll_once()                                 # the list now
-            problem = self._sessions.problem()                               # failed, or misshapen
-            if problem is None:                                              # read
+            rows = await self._read(key)                                     # the list now
+            if rows is not None:                                             # read
                 readable = True                                              # one read counts
-                if not any(r.key == key for r in self._sessions.rows()):     # no longer listed
+                if not any(r.key == key for r in rows):                      # no longer listed
                     return True, None                                        # it ended there
             else:                                                            # proves nothing
-                message = problem["message"]                                 # kept for the words
+                message = self._sessions.problem(key)["message"]             # kept for the words
             if self._clock.monotonic() - start >= END_WAIT_S:                # the bound
                 return (False if readable else None), message                # still there, or not known
             await self._sleep(END_READ_S)                                    # then again
@@ -225,10 +275,10 @@ class Wake:
         line, then its entry awaited."""
         way = kept.way                                                       # a bring's, or a wake's
         self._put(kept.key, pane.card(way.card))                             # said while it continues
-        before = await self._read()                                          # step 3's fresh read
+        before = await self._read(kept.key)                                  # step 3's fresh read
         if before is None:                                                   # it proves nothing
             self._kept = kept                                                # ↵ tries again
-            raise NotBrought(way.unknown(self._sessions.problem()["message"]))
+            raise NotBrought(way.unknown(self._sessions.problem(kept.key)["message"]))
         if way.either and any(r.session_id == kept.session_id for r in before):  # a wake's conversation, listed
             self._kept = None                                                # followed by the list's rule
             return                                                           # nothing run
@@ -238,10 +288,15 @@ class Wake:
         if _here(before, kept.session_id):                                   # `/bg` there, or a late entry
             self._kept = None                                                # followed by the list's rule
             return                                                           # nothing run
-        if await self._unwritten(kept.session_id):                           # nothing was ever sent in it
+        if await self._unwritten(kept.key, kept.session_id):                 # nothing was ever sent in it
             self._kept = None                                                # nothing to try again
-            raise NotBrought(pane.never_sent(wake=way is WAKE))              # no resume line is run
-        result = await self._lifecycle.resume(kept.session_id, kept.cwd, kept.label)  # the line, its folder, its label
+            raise NotBrought(pane.never_sent(way is WAKE))              # no resume line is run
+        record = self._sessions.record_of(kept.key)                          # its source's
+        if record is not None:
+            record.change(lambda held: opened_again(held, kept.session_id))  # nobody is asked by its first words here
+        result = await self._lifecycle.resume(kept.session_id, kept.cwd, kept.label, kept.key)  # its folder, its name
+        if record is not None and result.code == 0:
+            record.change(lambda held: begun_here(held, kept.session_id))    # HAIDES started it: with its own `PATH`
         await self._listed(kept, {r.key for r in before}, result)            # step 4
 
     async def _listed(self, kept: Kept, known: set[str], result: CliResult) -> None:
@@ -251,47 +306,49 @@ class Wake:
         for attempt in range(NEW_ENTRY_READS):                               # bounded
             if attempt:                                                      # not before the first read
                 await self._sleep(NEW_ENTRY_WAIT_S)                          # listed a moment later, maybe
-            rows = await self._read()                                        # the list now
+            rows = await self._read(kept.key)                                # the list now
             if rows is None:                                                 # proves nothing
-                unread = self._sessions.problem()["message"]                 # kept for the words
+                unread = self._sessions.problem(kept.key)["message"]         # kept for the words
                 continue                                                     # never «not listed»
             readable = True                                                  # one read counts
             if _here(rows, kept.session_id):                                 # brought: the selection follows it
                 self._kept = None                                            # nothing to try again
                 return                                                       # done
-            copies = [r for r in rows if r.kind == "background" and r.cwd == kept.cwd
+            copies = [r for r in rows if r.kind == "background" and same(r.cwd, kept.cwd, self._hub.host)
                       and r.key not in known]                                # new in its folder: a copy
             if copies:                                                       # a copy: the app started it
                 self._kept = None                                            # nothing to try again
                 await own.mark(self._sessions, copies)                       # own, drawn
-                raise NotBrought(kept.way.copied())                          # left listed as any other
+                raise NotBrought(kept.way.copied(self._lifecycle.source(kept.key).label))  # left listed as any other
             if result.code != 0:                                             # the resume said it failed
                 break                                                        # once is enough
         self._kept = kept                                                    # ↵ tries again
         if not readable:                                                     # no read could be read
             raise NotBrought(kept.way.unknown(unread))                       # said, with the read's message
-        if untrusted(result.code, result.stderr + result.stdout):            # refused for its folder
+        if self._lifecycle.untrusted(result, kept.key):                      # refused for its folder
             raise NotBrought(pane.not_trusted(kept.way is WAKE, _said(result),  # the act offered on the card
-                                              TrustOffer(session_id=kept.session_id, folder=kept.cwd)))
+                                              TrustOffer(session_id=kept.conversation, folder=kept.cwd)))
         raise NotBrought(kept.way.failed(_said(result)))                     # Claude Code's own words, if any
 
-    async def _unwritten(self, session_id: str) -> bool:
-        """Whether nothing was ever sent in the conversation (`Recorder.unwritten`, vouched by the transcript of a
-        conversation the last read lists); False with no record: nothing can be proved, the resume runs as before."""
-        record = self._sessions.record                                       # the app's record holds the reader
-        listed = [r.session_id for r in self._sessions.rows() if r.session_id]  # the last read's conversations
+    async def _unwritten(self, key: str, session_id: str) -> bool:
+        """Whether nothing was ever sent in the conversation of the row `key` (`Recorder.unwritten`, vouched by the
+        transcript of a conversation its source's last read lists); False with no record: nothing can be proved, the
+        resume runs as before."""
+        record = self._sessions.record_of(key)                               # its source's holds the reader
+        listed = [r.session_id for r in self._sessions.rows_of(key) if r.session_id]  # the last read's conversations
         return record is not None and await record.unwritten(session_id, listed)  # or proves nothing
 
-    async def _read(self) -> tuple[Row, ...] | None:
-        """The list read now: its rows, or None when it could not be read."""
-        await self._sessions.poll_once()                                     # a fresh read
-        return None if self._sessions.problem() is not None else self._sessions.rows()
+    async def _read(self, key: str) -> tuple[Row, ...] | None:
+        """The list the row `key` is of, read now: its source's rows, or None when it could not be read."""
+        await self._sessions.poll_once(key)                                  # a fresh read
+        return None if self._sessions.problem(key) is not None else self._sessions.rows_of(key)
 
     def _put(self, key: str, card: CardState) -> None:
         """Put `card` only while the selection is still `key` and the pane shows no pty, both read now, with no await
         before the put: a person who moved to another row keeps their pane."""
-        if self._hub.view.selected == key and self._terminal.kind is None:   # still that row, no pty
-            self._terminal.put_card(card)                                    # said
+        hub, terminal = self._seats.get(key, (self._hub, self._terminal))    # its own window's, or the main one's
+        if hub.view.selected == key and terminal.kind is None:               # still that row, no pty
+            terminal.put_card(card)                                          # said
 
     async def _sleep(self, seconds: float) -> None:
         """Wait on the clock (a test advances it)."""

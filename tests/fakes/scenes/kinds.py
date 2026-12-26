@@ -1,4 +1,4 @@
-"""The scene `kinds`: the scene `whole` (eight rows, «write the api guide» in `~/guide` with its Diff, Files, Artifacts
+"""The scene `kinds`: the scene `whole` (eight rows, «write the api guide» in `~/guide` with its Diff, Files, pages
 and strip), and made-up files of every kind the page draws a glyph for, written by the guide's session (untracked): on
 the fake disk (the Files tree), in git's status and in the transcript (the Diff tab's list). Grouped in few folders so
 that one tree, five folders open, shows every kind. Every name is made up; the files' text is `diff_many`'s made-up

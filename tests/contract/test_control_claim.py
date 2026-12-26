@@ -85,9 +85,9 @@ def test_a_child_started_while_the_claim_is_held_does_not_inherit_it(own):
 def test_a_folder_that_cannot_be_made_raises(tmp_path):
     # Catches: a claim that fails in silence (the backend would believe it holds the folder).
     class Unwritable(FakeEnv):
-        """A runtime folder under /proc, where nothing can be made."""
+        """A runtime folder under the null device, where nothing can be made."""
         def app_dirs(self):
             """The fake folders, the runtime one unwritable."""
-            return replace(super().app_dirs(), runtime=Path("/proc/ade-made-up/ade"))
+            return replace(super().app_dirs(), runtime=Path(os.devnull, "ade-made-up", "ade"))
     with pytest.raises(OSError):                                             # the system's words
         module.claim(Unwritable(tmp_path))

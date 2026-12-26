@@ -1,5 +1,8 @@
 """Other attach clients of a session (`model/clients`): tested on made-up process lists only."""
-from ade.model.clients import attach_clients                                # under test
+from ade.model.claude.entry import row_from_entry                            # a session, from an entry
+from ade.model.clients import ambiguous, attach_clients                      # under test
+from ade.model.source import full_row                                        # a session of another account
+from tests.usecases.rig import entry, interactive                            # made-up entries
 
 LISTING = """\
     1 /usr/lib/systemd/systemd --user
@@ -34,3 +37,22 @@ def test_nothing_listed_or_nothing_matching_is_none():
     # Catches: an empty or failed listing read as a client.
     assert attach_clients("", "claude", 1, "0000000a", "x") == []
     assert attach_clients("  12 claude attach other\n", "claude", 1, "0000000a", "made-up") == []
+    assert attach_clients("  12 claude attach none\n", "claude", 1, "0000000a", None) == []  # no name is no name
+
+
+def listed(id, name, source=""):
+    """A session as the app holds it, of the account `source`; with no `id` one that is open in a terminal."""
+    return full_row(source, row_from_entry(entry(id, name=name) if id else interactive(name=name)))
+
+
+def test_whose_client_it_is_cannot_be_told_when_another_account_has_one_of_that_id_or_name():
+    # Catches: a client of the other account's session said of this one; or a client never said again because two
+    # sessions of one account share a name, or because of one that nobody can attach to.
+    work, here = "claude@work", listed("0000000a", "Made-up")
+    asks = lambda *others: ambiguous("0000000a", "0000000a", "Made-up", [here, *others])
+    for id, name in (("0000000a", "other"), ("0000000b", "made-UP"), ("0000000b", "0000000A")):
+        assert asks(listed(id, name, work)), (id, name)
+    assert not asks() and not asks(listed("0000000b", "other", work)) and not asks(listed("0000000c", "Made-up"))
+    assert not asks(listed(None, "Made-up", work))                           # no short id: nobody attaches to it
+    assert ambiguous(f"{work}/0000000a", "0000000a", None, [here])           # and the other way round
+    assert not ambiguous(f"{work}/0000000b", "0000000b", None, [here, listed("0000000d", "")])  # no name is no name

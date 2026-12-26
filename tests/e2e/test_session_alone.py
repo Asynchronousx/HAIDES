@@ -19,6 +19,7 @@ import json                                                                  # e
 import pytest                                                                # the `browser` marker
 
 from tests.e2e.cdp import CTRL                                               # modifier bits
+from tests.e2e.mark_page import marked                                        # the mark over a session
 from tests.e2e.pane_page import SENT, command                                # every command sent; a page's command
 from tests.e2e.peek_page import attach_guide, move, peeked, window           # the guide attached; the pointer; a peek
 from tests.e2e.test_window import until                                      # a page condition
@@ -83,15 +84,15 @@ async def back_click(person, seen: dict) -> None:
 
 
 async def marks_at_rest(person, seen: dict) -> None:
-    """The keys switch on, folded: the mark in the top bar at rest; off: nothing there."""
+    """A command from outside, folded: its mark in the top bar at rest; without it: nothing there."""
     page = person.page                                                       # the page
-    await command(page, "keys-switch", {"on": True})                         # remote typing on
     await command(page, "fold")                                              # the session alone
     await until(page, f"(s => s.alone && s)({STATE})")
     await asyncio.sleep(2.6)                                                 # at rest
+    await marked(page)                                                       # a command from outside
     seen["mark"] = await state(page)                                         # the mark drawn
-    seen["mark-text"] = await page.eval("document.querySelector('#topbar #marks').innerText")
-    await command(page, "keys-switch", {"on": False})                        # off
+    seen["mark-text"] = await page.eval("document.querySelector('#topbar #marks').innerText.replace(/\\s+/g, ' ')")
+    await marked(page, False)                                                # as after a press
     seen["mark-off"] = await until(page, f"(s => !s.marks && s)({STATE})")   # nothing in the top bar
     await command(page, "fold")                                              # the manager back
     seen["mark-home"] = await until(page, "!!document.getElementById('marks').closest('#tabs') && "
@@ -165,9 +166,9 @@ def test_the_session_alone_its_way_back_and_the_manager_otherwise(tmp_path):
     assert seen["elsewhere"] == {"sent": [], "alone": True}                  # a click over the session is its own
     # Catches: a click on the way back that leaves the keys to the list (the next `s` would stop it).
     assert seen["back"]["alone"] is False and seen["focus"] == "xterm-helper-textarea" and seen["sent"] == []
-    # Catches: the keys switch's mark folded away with the line while someone may type remotely.
+    # Catches: the notice folded away with the line.
     assert seen["mark"]["marks"] is True and seen["mark"]["back"] is True    # in the top bar, at rest
-    assert seen["mark-text"].startswith("remote typing on until ")           # its words
+    assert seen["mark-text"].startswith("outside select")                    # its words
     assert seen["mark-off"]["marks"] is False and seen["mark-home"] is True  # nothing when silent; home again
     # Catches: a file, a panel or a narrow window's own rule drawn as the session alone.
     assert (seen["file"]["tabs"], seen["file"]["menu"]) == (True, True)

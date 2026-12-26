@@ -14,7 +14,7 @@ from __future__ import annotations
 import time                                                                  # the seeded waits' instants
 from pathlib import Path                                                     # the app's folder
 
-from ade.adapters.claude_cli import CliResult                                # a scripted answer
+from ade.model.command_line import CliResult                                 # a scripted answer
 from tests.fakes.claude_cli import FakeClaudeCli                             # replays a list
 
 HOME = "/home/user"                                                          # the fake app's home (FIXTURE_HOME)

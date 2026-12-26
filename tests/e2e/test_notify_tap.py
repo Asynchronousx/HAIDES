@@ -1,11 +1,11 @@
 """The tap with a desktop notice, in headless Chrome on the fake app (scene `notice_stack`), the
 stand-in of `test_notify_page` installed first (no desktop notification is ever made; the test sets `document.hidden`
 and `hasFocus()`). Chrome runs muted: what is checked is what the page recorded for each ask
-(`window.__ade.noticeSounds`: the form and the context's state, `running` or `suspended`) and each bubble's
+(`window.__ade.noticeSounds`: the context's state, `running` or `suspended`) and each bubble's
 options. The person's words: «i'm receiving the notification on the first monitor (my laptop) but not the sound».
 
 Checked: the page behind (no focus), `sound` on, after the person's press: one event → one bubble made with
-`silent: true` and one `needs` pop recorded; `sound` off → a bubble and no pop. The page behind with no key or press yet
+`silent: true` and one pop recorded; `sound` off → a bubble and no pop. The page behind with no key or press yet
 → a bubble and no pop. Whether the tap plays with the window really minimised is not measured (the harness stands
 in `document.hidden`): the recorded state is the evidence.
 
@@ -24,7 +24,7 @@ from tests.e2e.test_window import until                                      # a
 from tests.fakes.scenes.notice_stack import CALM, FIRST, SECOND              # the calm row; two moving rows
 
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
-RUNNING = {"form": "needs", "state": "running"}                              # a «needs you» pop played
+RUNNING = {"state": "running"}                                               # a pop played
 OPTIONS = "window.__note.made.map((n) => ({tag: n.options.tag, silent: n.options.silent === true}))"  # each bubble
 
 

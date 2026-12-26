@@ -53,8 +53,13 @@
 }
 .settings-note { padding: var(--s4) var(--s12) 0; color: var(--dim); }
 .settings-note:empty { display: none; }
+/* «Remote typing and control»: what the right is and how a session gets it, under its line; Cerberus stands in the
+   sentence as he does over a session, the command in the text's colour, never broken. */
+.settings-means { padding-top: 0; padding-bottom: var(--s8); text-wrap: pretty; }
+.settings-sign { display: inline-flex; vertical-align: middle; --sign: var(--s14); }
+.settings-run { color: var(--text); white-space: nowrap; }
 .settings-pick { color: var(--text); cursor: pointer; }
-.settings-path { margin: var(--s4) 0 0; }
+.settings-path { margin: var(--s4) calc(var(--s12) - 1px) var(--s8); }  /* clear of the group's frame */
 .settings-input { flex: 1 1 0; min-width: 0; min-height: var(--head); padding: 0; font: inherit; color: var(--text);
   background: transparent; border: 0; outline: none; }
 .settings-input::placeholder { color: var(--dim); }
@@ -70,40 +75,36 @@
 }
 .settings-word { flex: 1 1 auto; color: var(--dim); }
 .settings-end { display: flex; align-items: center; gap: var(--s12); }
+/* A choice that shows some of the app's own signs before its word (`Style`): they stand together, the word apart. */
+.settings-btn:has(> .icon) { gap: var(--s6); --sign: var(--bar-sign); }  /* as large as in the window's bars */
+.settings-btn > .icon:last-of-type { margin-right: var(--s2); }
+/* Three choices, or two that show signs, in a window too narrow for them: on two lines. */
+.settings-end:has(> .settings-btn:nth-child(3), > .settings-btn > .icon) { flex-wrap: wrap; justify-content: flex-end; row-gap: var(--s4); padding: var(--s4) 0; }
 .settings-state { color: var(--dim); }
 
-/* `−` and `+`: 28×28 with a 1 px line; the value centred in 48 px. */
-.settings-step {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: var(--head);
-  min-height: var(--head);
-  box-sizing: border-box;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  cursor: pointer;
-  user-select: none;
-}
-.settings-size { min-width: var(--value-box); text-align: center; }
+/* The list in small beside the choices of «Sessions» (js/settings_picture), between the word and the buttons, its top
+   on theirs: its lines of 14 px 2 apart, the names 4 px bars of the line's colour. By CLI has the most lines, four: the
+   box is as tall for all, and no taller than they are, so that the panel with every row closed needs no scrolling. */
+.settings-line:has(> .settings-picture) { flex-wrap: wrap; align-items: flex-start; }  /* or the choices under it */
+.settings-line:has(> .settings-picture) > .settings-word { line-height: var(--tab); }
+/* Its four choices two by two: beside the picture there is no room for four, and one left alone on a second line looked
+   forgotten. */
+.settings-line:has(> .settings-picture) > .settings-end { display: grid; grid-template-columns: auto auto;
+  margin-left: auto; padding: calc((var(--tab) - var(--head)) / 2) 0; }
+.settings-picture { display: flex; flex-direction: column; flex: none; gap: var(--s2); box-sizing: border-box;
+  width: calc(var(--s24) * 6); min-height: calc(var(--s14) * 4 + var(--s2) * 3 + var(--s8) * 2 + 2px);
+  margin: calc((var(--tab) - var(--head)) / 2) 0 var(--s8); padding: var(--s8) var(--s12);
+  border: 1px solid var(--line); border-radius: var(--radius); }
+.picture-line { display: flex; align-items: center; gap: var(--s8); height: var(--s14); color: var(--dim); }
+.picture-line.under { padding-left: calc(var(--s12) + var(--s8)); }  /* under the sign, as in the list */
+.picture-line .icon { flex: none; --sign: var(--s12); }
+#panel .picture-line :is(.icon, .cli-sign) { top: 0; }  /* on the middle of the bars: no words here */
+.picture-name { flex: none; width: 62%; height: var(--s4); background: var(--line); }
+.picture-name.short { width: 44%; }
+.picture-name.head { width: 26%; }
 
-/* A choice or an action of a row (`square` `round`, the switch, the two kinds of file): at least 76 wide, 28
-   high, padding 0 10, a 1 px line; the chosen one by the panels' one rule (panel.css). */
-.settings-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  min-width: var(--choice);
-  min-height: var(--head);
-  padding: 0 var(--s10);
-  box-sizing: border-box;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  white-space: nowrap;
-  cursor: pointer;
-  user-select: none;
-}
+/* The value between `−` and `+` (panel.css), centred in 48 px. */
+.settings-size { min-width: var(--value-box); text-align: center; }
 
 /* The settings in their groups: Look, Alerts and Start, each under its dim head, then «More» and «Account» in boxes
    of their own; each box of 1 px `line` and the corner, 4 px inside above and below, 4 px under its head and 18 px
@@ -120,15 +121,32 @@
 .settings-box > .settings-line, .settings-box > .settings-note { padding-left: calc(var(--s12) - 1px);
   padding-right: calc(var(--s12) - 1px); }
 /* A folding row (`Theme`, `Font`, «More») is pressed as a whole; its chevron is dim. The values of Look and Alerts are
-   in the text colour (the picked look). «More» stands 20 px further down than a box would; closed, its dim words wrap
-   beside its name; opened, its rows are a second box under it, the import's line as tall as a row. What a closed row
-   holds is built and hidden. */
+   in the text colour (the picked look). «More», closed: its dim words wrap beside its name; opened, its rows are a
+   second box under it, the import's line as tall as a row. What a closed row holds is built and hidden. */
 .settings-fold { cursor: pointer; }
 .settings-fold .icon { flex: none; color: var(--dim); }
 .settings-box-look .settings-state, .settings-box-alerts .settings-state { color: var(--text); }
-.settings-box-more-row { margin-top: var(--s20); }
 .settings-box-more > .settings-import { min-height: var(--tab); padding: 0 calc(var(--s12) - 1px); }
 .panel-settings [hidden] { display: none; }
+
+/* «Accounts»: a line for each, its CLI's sign first, its name in the text colour (cut where it is too long), the end of
+   its folder dim, and at the right what is out of the ordinary; the one the keys are on is raised, as in the box under
+   the person icon. Open, its acts and its note stand under its name; its name is a field while it is written. */
+.settings-account { gap: var(--s10); cursor: pointer; }
+.settings-account .icon { flex: none; color: var(--dim); }
+.settings-account .settings-end { flex: none; margin-left: auto; }
+.settings-account .settings-account-name { flex: 0 1 auto; min-width: 0; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-box-accounts .lit { background: var(--raised); }
+.settings-account .account-name { flex: 1 1 0; min-width: 0; height: var(--head); padding: 0 var(--s12);
+  box-sizing: border-box; border: 1px solid var(--dim); border-radius: var(--radius); background: none;
+  color: var(--text); font: inherit; outline: none; }
+.settings-account .account-name::placeholder { color: var(--dim); }
+.settings-account-acts { display: flex; flex-wrap: wrap; gap: var(--s8); }
+.settings-box-accounts > .settings-account-acts, .settings-box-accounts > .settings-account-note {
+  padding: var(--s4) calc(var(--s12) - 1px) var(--s4) calc(var(--s12) - 1px + var(--s14) + var(--s10)); }
+.settings-box-accounts > .settings-account-note { padding-bottom: var(--s8); text-wrap: pretty; }
+.settings-box-accounts > .settings-import { min-height: var(--tab); padding: 0 calc(var(--s12) - 1px); }
 
 /* A refusal under the rows; the foot: `esc close`, a spacer, the dim line. */
 .settings-said { padding: var(--s4) var(--s12) 0; }
@@ -176,13 +194,14 @@
 
 /* The About panel (js/panel_about): help's column; on top a column 16 px apart, the mark (its 36-unit drawing 42 px
    wide in its 56 px box, the glow let out) and the wordmark in the text's colour; then help's rows. A placeholder is
-   dim and dashed (a press does nothing); a real repository is underlined in the text's colour (a press opens it). */
+   dim and dashed (a press does nothing); a real repository is a word that is pressed (accent.css). */
 .about-top { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s16);
   padding: var(--s8) var(--s12) var(--s24); }
 .about-mark { width: var(--about-mark); height: var(--about-mark); overflow: visible; }
 .wordmark { width: auto; height: var(--wordmark); fill: var(--text); }
 .about-rows .about-placeholder { color: var(--dim); text-decoration: underline dashed; text-underline-offset: 3px; }
-.about-rows .about-link { color: var(--text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.about-rows .help-name { color: var(--dim); }
+.about-rows .help-what { color: var(--text); }  /* what it is called is said, what it is is read */
 /* About's notice: its row grows to the words and they wrap, so both sentences show whole (help's rows cut at one line). */
 .help-row.about-notice { height: auto; padding-block: var(--s6); align-items: flex-start; white-space: normal; }
 .about-notice .help-what { overflow: visible; text-overflow: clip; white-space: normal; }

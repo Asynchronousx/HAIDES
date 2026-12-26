@@ -4,7 +4,7 @@ import asyncio                                                               # t
 
 import pytest                                                                # an expected failure
 
-from ade.adapters.claude_cli import CliError                                 # the absent case
+from ade.model.command_line import CliError                                  # the absent case
 from tests.fakes import app                                                  # the fake composition
 from tests.fakes.scenes import no_claude, no_login, old_claude               # under test
 

@@ -18,7 +18,10 @@ WORDS = "made-up text 000000b7 runs outside the app: `adopt` it first, or open i
 PLAIN = ("sid:00000000-0000-4000-8000-0000000000b1 runs outside the app: `adopt` it first, or open it from the "
          "new-session panel")                                                # a plain terminal's session, no name
 EXTRA = {"file-diff": {"path": "a.txt"}, "file": {"path": "a.txt"}, "subagent-items": {"agent": "a1"},
-         "keys": {"text": "x"}}                                              # the other arguments a command needs
+         "file-formatted": {"path": "a.md"}, "file-picture": {"path": "a.png"},
+         "dropped": {"paths": ["/a.png"]}, **{name: {"text": "a.txt"} for name in ("link", "open-link", "reveal-link")},
+         "carry": {"source": ""}, "move": {"before": A}, "group-move": {"group": "group:1"}}  # the other arguments
+NAMES_IT = {"group-move": "before"}                                          # the argument that names a session, not `session`
 CALLER = Caller(Via.CONTROL, None, "a script")                               # an outside caller
 
 
@@ -43,12 +46,15 @@ def session_commands(rig) -> list[str]:
 def test_the_commands_that_take_a_session_are_the_ones_this_check_names(tmp_path):
     # Catches: a command added later that takes a session and is not checked below (the list is the table's own).
     assert session_commands(Rig(tmp_path)) == sorted([
-        "artifacts", "bring", "delete", "diff", "file", "file-diff", "hide", "keys", "logs", "ls", "pin", "rename",
-        "restart", "select", "stop", "subagent-items", "subagents", "worktrees"])
+        "artifacts", "back", "bring", "carry", "delete", "diff", "file", "file-diff", "file-formatted", "file-picture", "group", "group-move", "hide", "logs", "ls",
+        "lead-on", "lead-yes", "lead-no", "lead-words", "tell",              # a key that is asked about; the one that leads
+        "dropped", "link", "open-link", "out", "redraw", "reveal-link",      # a session's own window's
+        "move", "pin", "rename", "restart", "select", "stop", "subagent-items", "subagents", "ungroup", "worktrees"])
 
 
-@pytest.mark.parametrize("command", ["artifacts", "bring", "delete", "diff", "file", "file-diff", "hide", "keys",
-                                     "logs", "ls", "pin", "rename", "restart", "select", "stop", "subagent-items",
+@pytest.mark.parametrize("command", ["artifacts", "bring", "out", "delete", "diff", "file", "file-diff", "file-formatted", "file-picture",
+                                     "group", "group-move", "ungroup", "hide", "lead-on",
+                                     "logs", "ls", "move", "pin", "rename", "restart", "select", "stop", "subagent-items",
                                      "subagents", "worktrees"])
 def test_every_command_refuses_a_session_outside_the_app_and_runs_nothing_for_it(tmp_path, command):
     # Catches: a command that types into, stops, restarts, deletes, brings, attaches or reads a session the person
@@ -56,14 +62,26 @@ def test_every_command_refuses_a_session_outside_the_app_and_runs_nothing_for_it
     async def body():
         rig = await ready(tmp_path)
         before = (list(rig.cli.calls), len(rig.ptys), rig.hub.view.selected)
-        answer = await rig.table.call(command, {"session": B, **EXTRA.get(command, {})}, PAGE_CALLER)
-        plain = await rig.table.call(command, {"session": "sid:00000000-0000-4000-8000-0000000000b1",
+        answer = await rig.table.call(command, {NAMES_IT.get(command, "session"): B, **EXTRA.get(command, {})}, PAGE_CALLER)
+        plain = await rig.table.call(command, {NAMES_IT.get(command, "session"): "sid:00000000-0000-4000-8000-0000000000b1",
                                                **EXTRA.get(command, {})}, PAGE_CALLER)
         after = (list(rig.cli.calls), len(rig.ptys), rig.hub.view.selected)
         return answer, plain, before, after
     answer, plain, before, after = asyncio.run(body())
     assert answer == {"ok": False, "error": WORDS} and plain == {"ok": False, "error": PLAIN}
     assert after == before                                                   # nothing run, attached or selected
+
+
+@pytest.mark.parametrize("command", ["back", "dropped", "link", "open-link", "redraw", "reveal-link"])
+def test_what_a_sessions_own_window_asks_is_refused_for_one_that_is_in_none(tmp_path, command):
+    # Catches: a page that names a session which is not in a window, a stranger say, and reads or types there.
+    async def body():
+        rig = await ready(tmp_path)
+        before = (list(rig.cli.calls), len(rig.ptys), rig.hub.view.selected)
+        answer = await rig.table.call(command, {"session": B, **EXTRA.get(command, {})}, PAGE_CALLER)
+        return answer, before == (list(rig.cli.calls), len(rig.ptys), rig.hub.view.selected)
+    answer, same = asyncio.run(body())
+    assert not answer["ok"] and answer["error"].endswith("it is not in a window of its own") and same
 
 
 @pytest.mark.parametrize("name", ["000000b7", "000000b", "made-up text 000000b7"], ids=["id", "prefix", "name"])

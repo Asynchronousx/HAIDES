@@ -16,16 +16,18 @@ from typing import Awaitable, Callable, Mapping                              # a
 from aiohttp import WSCloseCode, WSMsgType, web                              # the socket
 
 from ade.api import socket_log                                               # each close, said
-from ade.model.state import (REPORT_ACK, REPORT_INPUT, REPORT_ON_SCREEN, REPORT_RESIZE,  # the page's text frames
-                             REPORT_VISIBLE)
+from ade.model.state import (REPORT_ACK, REPORT_CUT, REPORT_FRONT, REPORT_INPUT,  # the page's text frames
+                             REPORT_ON_SCREEN, REPORT_RESIZE, REPORT_VISIBLE)
+from ade.usecases.apart import Apart                                         # the sessions in windows of their own
 from ade.usecases.terminal import Terminal                                   # the pane
 
-ROUTE = "term"                                                               # under `/<secret>/`
+ROUTE = "term"                                                               # under `/<secret>/`, perhaps `?of=<id>`
 MAX_MESSAGE = 1 << 20                                                        # bytes per frame
 MAX_QUEUED = 8 << 20                                                         # bytes waiting for a page before it is closed
 CLOSE_TIMEOUT_S = 2.0                                                        # a close the page does not take or answer
 SOCKETS: "web.AppKey[dict]" = web.AppKey("sockets", dict)                    # every open socket → its connection
-REPORTS = (REPORT_INPUT, REPORT_VISIBLE, REPORT_ON_SCREEN)                   # the three reports a page sends
+APART: "web.AppKey[Apart]" = web.AppKey("apart", Apart)                      # sessions in windows of their own
+REPORTS = (REPORT_INPUT, REPORT_VISIBLE, REPORT_ON_SCREEN, REPORT_FRONT, REPORT_CUT)  # the reports a page sends
 
 
 async def _close_bounded(ws: web.WebSocketResponse, transport: "asyncio.Transport | None", code: int,
@@ -109,28 +111,47 @@ def _text_frame(terminal: Terminal, page: int, text: str) -> None:
         terminal.acknowledge(page, frame["n"])                               # its bytes are for that pty from now on
 
 
+def key_of(request: web.Request) -> str | None:
+    """The key of the session whose own window asks (`?of=<id>`), or None: there is no such window now."""
+    apart = request.app.get(APART)                                           # stored by the launcher
+    return None if apart is None else apart.key_of(request.query["of"])      # as it is now
+
+
+def _pane(request: web.Request, main: Terminal) -> Terminal:
+    """The pane this socket is of: the main one, or, with `?of=<id>`, that window's alone. 404, before the handshake,
+    where its session is not out: its page never falls back on the main pane."""
+    if "of" not in request.query:                                            # the main window's page
+        return main                                                          # as ever
+    key = key_of(request)                                                    # the session there now
+    if key is None:                                                          # it came back, or was never out
+        raise web.HTTPNotFound()                                             # no socket
+    return request.app[APART].pane(key)                                      # its own
+
+
 def handler(terminal: Terminal) -> Callable[[web.Request], Awaitable[web.WebSocketResponse]]:
     """The route's handler: on connect `terminal.join(sink)`; a binary frame → `terminal.send_input(page, data)`
     (the one call site); a text frame → `terminal.resize` or `terminal.report`, and anything else in a text
-    frame is dropped; on close `terminal.leave(page)`. A text frame never reaches the pty."""
+    frame is dropped; on close `terminal.leave(page)`. A text frame never reaches the pty. `terminal` is the
+    main pane; a page of a session's own window gets that window's for the whole life of its socket (`_pane`)."""
     async def term(request: web.Request) -> web.WebSocketResponse:
         """One page's terminal socket, from its handshake to its close."""
+        pane = _pane(request, terminal)                                      # whose, once and for all
         ws = web.WebSocketResponse(max_msg_size=MAX_MESSAGE, timeout=CLOSE_TIMEOUT_S)  # bounded frames and close
         await ws.prepare(request)                                            # the handshake, after the guard
         sink = PageSocket(ws, request.transport)                             # what the terminal writes to
         request.app[SOCKETS][ws] = request.transport                         # closed by the backend's end
         sender = asyncio.get_running_loop().create_task(sink.send())         # one sender per page
-        page = terminal.join(sink)                                           # it gets the output from now on
+        page = pane.join(sink)                                           # it gets the output from now on
         try:
             async for message in ws:                                         # until the page closes it
                 if message.type == WSMsgType.BINARY:                         # the widget's bytes
-                    terminal.send_input(page, message.data)                  # THE call site: dropped unless the owner's
+                    pane.send_input(page, message.data)                  # THE call site: dropped unless the owner's
                 elif message.type == WSMsgType.TEXT:                         # a resize or a report
-                    _text_frame(terminal, page, message.data)                # never the pty
+                    _text_frame(pane, page, message.data)                # never the pty
         finally:
             sender.cancel()                                                  # nothing more is sent
             request.app[SOCKETS].pop(ws, None)                               # closed
             socket_log.closed(request, ws)                                   # said, with its code
-            await asyncio.shield(asyncio.ensure_future(terminal.leave(page)))  # to its end, even when cancelled
+            await asyncio.shield(asyncio.ensure_future(pane.leave(page)))  # to its end, even when cancelled
         return ws                                                            # closed
     return term                                                              # registered by `api.server.build_app`

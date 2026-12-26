@@ -14,7 +14,9 @@ from tests.usecases.changes_rig import (NUMSTAT, OTHER, REV_PARSE, ROOT, STATUS,
                                         located, ordinary, other_checkout, status, untracked)  # git's lines
 from tests.usecases.rig import Rig, entry                                    # the real wiring over the fakes
 
-NOTE = "the checkout cannot be watched: the Diff tab is read again every 10 s"  # the tab's words, as before
+READ = "Files and the Diff tab are read again every 10 s"                     # the tab's words for the slow poll
+NOTE = f"the checkout cannot be watched: {READ}, and the watch is tried again every 60 s"
+LARGE = f"this folder is too large to be watched: {READ}"                     # never tried again
 
 
 async def settle() -> None:
@@ -153,7 +155,8 @@ def test_a_start_that_fails_hands_over_to_the_slow_poll_with_the_tabs_note(how):
         return notes, second, rig.watch.live
     notes, second, live = asyncio.run(body())
     raw = words or f"more than 30,000 folders under {ROOT}: not watched"     # the helper's words for the bound
-    assert notes == [{"kind": "watch", "message": NOTE, "raw": raw}]         # said as before, the why on hover
+    said = NOTE if words else LARGE                                          # which of the two it is
+    assert notes == [{"kind": "watch", "message": said, "raw": raw}]         # said, the why on hover
     assert second == [file_state("src/a.py", "modified", 9, 1)] and live == 0  # read again on the clock
 
 

@@ -1,7 +1,7 @@
 """`model/command.check_args`: arguments checked against a spec, by either way in."""
 import pytest                                                                # tables of cases
 
-from ade.model.command import Arg, ArgError, Kind, Spec, check_args          # under test
+from ade.model.command import Arg, ArgError, Kind, Spec, check_args, one_of  # under test
 
 SPEC = Spec("demo", Kind.OPEN, (                                             # one argument of every type
     Arg("session", "session"), Arg("path", "path", False), Arg("text", "str", False), Arg("px", "int", False),
@@ -44,6 +44,22 @@ def test_wrong_arguments_refused_by_name(args, named):
     with pytest.raises(ArgError) as caught:                                  # refused
         check_args(SPEC, args)                                               # checked
     assert named in str(caught.value) and str(caught.value).startswith("demo: ")  # names the command and the arg
+
+
+def test_a_choice_that_is_open_lets_another_word_through():
+    """Any text, for its command to judge, which refuses it in the table's own words; what is no text never."""
+    # Catches: a word of another CLI refused by a list that is not that CLI's, or a refusal that reads otherwise.
+    demo = Spec("demo", Kind.OPEN, (Arg("tab", "choice", False, ("session", "diff"), open=True),), "a made-up command")
+    assert [check_args(demo, {"tab": word}) for word in ("diff", "another")] == [{"tab": "diff"}, {"tab": "another"}]
+    with pytest.raises(ArgError, match="demo: argument 'tab' must be one of the choices"):
+        check_args(demo, {"tab": 3})
+    closed = Spec("demo", Kind.OPEN, (Arg("tab", "choice", False, ("session", "diff")),), "a made-up command")
+    said = []
+    for refuses in (lambda: check_args(closed, {"tab": "x"}), lambda: one_of("demo", "tab", ("session", "diff"), "x")):
+        with pytest.raises(ArgError) as caught:
+            refuses()
+        said.append(str(caught.value))
+    assert said[0] == said[1] and one_of("demo", "tab", ("session", "diff"), "diff") is None
 
 
 def test_arguments_that_are_not_an_object_refused():

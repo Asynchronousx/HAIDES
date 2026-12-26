@@ -4,7 +4,7 @@ clipboard: the desktop's is never touched). No session is started.
 
 - One press puts the open file's whole text in the clipboard: its lines joined with `\\n`, so a file ending in one
   newline copies without it, one with none copies whole, a tab and a `\\r` stay; the control answers on itself: its
-  icon is Lucide's `check`, in the accent, and the message line says nothing.
+  icon is `check`, in the accent, and the message line says nothing.
 - A changed file and an untracked one, shown as their diff, copy their text on disk, never the diff.
 - A file longer than the backend's cap is copied up to the cap: the check, and the line says so in words built here
   from `FILE_MAX_BYTES` (a change of the cap fails this check).
@@ -31,6 +31,7 @@ from tests.e2e.files_menu_page import ready                                  # t
 from tests.e2e.pair_rig import run_pair                                      # the fake app, Chrome
 from tests.e2e.pane_page import command                                      # a page's command
 from tests.e2e.peek_page import gone, move, peeked                           # the right edge's peek
+from tests.e2e.sign_sizes import BAR                                         # how large a sign is, by its place
 from tests.e2e.test_look import ROLE                                         # a role variable as the page draws it
 from tests.e2e.test_window import until                                      # a page condition
 from tests.fakes.scenes.file_copy import BINARY, CRLF, EMPTY, ENDS, LONG, NO_END, TABBED, TEXTS  # the cases
@@ -52,8 +53,8 @@ PLACE = """(() => { const h = document.querySelector('#filepane .file-head'), bo
     : e.classList.contains('file-copy') ? 'copy' : e.classList.contains('file-alone') ? 'alone'
     : e.classList.contains('file-close') ? 'close' : e.className.baseVal || e.className;
   const c = h.querySelector('.file-copy'), a = h.querySelector('.file-alone'), i = c.querySelector('.icon');
-  return {order: [...h.children].map(name), title: c.title, label: c.getAttribute('aria-label'),
-    role: c.getAttribute('role'), icon: [i.dataset.icon, box(i).width, box(i).height],
+  return {order: [...h.children].filter((e) => !e.hidden).map(name), title: c.title,
+    label: c.getAttribute('aria-label'), role: c.getAttribute('role'), icon: [i.dataset.icon, box(i).width, box(i).height],
     step: Math.round(box(a).left - box(c).right), gap: parseFloat(getComputedStyle(h).columnGap),
     centres: Math.round((box(a).left + box(a).width / 2) - (box(c).left + box(c).width / 2)),
     tone: [getComputedStyle(i).color, getComputedStyle(a.querySelector('.icon')).color],
@@ -228,12 +229,12 @@ def test_the_control_sits_in_the_head(tmp_path, request):
     """The control's place, its words, its look, the narrow rule and the peek."""
     seen = run_pair(tmp_path, request, SCENES, place_checks)                 # one run
     place = seen["place"]                                                    # as drawn at rest
-    # Catches: the control placed elsewhere in the head, or a second one.
+    # Catches: the control placed elsewhere in the head, a second one, or the Markdown switch shown for a plain file.
     assert place["order"] == ["kind", "path", "copy", "alone", "close"]
     # Catches: a control with no name for a screen reader, or a hint that says something else.
     assert [place["title"], place["label"], place["role"]] == ["Copy the file", "Copy the file", "button"]
     # Catches: another icon, another size, a step of its own instead of the head's, a label or a border.
-    assert place["icon"] == ["copy", 16, 16] and place["step"] == place["gap"] == 8 and place["centres"] == 32
+    assert place["icon"] == ["copy", BAR, BAR] and place["step"] == place["gap"] == 8 and place["centres"] == 32
     assert place["words"] == "" and place["border"] == "0px"
     # Catches: an accent or a tone of its own at rest or under the pointer.
     assert place["tone"][0] == place["tone"][1] and seen["hover-copy"] == seen["hover-alone"]

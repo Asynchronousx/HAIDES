@@ -43,9 +43,9 @@ def test_themes_lists_the_built_in_palettes_with_their_swatches_then_the_importe
     themes = s.service.themes()                                              # the `themes` command's answer
     assert [t["name"] for t in themes] == ["haides", "haides-light", "dark", "light", "made-up night", "near orange"]
     assert themes[2] == {"name": "dark", "kind": "dark", "builtin": True, "note": "Monokai",
-                         "ground": "#272822", "swatches": ["#ae81ff", "#819aff", "#a6e22e", "#e2e22e", "#ee8450",
-                                                           "#f9508c"], "failed": [], "problem": None}
-    assert (themes[3]["kind"], themes[3]["ground"], themes[3]["swatches"][4]) == ("light", "#fafafa", "#ba5213")
+                         "ground": "#272822", "swatches": ["#b287fe", "#819aff", "#a6e22e", "#e2e22e", "#ee8450",
+                                                           "#f9709f"], "failed": [], "problem": None}
+    assert (themes[3]["kind"], themes[3]["ground"], themes[3]["swatches"][4]) == ("light", "#fafafa", "#ab4d14")
     assert themes[4]["swatches"] == ["#d090f0", "#70b0f0", "#80d080", "#e8d070", "#eca46c", "#f07868"]
     assert (themes[4]["builtin"], themes[4]["note"]) == (False, "imported")  # what the panel says of it
     assert (themes[5]["failed"], themes[5]["swatches"][1]) == (["blue"], "#e4e8ec")  # named; takes the text colour
@@ -90,9 +90,9 @@ def test_fonts_lists_the_families_none_without_fc_list_and_an_error_when_it_fail
     """The installed monospace families as the lister gives them; None without `fc-list`; a failure raises."""
     s = Settled()                                                            # two made-up families, one twice
     assert run(s.service.fonts()) == {"families": ["Hack Nerd Font Mono", "Source Code Pro"],  # each once,
-                                      "terminal": None}                     # sorted; no terminal's font read
-    s.fonts.families = None                                                  # no fc-list
-    assert run(s.service.fonts()) == {"families": None, "terminal": None}   # the panel offers a free-text field
+                                      "terminal": None, "system": None}     # sorted; no terminal's font read
+    s.fonts.families, s.fonts.system = None, "Made-Up Mono"                  # no fc-list; what is drawn then
+    assert run(s.service.fonts()) == {"families": None, "terminal": None, "system": "Made-Up Mono"}  # the panel offers a free-text field
     s.fonts.error = FontListError("fc-list ended with exit code 1", "made-up output")
     with pytest.raises(FontListError):                                       # never an empty list
         run(s.service.fonts())                                               # the command answers the error

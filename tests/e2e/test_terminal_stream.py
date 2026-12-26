@@ -19,11 +19,11 @@ on a row whose program draws its whole screen again at every SIGWINCH, as Claude
 Counted meanwhile: the widget's resets, its new grids, the size reports the page sends, the resizes the pty is asked
 and the sizes its program is told (the scene's records), the frames that began with the renderer cleared and not drawn
 since; and every frame the browser paints (a screencast).
-3. its subagent appears, then goes: the strip fills its line, then empties it, in a room kept under the terminal
-   whether or not there is a subagent. No new grid, no size report, no resize of the pty, no redraw by the program, the
-   session's screen as it was, no frame painted empty. With no subagent the room is there and empty: the same box and
-   the same bottom edge of the terminal as with one, no pixel drawn in it, no press and no focus taken, nothing read by
-   a screen reader. The session alone gives the strip no room: the terminal takes the whole window.
+3. with no subagent yet the strip has no room: the terminal ends at the pane's edge. Its first subagent brings the
+   room: one new grid, told once, no reset, no frame painted empty. It goes, and comes again: no new grid, no size
+   report, no resize of the pty, no redraw by the program, the session's screen as it was. The room kept meanwhile is
+   empty: the same box, no pixel drawn in it, no press and no focus taken, nothing read by a screen reader. Another
+   session in front and back: no room again. The session alone gives the strip none: the terminal takes the window.
 4. a new grid from another cause (the window made shorter): one new grid, told once to the pty, no reset, no frame
    painted with the terminal empty (red on the code before that repair: the frame after the new grid). Then the GPU's
    context is lost: xterm's own renderer draws the screen again, no reset, its grid told once.
@@ -61,7 +61,8 @@ IN_TERM = "document.getElementById('term').contains(document.activeElement)"  # 
 # what the session's attach must receive, by where the focus was when it switched focus reports on (the vendored
 # xterm reports the focus at once then): that report, DA1's answer, then the focus leaving (only when it was in the
 # terminal) and coming back by a click
-FOR_SESSION = {False: "\x1b[O\x1b[?1;2c\x1b[I", True: "\x1b[I\x1b[?1;2c\x1b[O\x1b[I"}
+FOR_SESSION = {False: ("\x1b[O\x1b[?1;2c\x1b[I",), True: ("\x1b[I\x1b[?1;2c\x1b[O\x1b[I", "\x1b[O\x1b[?1;2c\x1b[I\x1b[O\x1b[I")}
+                                                                             # the focus there when it asked, or right after
 ALONE = [201, 49]                                                            # the session alone's grid at 1440×900,
                                                                              # 16 px sides, under the 36 px top bar:
                                                                              # (864 - 16 - 12) // 17 px rows
@@ -125,7 +126,7 @@ async def start_checks(person, tmp) -> dict:
     await person.key("q", CTRL)                                              # the reserved chord: the list
     await until(page, "document.getElementById('sessions').contains(document.activeElement)")
     await person.type("n")                                                   # the new-session panel, by its key
-    await until(page, "!!document.querySelector('.panel-new .choice-line')")  # open
+    await until(page, "!!document.querySelector('.panel-new .choice-fold')")  # open
     await choose(person, "sonnet", "high")                                   # real clicks
     await person.key("Enter")                                                # the start, from the prompt's field
     await until(page, "window.__ade.state().terminal.kind === 'launch'", 15.0)  # the launch runs in the pane
@@ -160,7 +161,7 @@ def test_a_start_sends_its_answers_to_the_session_only(tmp_path, request):
         "   Made-up", "  made-up model", "   ~/stream"))], seen["screen"]
     # Catches: the session not given DA1's answer or a focus report (Claude Code asks for them), or given an answer
     # meant for the launch (a second DA1 answer, a report from before its reset).
-    assert recorded[attaches[-1]] == FOR_SESSION[seen["focused"]], (seen["focused"], recorded)
+    assert recorded[attaches[-1]] in FOR_SESSION[seen["focused"]], (seen["focused"], recorded)
 
 
 
@@ -195,16 +196,22 @@ async def strip_phase(person, tmp, shown: bool) -> dict:
 
 
 async def cycle_checks(person, tmp) -> dict:
-    """`AGENTS` attached, the strip's room with no subagent; its subagent appears, then goes; then the session alone."""
+    """`AGENTS` attached, no subagent; its subagent appears, goes, comes and goes again; another session and back; then
+    the session alone."""
     page, seen = person.page, {}                                             # the page; what was found
     seen["start"] = await attached_agents(person)                            # the grid before
     seen["screen"] = await page.eval("window.__ade.screen()")                # the session's screen before
-    seen["room"] = await room(page)                                          # the room, empty
+    seen["room"] = await room(page)                                          # none yet
     await person.shot("stream-strip-room-empty")
     await page.eval(COUNTERS)                                                # counted from here
     seen["appear"] = await strip_phase(person, tmp, True)                    # the subagent appears
     await person.shot("stream-strip-shown")
     seen["go"] = await strip_phase(person, tmp, False)                       # the subagent goes
+    seen["again"] = await strip_phase(person, tmp, True)                     # one more
+    seen["gone"] = await strip_phase(person, tmp, False)                     # it goes too
+    await click_row(person, GO); await until(page, f"window.__ade.state().view.selected === {json.dumps(GO)}")
+    await click_row(person, AGENTS); await until(page, AT_WORK % AGENTS, 15.0); await asyncio.sleep(0.6)  # and back
+    seen["back"] = {**await room(page), "size": await page.eval("window.__ade.size()")}
     await command(page, "fold")                                              # the session alone
     await until(page, f"document.getElementById('app').hasAttribute('data-alone') && "
                       f"window.__ade.size().rows > {seen['start']['rows']}", 10.0)  # refitted to the window
@@ -217,30 +224,39 @@ async def cycle_checks(person, tmp) -> dict:
 
 
 def test_a_subagent_s_start_and_end_leave_the_terminal_as_it_is(tmp_path, request):
-    """The flicker when a subagent starts: the strip under the terminal of the selected session fills its line and
-    empties it, in a room kept for it; the terminal, the pty and the program are not touched."""
+    """The flicker when a subagent starts: the first one brings the strip its room, once; every other start and end
+    leaves the terminal, the pty and the program untouched."""
     seen = run_stream(tmp_path, request, cycle_checks)                       # one run
     print(f"seen: {json.dumps(seen)}")                                       # every value, before any is judged
     start = [seen["start"]["cols"], seen["start"]["rows"]]                   # the grid before the subagent
-    for name in ("appear", "go"):                                            # the subagent appears, then goes
+    first, c = seen["appear"], seen["appear"]["counts"]                      # the first one
+    grid = [first["size"]["cols"], first["size"]["rows"]]                    # the grid with the strip's room
+    # Catches: more than one new grid for the first subagent, or a frame painted with the terminal empty.
+    assert grid[0] == start[0] and grid[1] < start[1] and c["grids"] == [grid] and c["reports"] == [grid], (start, c)
+    assert c["resets"] == 0 and c["blank"] == 0, c
+    assert [line for v in first["told"].values() for line in v] == [f"{grid[0]} {grid[1]}"] * 2, first["told"]
+    for name in ("go", "again", "gone"):                                     # it goes, comes again, goes again
         s, c = seen[name], seen[name]["counts"]                              # what was seen; counted
         # Catches (the strip taking its line from the pane, one new grid each way, told to the pty, the
         # program's whole screen drawn again): a subagent's start or end that resizes the terminal.
-        assert [s["size"]["cols"], s["size"]["rows"]] == start, (name, start, s["size"])
+        assert [s["size"]["cols"], s["size"]["rows"]] == grid, (name, grid, s["size"])
         assert c["resets"] == 0 and c["grids"] == [] and c["reports"] == [], (name, c)
         assert [line for v in s["told"].values() for line in v] == [], (name, s["told"])  # no resize, no SIGWINCH
-        assert s["screen"] == seen["screen"], name                           # the session's screen as it was
+        assert s["screen"] == first["screen"], name                          # the session's screen as it was
         # Catches: a frame with the renderer cleared, and a frame the browser painted with nothing in the terminal.
         assert c["blank"] == 0, (name, c)
         drawn = s["frames"]                                                  # how much each frame shows
         assert len(drawn) >= 2 and min(drawn) > max(drawn) // 4, (name, drawn)
-    empty, full, after = seen["room"], seen["appear"]["room"], seen["go"]["room"]  # no subagent, one, none again
-    # Catches: a room that comes and goes with the subagents (the pane's bottom edge moving).
-    assert empty["box"] == full["box"] == after["box"] and empty["box"][3] > 0, (empty, full, after)
-    assert empty["term"] == full["term"] == after["term"] <= empty["box"][1], (empty, full, after)
+    none, full, after = seen["room"], seen["appear"]["room"], seen["go"]["room"]  # no subagent yet, one, none again
+    # Catches: an empty strip left under a session with no subagent (the terminal ends above the window's edge).
+    assert none["box"][3] == 0 and seen["back"]["box"][3] == 0, (none, seen["back"])
+    assert [seen["back"]["size"]["cols"], seen["back"]["size"]["rows"]] == start, seen["back"]
+    # Catches: a room that comes and goes with the subagents (the terminal's bottom edge moving).
+    assert full["box"] == after["box"] == seen["again"]["room"]["box"] and full["box"][3] > 0, (full, after)
+    assert full["term"] == after["term"] <= full["box"][1], (full, after)
     assert full["hidden"] is False and full["entries"] == 2 and full.get("odd", 0) > 0, full  # `main`, the subagent
     # Catches: the empty room drawn (its line above, an entry), taking a press or the focus, or read aloud.
-    for none in (empty, after):                                              # before the subagent, and after it
+    for none in (after, seen["gone"]["room"]):                               # after each one
         assert none["hidden"] is True and none["entries"] == 0 and none.get("odd") == 0, none
         assert none["hits"] == [False, False, False] and none["focused"] == 0 and none["read"] is False, none
     alone = seen["alone"]                                                    # the session alone

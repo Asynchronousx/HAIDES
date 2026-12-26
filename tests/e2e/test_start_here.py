@@ -10,7 +10,7 @@ H2. One press, with the new-session panel open: the panel closes first, the mess
     (`sonnet`, `high`); a second press while that start is pending sends nothing. The new row is then selected, its pane
     attached, and the message line is empty.
 H3. A start the backend refuses (the row's folder is gone) says its words in the message line; the next press starts
-    again.
+    again, from a session that is in a group now: the new one is drawn in it, right under that one.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_start_here.py [--shots DIR]
 """
@@ -21,6 +21,7 @@ import pytest                                                                # t
 from tests.e2e.pair_rig import unfolded                                      # the manager, the keys in the list
 from tests.e2e.sessions_menu_page import (MENU, PANEL, choose, esc, press, record, row, row_menu, run, sent,
                                           to_list)                           # the shared means
+from tests.e2e.pane_page import command                                      # a command from the page
 from tests.e2e.test_window import until                                      # a page condition
 from tests.fakes.scenes.start_here import (BOOKS_DIR, GARDEN, GARDEN_DIR, LEDGER, LONG, LOST, NEW_KEYS)  # the rows
 
@@ -63,9 +64,12 @@ async def refused(person) -> dict:
     page, seen = person.page, {}                                             # the page; per step
     await press(person, row(LOST)); await choose(person, "New session in gone")  # its folder is gone
     seen["said"] = await until(page, f"(t => t.startsWith('start: ') && t)({LINE})", 10)  # the refusal's words
+    assert (await command(page, "group", {"session": LEDGER, "name": "Books"}))["ok"]  # its row is in a group now
+    await until(page, "!!document.querySelector('#sessions .row.in-group')", 5)
     await press(person, row(LEDGER)); await choose(person, "New session in books")  # again
     seen["again"] = await until(page, f"{attached(NEW_KEYS[1])} && 'attached'", 20)  # started
     seen["sent"] = [c for c in await sent(page) if c[0] == "start"]          # what was sent
+    seen["group"] = await page.eval("[...document.querySelectorAll('#sessions .row.in-group')].map((e) => e.dataset.key)")
     return seen
 
 
@@ -95,5 +99,6 @@ def test_a_session_rows_menu_starts_one_more_session_in_its_folder(tmp_path, req
     assert (s["selected"], s["cleared"]) == ("attached", "cleared"), s
     # Catches: a refusal not said, said in other words than the backend's, or a refused start that blocks the next.
     assert "cannot be used" in r["said"] and r["again"] == "attached", r
-    assert r["sent"] == [["start", {"folder": "/home/user/gone", **CHOICE}], ["start", {"folder": BOOKS_DIR, **CHOICE}]]
+    assert r["sent"] == [["start", {"folder": "/home/user/gone", **CHOICE}], ["start", {"folder": BOOKS_DIR, **CHOICE, "beside": LEDGER}]]
+    assert r["group"] == [LEDGER, NEW_KEYS[1]], r                            # Catches: one more session outside the group
     assert seen["menu_open"] is None, seen                                   # every menu closed

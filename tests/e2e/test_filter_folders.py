@@ -37,7 +37,7 @@ DRAWN = """(() => { const q = (s) => [...document.querySelectorAll(s)], f = docu
       e.querySelector('.icon').dataset.icon, e.classList.contains('chosen')]),
     more: q('#sessions .filter-folders-more').map((e) => e.textContent),
     order: els.map((e) => e.classList.contains('row') ? 'row' : e.className.split(' ')[0]).filter((c, i, a) => c !== a[i - 1]),
-    rows: q('#sessions .row[data-key]').map((r) => [r.dataset.key, r.querySelector('.num').textContent]),
+    rows: q('#sessions .row[data-key]').map((r) => [r.dataset.key, r.getAttribute('aria-posinset')]),
     count: document.querySelector('#sessions .section-head .dim').textContent,
     placeholder: f ? f.placeholder : null, field: f ? f.value : null,
     chip: chip && !chip.hidden ? [chip.querySelector('.icon').dataset.icon, chip.textContent, chip.title] : null,
@@ -139,8 +139,8 @@ def test_the_folders_are_offered_chosen_and_let_go_by_press_and_keys(tmp_path, r
     assert seen["typed"]["lines"] == [] and seen["typed"]["titles"] == [] and len(seen["back"]) == 4
     c = seen["chosen"]                                                       # café crème pressed
     assert c["chip"] == ["folder", "café crème", "Show every folder"] and c["placeholder"] == "" and c["lines"] == []
-    assert [r[1] for r in c["rows"]] == ["1.", "2."] and ASLEEP in [r[0] for r in c["rows"]] and c["count"] == "2 of 8"
-    assert seen["inside"]["rows"] == [[ASLEEP, "1."]] and seen["inside"]["count"] == "1 of 8"
+    assert [r[1] for r in c["rows"]] == ["1", "2"] and ASLEEP in [r[0] for r in c["rows"]] and c["count"] == "2 of 8"
+    assert seen["inside"]["rows"] == [[ASLEEP, "1"]] and seen["inside"]["count"] == "1 of 8"
     # Catches: ⌫ or the chip closing the line, or keeping the folder.
     for case in ("let_go", "chip"):
         assert (seen[case]["chip"], seen[case]["line"], len(seen[case]["lines"])) == (None, True, 4), case

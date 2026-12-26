@@ -125,16 +125,17 @@ def _text(path: str, max_bytes: int) -> tuple[str, bool]:
 
 def _kind(path: str) -> str | None:
     """What the name itself is, in a worker thread: nothing is followed, nothing is opened."""
+    if os.path.islink(path) or os.path.isjunction(path):                     # the third host's junction leads away too
+        return LINK                                                          # wherever it leads, there or not
     try:
-        mode = os.lstat(path).st_mode                                        # one look, at the name
+        return DIR if stat.S_ISDIR(os.lstat(path).st_mode) else FILE         # a pipe or a device counts as a file
     except (FileNotFoundError, NotADirectoryError):                          # nothing there
         return None                                                          # said, not raised
-    return LINK if stat.S_ISLNK(mode) else DIR if stat.S_ISDIR(mode) else FILE  # a pipe or a device counts as a file
 
 
 def _shifting(path: str) -> bool:
-    """Whether the absolute `path` lies where each process sees its own (`/proc/self`, `/dev/fd`)."""
-    return any(_inside(path, base) for base in SHIFTING)                     # by whole names
+    """Whether the absolute `path` lies where each process sees its own (`/proc/self`, `/dev/fd`), in any case."""
+    return any(_inside(path.lower(), base) for base in SHIFTING)             # the second host's disk minds no case
 
 
 def _shared(path: str) -> str:
@@ -203,6 +204,12 @@ class FsReader:
         Raises `BinaryFile` for anything but a regular file and `OSError` for one that cannot be read."""
         return await asyncio.to_thread(_read, path, max_bytes)               # off the loop
 
+    async def away(self, path: str) -> bool:
+        """Whether the file's text is somewhere else and would be fetched to be read, as that of a file kept in the
+        cloud may be. The app fetches what a person opens, never what it looks at by itself. False here, with nothing
+        asked: this system does not say it of a file."""
+        return False                                                         # what is on the disk is all there is
+
     async def kind_of(self, path: str) -> str | None:
         """What the name `path` itself is, `DIR`, `FILE` or `LINK`, never followed; None when nothing is there."""
         return await asyncio.to_thread(_kind, path)                          # off the loop
@@ -216,6 +223,11 @@ class FsReader:
         """`resolve`, for a path that another program will follow by itself: `Shifting` when a step of the way, as
         written or in a link, lies in `/proc` or `/dev`, where each process sees its own files."""
         return await asyncio.to_thread(_shared, path)                        # off the loop
+
+    async def spelled(self, path: str) -> str:
+        """`path`, a folder whose links were followed, letter for letter as the disk has it, which is how git says it. It
+        is so here, and nothing is asked: a name on this system's disks has one spelling."""
+        return path                                                          # the only one
 
     async def program_of(self, pid: int, root: str = "/proc") -> str | None:
         """The program process `pid` runs: the link `<root>/<pid>/exe` as written (` (deleted)` at its end when the

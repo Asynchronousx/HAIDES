@@ -57,3 +57,13 @@ def test_the_accent_reads_as_a_line_on_the_ground_and_the_raised_ground_of_each_
         roles = apply_limits(from_file(BUILTIN[name])).roles                 # as the backend pushes them
         ratios[name] = (contrast(roles["accent"], roles["ground"]), contrast(roles["accent"], roles["raised"]))
     assert {n: r for n, r in ratios.items() if min(r) < 3.0} == {}, ratios   # every one 3:1 or more
+
+
+def test_no_gold_and_no_crown_are_left():
+    """The sign of the session that leads is Cerberus, in the accent: one more colour would say one more thing."""
+    # Catches: the colour or the drawing that said who leads before him, left in a sheet, a palette or a word.
+    said = re.compile(r"\bcrown|\bgold\b|--gold", re.IGNORECASE)            # and not «golden»
+    files = [p for kind in ("*.css", "*.js", "*.py", "*.html", "*.toml") for p in WEB.parent.rglob(kind)]
+    files += (WEB.parents[1] / "docs").glob("*.md")
+    assert len(files) > 300                                                  # the code was read
+    assert [p.name for p in files if said.search(p.read_text(encoding="utf-8"))] == []

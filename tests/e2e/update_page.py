@@ -22,7 +22,8 @@ window.adeHost = { chooseFolder: () => Promise.resolve({ path: null }),
 LINE = """(() => { const left = document.querySelector('#keymenu .menu-left'), l = left.querySelector('.update-line');
   const c = l && l.querySelector('.update-install');
   return {nodes: left.childNodes.length, words: l && l.querySelector('.update-words').textContent, title: l && l.title,
-    bullet: l ? l.querySelectorAll('.bullet').length : null, control: c && c.textContent, markup: l && l.querySelectorAll('b').length,
+    parts: l ? l.children.length : null, control: c && c.textContent, hint: c && c.title,
+    markup: l && l.querySelectorAll('b').length,
     drawn: !!l && l.getClientRects().length > 0, said: document.querySelector('#keymenu .said').textContent,
     calls: window.__host ? [window.__host.checks, window.__host.installs] : null}; })()"""  # the line as drawn
 WATCH_SAID = """(() => { window.__said = []; new MutationObserver(() => window.__said.push(
@@ -44,7 +45,7 @@ async def again(page) -> None:
     end = time.monotonic() + 20                                              # bounded
     while time.monotonic() < end:                                            # until it is back
         try:
-            if await page.eval("document.documentElement.dataset.state === 'ready' && "
+            if await page.eval("document.documentElement?.dataset.state === 'ready' && "
                                "(window.adeHost === undefined || window.__host !== undefined)"):
                 await page.viewport(1440, 900)                               # the drawn window's size
                 return                                                       # back

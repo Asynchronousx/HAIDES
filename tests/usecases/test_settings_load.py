@@ -2,20 +2,37 @@
 `keys`; a missing file gives the defaults, a damaged one or a refused value gives the defaults and says so.
 Expected values are written out here, never produced by the code under test.
 """
+from ade.model.path_form import LINUX, MACOS, WINDOWS                        # the systems' names
 from tests.fakes.settings_store import FakeSettingsStore                     # files in memory
 from tests.usecases.settings_rig import MADE_UP, DamagedStore, Settled  # the service over the fakes
 
 DEFAULT_VALUES = {"palette": "haides", "font": "Hack Nerd Font Mono", "size": 13, "corners": "square",
-                  "colours": "quiet", "cap": None, "keys_minutes": 60, "quiet_seconds": 5.0, "start": "start_screen",
-                  "poll_visible_s": 2.0, "poll_hidden_s": 10.0, "key_menu": "shown", "updates": "on", "sound": "on", "notify": "all", "edge_peek": "on",
+                  "cap": None, "quiet_seconds": 5.0, "start": "start_screen",
+                  "poll_visible_s": 2.0, "poll_hidden_s": 10.0, "quick_commands": "asked", "updates": "on", "sound": "on",
+                  "markdown": "formatted", "svg": "formatted", "csv": "formatted", "json": "text", "html": "text",
+                  "notebook": "formatted", "sessions": "logo", "cli_icon": "several", "by_cli": "off",
+                  "control": "off", "style": "retro", "notify": "all", "edge_peek": "on",
                   "last_model": None, "last_effort": None, "zoom": 100}       # Settings()
-DEFAULT_KEYS = {"up": "page:up", "down": "page:down", "enter": "page:type", "esc": "page:back", "tab": "tab", "o": "page:open",
+DEFAULT_KEYS = {"up": "page:up", "down": "page:down", "alt+up": "page:move-up", "alt+down": "page:move-down",
+                "left": "page:group-fold", "right": "page:group-unfold",
+                "enter": "page:type", "esc": "page:back", "tab": "tab", "o": "page:open",
                 "e": "centre", "f": "fold", "n": "page:new", "+": "page:new", "s": "stop", "r": "restart", "d": "hide", "p": "pin",
                 ",": "page:settings", "?": "page:help", "ctrl+q": "unfold", "ctrl++": "zoom-in", "ctrl+=": "zoom-in",
                 "ctrl+-": "zoom-out", "ctrl+0": "zoom-reset", "w": "page:waiting",
-                "m": "page:edit", "h": "page:history", "/": "page:filter", "ctrl+`": "shell",
-                "ctrl+shift+s": "shell", "ctrl+tab": "page:switch"}         # model/keymap
-                                                                             # .DEFAULT_KEYS, written out
+                 "m": "page:edit", "h": "page:history", "/": "page:filter", "a": "page:cli-row", "c": "page:clis", "ctrl+`": "shell",
+                 "ctrl+shift+s": "shell", "ctrl+tab": "page:switch",         # model/keymap
+                 "ctrl+shift+v": "page:view"}                                 # .DEFAULT_KEYS, written out
+
+
+def test_a_kept_setting_that_left_is_dropped_and_the_file_read_whole():
+    """`colours`, of the coloured labels, in a file an earlier version wrote: the rest is as kept, nothing is said."""
+    # Catches: a person's whole settings set aside for one key that this version has no more, or the key kept for ever.
+    s = Settled()                                                            # fresh fakes
+    s.store.settings = {"colours": "coloured", "corners": "round", "zoom": 90}  # as that version kept it
+    s.service.load()                                                         # at start
+    assert s.settings["values"] == {**DEFAULT_VALUES, "corners": "round", "zoom": 90} and s.said() == []
+    s.service.set_corners("square")                                          # the next change writes the file anew
+    assert "colours" not in s.store.settings and s.store.settings["zoom"] == 90
 
 
 def test_nothing_stored_gives_the_defaults_and_says_nothing():
@@ -98,15 +115,25 @@ def test_a_damaged_settings_file_gives_the_defaults_and_says_so():
         "Expecting value: line 1 column 1 (char 0)")})]                      # said, with the raw text
 
 
-def test_a_refused_value_gives_the_defaults_and_names_it():
-    """A size out of its range: every setting takes its default (never half a file), and the value is named."""
-    # Catches: a refused value kept, or the rest of a file that failed its check half applied.
+def test_a_refused_value_takes_its_default_alone_and_is_named():
+    """A size out of its range: that setting takes its default, the others stay the person's, and the value is named."""
+    # Catches: a refused value kept, or everything a person chose lost for one value.
     s = Settled()                                                            # the store
     s.store.settings = {"palette": "dark", "size": 99}                    # one value out of range
     s.service.load()                                                         # does not raise
-    assert s.settings["values"] == DEFAULT_VALUES                            # the defaults, all of them
+    assert s.settings["values"] == {**DEFAULT_VALUES, "palette": "dark"}     # the size alone is the default
     assert s.said() == [("settings.problem", {"setting": "settings", "error": (
-        "settings.json holds a refused value, the default settings apply: size: must be from 9 to 24, not 99")})]
+        "settings.json: 1 setting was left out, every other one is as you set it: size: must be from 9 to 24, not 99")})]
+
+
+def test_the_settings_of_another_version_are_left_out_in_one_message_and_the_rest_stays():
+    # Catches: a message a line; the settings of a person lost to a newer build's file.
+    s = Settled()                                                            # the store
+    s.store.settings = {"size": 16, **{f"made_up_{n}": n for n in range(7)}}  # seven names nobody knows here
+    s.service.load()                                                         # does not raise
+    assert s.settings["values"]["size"] == 16                                # the person's
+    (_kind, fields), = s.said()                                              # one
+    assert "7 settings were left out" in fields["error"] and fields["error"].endswith("made_up_4: unknown setting; and 2 more")
 
 
 def test_an_unknown_setting_gives_the_defaults_and_names_it():
@@ -137,16 +164,16 @@ def test_a_kept_palette_missing_a_colour_gives_the_default_palette_and_names_the
     assert s.settings["values"]["palette"] == "haides" and s.said()[0][1]["error"].endswith("bright_cyan: missing")
 
 
-def test_a_key_map_naming_an_unknown_command_gives_the_default_map_and_says_so():
-    """A value that is neither a command of the table nor a page action is refused, by its chord."""
-    # Catches: a key map that would send a name the table does not have, or a map half applied.
+def test_a_key_that_names_an_unknown_command_is_left_out_alone_and_named():
+    """A value that is neither a command of the table nor a page action is left out, by its chord; the rest stays."""
+    # Catches: a key map that would send a name the table does not have, or every key of the person lost for one line.
     s = Settled()                                                            # the store
     s.store.keys = {"ctrl+q": "unfold", "x": "explode"}                      # `explode` is no command
     s.service.load()                                                         # does not raise
-    assert s.keys == DEFAULT_KEYS                                            # the default map, whole
+    assert s.keys == {"ctrl+q": "unfold"}                                    # the person's own, nothing added
     assert s.said() == [("settings.problem", {"setting": "keys", "error": (
-        "keys.json is refused, the default key map applies: chord 'x': 'explode' is neither a command nor a page "
-        "action")})]
+        "keys.json: 1 key was left out, every other one is as you set it: chord 'x': 'explode' is neither a command "
+        "nor a page action")})]
 
 
 def test_a_key_map_without_the_reserved_chord_gives_the_default_map():
@@ -177,3 +204,20 @@ def test_a_key_map_kept_from_before_the_switch_is_used_as_kept_without_its_chord
     s.service.load()                                                         # at start
     assert s.keys == kept and s.said() == []                                 # as kept, nothing said
     assert s.hub.state()["window_keys"] == ["ctrl++", "ctrl+-", "ctrl+0", "ctrl+=", "ctrl+`", "ctrl+q", "ctrl+shift+s"]
+
+
+def test_a_first_start_and_a_kept_map_are_the_systems_own():
+    # Catches: the map of today's system pushed on another; a chord another system keeps for itself bound without a
+    # word; or a map kept today refused today.
+    for host, chord in ((LINUX, "ctrl+="), (WINDOWS, "ctrl+="), (MACOS, "meta+=")):  # each system's zoom
+        s = Settled()                                                        # nothing stored
+        s.hub.use_host(host)                                                 # as the launcher will tell it
+        s.service.load()                                                     # a first start
+        assert s.keys[chord] == "zoom-in" and chord in s.hub.state()["window_keys"] and s.said() == [], host
+    for host, kept in ((LINUX, True), (WINDOWS, False)):                     # one map with `alt+tab` in it
+        s = Settled()                                                        # another start
+        s.hub.use_host(host)                                                 # told
+        s.store.keys = {"ctrl+q": "unfold", "alt+tab": "page:switch"}        # as a person wrote it
+        s.service.load()                                                     # read
+        assert s.keys == (s.store.keys if kept else {"ctrl+q": "unfold"}), host  # taken, or without that line
+        assert ["'alt+tab'" in fields["error"] for _kind, fields in s.said()] == ([] if kept else [True]), host  # named

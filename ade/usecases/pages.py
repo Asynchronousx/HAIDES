@@ -3,7 +3,9 @@ reports, and which pty each one has acknowledged. Split from `usecases/terminal`
 
 A page's bytes are written only when it owns the size AND has acknowledged the current pty: every new pty is
 announced by a numbered `{type: reset, n}` frame, the page clears its widget and answers `{type: ack, n}`, and bytes
-it sent before that answer (a late reply of its widget to the previous pty's query) are dropped.
+it sent before that answer (a late reply of its widget to the previous pty's query) are dropped. The `reset` of a
+session whose terminal its source keeps open says so (`held`, and the `lines` to keep above the screen): its program is
+answered by the backend, and the page's widget answers nothing.
 """
 from __future__ import annotations
 
@@ -18,9 +20,11 @@ class Pages:
         self._sinks: dict[int, object] = {}                                  # page → its `PageSink`
         self._visible: dict[int, bool] = {}                                  # its window is visible
         self._on_screen: dict[int, bool] = {}                                # its terminal is laid out in sight
+        self._front: dict[int, bool] = {}                                    # its window has the keyboard
         self._acked: dict[int, int] = {}                                     # the last reset it acknowledged
         self._owner: int | None = None                                       # the page that last took input
         self._next = 1                                                       # the next page's number
+        self._more: dict[str, object] = {}                                   # what the current reset says beside it
         self.size = size                                                     # the size the pty is told
         self.taken = 0                                                       # sizes taken so far: «since» compares it
 
@@ -40,12 +44,12 @@ class Pages:
         self._sinks[page], self._visible[page], self._on_screen[page] = sink, True, False  # until it reports
         sink.frame({"type": "owner", "owner": False})                        # it owns nothing yet
         sink.frame({"type": "size", "cols": self.size[0], "rows": self.size[1]})  # the size the pty holds
-        sink.frame({"type": "reset", "n": gen})                              # the pty it may write to, once acknowledged
+        sink.frame({"type": "reset", "n": gen, **self._more})                # the pty it may write to, once acknowledged
         return page                                                          # to leave with
 
     def remove(self, page: int) -> None:
         """A page closed its socket: its reports and its acknowledgement end with it."""
-        for table in (self._sinks, self._visible, self._on_screen, self._acked):  # its socket and its reports
+        for table in (self._sinks, self._visible, self._on_screen, self._front, self._acked):  # its reports
             table.pop(page, None)                                            # gone
         if self._owner == page:                                              # it owned the size
             self._owner = None                                               # nobody now
@@ -64,9 +68,11 @@ class Pages:
         for sink in list(self._sinks.values()):                              # every page
             sink.frame(message)                                              # the same frame
 
-    def reset(self, gen: int) -> None:
-        """A new pty: every page clears its widget and must acknowledge `gen` before it writes again."""
-        self.frame({"type": "reset", "n": gen})                              # numbered
+    def reset(self, gen: int, more: Mapping[str, object] | None = None) -> None:
+        """A new pty: every page clears its widget and must acknowledge `gen` before it writes again. `more` is what it
+        needs to know of it, told as well to a page that joins later."""
+        self._more = dict(more or {})                                        # nothing, for most
+        self.frame({"type": "reset", "n": gen, **self._more})                # numbered
 
     def acknowledge(self, page: int, n: int) -> None:
         """`page` cleared its widget for the pty numbered `n`."""
@@ -76,6 +82,11 @@ class Pages:
     def may_write(self, page: int, gen: int) -> bool:
         """True when `page` owns the size and has acknowledged the pty numbered `gen`."""
         return page == self._owner and self._acked.get(page) == gen          # both
+
+    def cleared(self, gen: int) -> bool:
+        """False while the page that owns the size, the one that types, has yet to acknowledge the pty numbered `gen`:
+        what it sends until then is dropped."""
+        return self._owner is None or self.may_write(self._owner, gen)       # with none, nobody has pressed anything
 
     def take_owner(self, page: int) -> None:
         """`page` becomes the owner; the old and the new owner are told."""
@@ -114,10 +125,18 @@ class Pages:
         """A page reported whether its terminal is laid out in sight."""
         self._on_screen[page] = value                                        # kept
 
+    def set_front(self, page: int, value: bool) -> None:
+        """A page reported whether its window has the keyboard."""
+        self._front[page] = value                                            # kept
+
+    def any_front(self) -> bool:
+        """True when some page's window has the keyboard."""
+        return any(self._front.values())                                     # the person is there
+
     def any_visible(self) -> bool:
         """True when some page's window is visible (no page: hidden)."""
         return any(self._visible.values())                                   # the poll's speed
 
     def on_screen(self) -> bool:
-        """True when a visible page reports its terminal on screen (`KeysFacts.on_screen`)."""
+        """True when a visible page reports its terminal on screen."""
         return any(self._visible.get(p) and self._on_screen.get(p) for p in self._sinks)  # seen by someone

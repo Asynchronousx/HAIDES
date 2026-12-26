@@ -99,7 +99,7 @@ The desktop window runs on Electron, which embeds Chromium.
 
 ## The page's terminal and icons
 
-The page carries the terminal widget (ade/web/vendor) and the icons of Lucide (ade/web/js/lucide.js). Their texts are copied from the files the repository keeps of them.
+The page carries the terminal widget (ade/web/vendor) and the icons of Lucide (ade/web/js/line_signs.js). Their texts are copied from the files the repository keeps of them.
 
 | Name | Version | Licence | Text |
 |---|---|---|---|
@@ -118,11 +118,11 @@ The built-in palette named dark takes its colours from the source below; its tex
 
 ## The wordmark's letters
 
-The wordmark's letters are outlines drawn from the typeface below; no font file is distributed. Its text is the font's own licence file.
+The wordmark's letters are outlines drawn from the typeface below; no package holds the font's file, the website serves it. Its text is the font's own licence file.
 
 | Name | Version | Licence | Text |
 |---|---|---|---|
-| Tenor Sans | - | SIL Open Font License 1.1 | text 17 (OFL.txt (Tenor Sans)); the wordmark's letters are outlines drawn from it; no font file is distributed |
+| Tenor Sans | - | SIL Open Font License 1.1 | text 17 (OFL.txt (Tenor Sans)); the wordmark's letters are outlines drawn from it; no package holds the font's file, the website serves it |
 
 ## Packages that ship no licence file
 

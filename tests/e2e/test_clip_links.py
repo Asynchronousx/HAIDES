@@ -25,6 +25,7 @@ import pytest                                                                # t
 from tests.e2e.cdp import SHIFT                                              # modifier bits
 from tests.e2e.clip_page import (MENUS, SAID, WRITES, clipboard_on, drag, held, put, refuse_read, right_press,  # the
                                  word_edges)                                 # clipboard's helpers
+from tests.e2e.new_session_page import press_line                            # a real press on a value
 from tests.e2e.pair_rig import run_pair                                      # the fake app, Chrome
 from tests.e2e.test_edit_mode import SENT, TAKE                              # every command and its arguments
 from tests.e2e.test_link_click import SEGS, rest_on                          # the overlay as drawn; a rest on a text
@@ -71,8 +72,9 @@ async def shell_and_menu_checks(person, seen: dict) -> None:
     seen["said"] = await until(page, f"(t => t.startsWith('paste:') && t)({SAID})")  # said on the line
     await person.shot("clip-02-paste-refused-said")
     await page.eval("document.dispatchEvent(new CustomEvent('ade:panel', {detail: 'new'})) || true")  # `+`
+    await until(page, "!!document.querySelector('.panel-new .choice-fold')"); await press_line(person, "in")  # its list
     field = await until(page, "(e => e && e.offsetWidth > 0 && (r => [r.left + 10, r.top + r.height / 2])"
-                              "(e.getBoundingClientRect()))(document.querySelector('#panel input'))")  # its field
+                              "(e.getBoundingClientRect()))(document.querySelector('.other-folder'))")  # its field
     await right_press(person, field[0], field[1])                            # a right press on the field
     seen["menus"] = await until(page, "window.__menus.length >= 5 && window.__menus")  # every menu asked
 

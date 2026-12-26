@@ -22,7 +22,7 @@ from tests.fakes.scenes.notice_stack import CALM, FIRST, SECOND              # t
 
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
 SCENE = ("notice_stack",)                                                    # the fake app's scene
-RUNNING = {"form": "needs", "state": "running"}                              # a «needs you» pop played
+RUNNING = {"state": "running"}                                               # a pop played
 
 
 async def before_a_press(person, _app) -> dict:

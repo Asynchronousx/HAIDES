@@ -5,8 +5,8 @@ was given (None: written now). Every expected value is written out here.
 import asyncio                                                               # the reader's coroutines
 import os                                                                    # file times
 
+from ade.adapters.claude.transcript_reader import TranscriptReader           # under test
 from ade.adapters.env import Env                                             # a made-up environment
-from ade.adapters.transcript_reader import TranscriptReader                  # under test
 from tests.fakes.transcript_reader import FakeTranscriptReader               # the fake's side
 
 SID = "00000000-0000-4000-8000-000000000001"                                 # a made-up session id

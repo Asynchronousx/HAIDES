@@ -1,0 +1,16 @@
+{
+  "about": "A path in the app's one form and as each system's own programs write it, read by both copies of the turning: native in ade/model/path_form.py (tests/unit/model/test_path_form.py) and in ade/web/js/host.js (shell/test/unit/page_host.test.js). Every name is made up.",
+  "cases": [
+    {"host": "linux", "inner": "/home/made/app/src/a.py", "native": "/home/made/app/src/a.py"},
+    {"host": "linux", "inner": "src/a\\b.py", "native": "src/a\\b.py"},
+    {"host": "macos", "inner": "/Users/made/app/src/a.py", "native": "/Users/made/app/src/a.py"},
+    {"host": "macos", "inner": "src/a\\b.py", "native": "src/a\\b.py"},
+    {"host": "windows", "inner": "C:/Users/made/app", "native": "C:\\Users\\made\\app"},
+    {"host": "windows", "inner": "C:/", "native": "C:\\"},
+    {"host": "windows", "inner": "D:/work/a b/notes.md", "native": "D:\\work\\a b\\notes.md"},
+    {"host": "windows", "inner": "//files/people/made/notes.md", "native": "\\\\files\\people\\made\\notes.md"},
+    {"host": "windows", "inner": "src/a.py", "native": "src\\a.py"},
+    {"host": "windows", "inner": "README.md", "native": "README.md"},
+    {"host": "windows", "inner": "", "native": ""}
+  ]
+}

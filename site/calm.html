@@ -1,0 +1,176 @@
+<!doctype html>
+<!-- What the design rests on: each finding, what HAIDES does because of it (checked in the code), its source. The source links lead to their publishers when pressed; nothing is fetched from them to show the page. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; media-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e0f">
+<title>HAIDES — calm by design</title>
+<meta name="description" content="What published research says about interruptions, resuming work, colour, motion and sound, and what HAIDES does about each.">
+<meta property="og:title" content="HAIDES — calm by design">
+<meta property="og:description" content="What published research says about interruptions, resuming work, colour, motion and sound, and what HAIDES does about each.">
+<meta property="og:url" content="https://asynchronousx.github.io/HAIDES/calm.html">
+<meta property="og:image" content="https://asynchronousx.github.io/HAIDES/social-preview.png">
+<meta property="og:image:alt" content="«Every coding CLI, in one window.», the six CLIs by name, and the HAIDES window with a session of each in its list">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+
+<a class="skip" href="#top">Skip to the content</a>
+<header class="bar">
+  <a class="brand" href="index.html"><img src="mark.svg" alt="" width="26" height="26"><img class="b-word" src="wordmark.svg" alt="HAIDES" height="15"></a>
+  <nav aria-label="Site">
+    <a href="index.html#get">What you get</a>
+    <a href="index.html#clis">CLIs</a>
+    <a href="tour.html">Tour</a>
+    <a href="privacy.html">Privacy</a>
+    <a href="https://github.com/Asynchronousx/HAIDES">GitHub</a>
+    <a class="nav-dl" href="index.html#download">Download</a>
+  </nav>
+</header>
+
+<main id="top">
+
+<section class="page-head">
+  <h1>Calm by design</h1>
+  <p class="lead">Many sessions at once is mostly a question of attention. Below is what published research and platform
+    guidelines say about interruptions, resuming work, colour, motion and sound, and what HAIDES does about each. Many of these
+    papers were read after the design and match it; none of this is a measured effect of HAIDES.</p>
+</section>
+<section class="study" aria-label="The research">
+    <div class="group" id="g0">
+      <h3><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M8 2.5a4 4 0 0 0-4 4v2.5l-1.2 2h10.4l-1.2-2V6.5a4 4 0 0 0-4-4z"/><path d="M6.6 13a1.5 1.5 0 0 0 2.8 0"/></svg>Interruptions</h3>
+      <dl>
+        <dt>In a lab email task, interrupted people finished sooner with no more errors, but reported more stress, frustration, time pressure and effort.</dt>
+        <dd>A notice never takes the keyboard or the pane; what you type keeps going into the session in front.</dd>
+        <dd class="src">Mark, Gudith &amp; Klocke, «The cost of interrupted work: more speed and stress», CHI 2008 · <a href="https://doi.org/10.1145/1357054.1357072" aria-label="Mark, Gudith &amp; Klocke, The cost of interrupted work: more speed and stress, CHI 2008 (doi)">doi</a></dd>
+        <dt>In a driving study, the alerts people rated more annoying went with a heavier felt workload.</dt>
+        <dd>HAIDES has one short, soft sound, the same for every notice; one asked for while it plays is dropped, never queued.</dd>
+        <dd class="src">Wiese &amp; Lee, <i>Ergonomics</i> 47, 2004 · <a href="https://doi.org/10.1080/00140130410001686294" aria-label="Wiese &amp; Lee, Ergonomics 47, 2004 (doi)">doi</a></dd>
+        <dt>In lab tasks, switching costs time, and less when a cue announces the next task.</dt>
+        <dd>Each row names its session, its folder and its state, and the switcher shows the same two lines before you switch.</dd>
+        <dd class="src">Monsell, «Task switching», <i>Trends in Cognitive Sciences</i> 7, 2003 · <a href="https://doi.org/10.1016/S1364-6613(03)00028-7" aria-label="Monsell, Task switching, Trends in Cognitive Sciences 7, 2003 (doi)">doi</a>; Rubinstein, Meyer &amp; Evans, <i>JEP: Human Perception and Performance</i> 27, 2001 · <a href="https://doi.org/10.1037/0096-1523.27.4.763" aria-label="Rubinstein, Meyer &amp; Evans, JEP: Human Perception and Performance 27, 2001 (doi)">doi</a></dd>
+      </dl>
+      <details class="more"><summary>More sources · 2</summary>
+      <dl>
+        <dt>In a field study, about a quarter of email and chat alerts pulled people away from the window they were using for over two hours.</dt>
+        <dd>A notice comes for three events only: a session needs you, is ready or has failed. It never comes for the one already in front.</dd>
+        <dd class="src">Iqbal &amp; Horvitz, «Disruption and recovery of computing tasks», CHI 2007 · <a href="https://doi.org/10.1145/1240624.1240730" aria-label="Iqbal &amp; Horvitz, Disruption and recovery of computing tasks, CHI 2007 (doi)">doi</a></dd>
+        <dt>A passing notice suits a single event, not an ongoing state.</dt>
+        <dd>A notice names one event and goes by itself after about six seconds; the lasting state stays in the list and in the window title, «HAIDES, 1 needs you».</dd>
+        <dd class="src">GNOME Human Interface Guidelines, Toasts · <a href="https://developer.gnome.org/hig/patterns/feedback/toasts.html" aria-label="GNOME Human Interface Guidelines, Toasts (link)">link</a></dd>
+      </dl>
+      </details>
+    </div>
+    <div class="group" id="g1">
+      <h3><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.5-3.6"/><path d="M3 2.5v2.5h2.5"/></svg>Picking up where you left off</h3>
+      <dl>
+        <dt>A leading model of memory predicts that a goal set aside comes back through cues linked to it.</dt>
+        <dd>A session that finished while you were elsewhere keeps an emerald dot, «ready», until you look at it, even across a restart.</dd>
+        <dd class="src">Altmann &amp; Trafton, «Memory for goals: an activation-based model», <i>Cognitive Science</i> 26, 2002 · <a href="https://doi.org/10.1207/s15516709cog2601_2" aria-label="Altmann &amp; Trafton, Memory for goals: an activation-based model, Cognitive Science 26, 2002 (doi)">doi</a></dd>
+        <dt>People went back sooner to a set-aside task whose window stayed in view than to one left covered.</dt>
+        <dd>Every session stays in the list with its dot and its state, and the window title counts the ones that need you.</dd>
+        <dd class="src">Iqbal &amp; Horvitz, «Disruption and recovery of computing tasks», CHI 2007 · <a href="https://doi.org/10.1145/1240624.1240730" aria-label="Iqbal &amp; Horvitz, Disruption and recovery of computing tasks, CHI 2007 (doi)">doi</a></dd>
+        <dt>In a week-long diary study of eleven people, tasks they had to return to were rated harder to switch to than others.</dt>
+        <dd>Closing the window leaves the sessions running where their CLI can keep them, and «Resume where I left» brings back the last one with its tab and its open file.</dd>
+        <dd class="src">Czerwinski, Horvitz &amp; Wilhite, «A diary study of task switching and interruptions», CHI 2004 · <a href="https://doi.org/10.1145/985692.985715" aria-label="Czerwinski, Horvitz &amp; Wilhite, A diary study of task switching and interruptions, CHI 2004 (doi)">doi</a></dd>
+      </dl>
+      <details class="more"><summary>More sources · 2</summary>
+      <dl>
+        <dt>In logs of 85 programmers, editing began within a minute in only 10% of sessions; most first moved around the code, which the authors read as rebuilding context.</dt>
+        <dd>Each session keeps its own tab, open file and shell drawer while another one is in front.</dd>
+        <dd class="src">Parnin &amp; Rugaber, «Resumption strategies for interrupted programming tasks», IEEE ICPC 2009 · <a href="https://doi.org/10.1109/ICPC.2009.5090030" aria-label="Parnin &amp; Rugaber, Resumption strategies for interrupted programming tasks, IEEE ICPC 2009 (doi)">doi</a></dd>
+        <dt>Programmers shown an automatic record of their own recent activity completed resumed tasks twice as often as with notes alone.</dt>
+        <dd>The Diff tab is a simpler relative of that idea: it lists the files changed in the session's folder.</dd>
+        <dd class="src">Parnin &amp; DeLine, «Evaluating cues for resuming interrupted programming tasks», CHI 2010 · <a href="https://doi.org/10.1145/1753326.1753342" aria-label="Parnin &amp; DeLine, Evaluating cues for resuming interrupted programming tasks, CHI 2010 (doi)">doi</a></dd>
+      </dl>
+      </details>
+    </div>
+    <div class="group" id="g2">
+      <h3><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg>Seen at a glance</h3>
+      <dl>
+        <dt>Overview first, zoom and filter, then details on demand.</dt>
+        <dd>The list is the overview, the filter narrows it, <kbd>f</kbd> shows one session alone, and the rest about a session waits in a small box until the pointer rests on its row.</dd>
+        <dd class="src">Shneiderman, «The eyes have it», IEEE Symposium on Visual Languages 1996 · <a href="https://doi.org/10.1109/VL.1996.545307" aria-label="Shneiderman, The eyes have it, IEEE Symposium on Visual Languages 1996 (doi)">doi</a></dd>
+        <dt>A mark that differs clearly from all the others by one property, such as its hue, tends to be found quickly even among many.</dt>
+        <dd>Orange means «needs you» and nothing else, in the list, its count and the notice.</dd>
+        <dd class="src">Healey &amp; Enns, «Attention and visual memory in visualization and computer graphics», <i>IEEE TVCG</i> 18, 2012 · <a href="https://doi.org/10.1109/TVCG.2011.127" aria-label="Healey &amp; Enns, Attention and visual memory in visualization and computer graphics, IEEE TVCG 18, 2012 (doi)">doi</a></dd>
+        <dt>Show the actions people can take so they need not remember them, and leave out what is rarely needed.</dt>
+        <dd><kbd>Ctrl+Q</kbd> opens one line with only the keys that work now, each with its word; the full list is in Help.</dd>
+        <dd class="src">Nielsen, «10 usability heuristics», 1994, updated 2020 · <a href="https://www.nngroup.com/articles/ten-usability-heuristics/" aria-label="Nielsen, 10 usability heuristics, 1994, updated 2020 (link)">link</a></dd>
+      </dl>
+      <details class="more"><summary>More sources · 2</summary>
+      <dl>
+        <dt>What is written outside the head can cut the mental effort a problem takes.</dt>
+        <dd>Each row shows its folder, its state in words while there is something to say, and the lines its folder has added and removed.</dd>
+        <dd class="src">Scaife &amp; Rogers, «External cognition: how do graphical representations work?», <i>IJHCS</i> 45, 1996 · <a href="https://doi.org/10.1006/ijhc.1996.0048" aria-label="Scaife &amp; Rogers, External cognition: how do graphical representations work?, IJHCS 45, 1996 (doi)">doi</a></dd>
+        <dt>As a general rule, a control carries a label or an icon, not both.</dt>
+        <dd>Most controls are an icon or a word; few have both, such as the shell at the end of the quick commands.</dd>
+        <dd class="src">GNOME Human Interface Guidelines, UI icons · <a href="https://developer.gnome.org/hig/guidelines/ui-icons.html" aria-label="GNOME Human Interface Guidelines, UI icons (link)">link</a></dd>
+      </dl>
+      </details>
+    </div>
+    <div class="group" id="g3">
+      <h3><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11" /><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></svg>Colour, light and motion</h3>
+      <dl>
+        <dt>Colour alone must not carry meaning.</dt>
+        <dd>A session that is working, waiting or ready, or that needs you, says so in words under its dot; one at rest says nothing there, and the small box of its row has the words.</dd>
+        <dd class="src">Apple Human Interface Guidelines, Color · <a href="https://developer.apple.com/design/human-interface-guidelines/color" aria-label="Apple Human Interface Guidelines, Color (link)">link</a></dd>
+        <dt>Text and marks need enough contrast against what they sit on.</dt>
+        <dd>Every bundled palette is checked: its text colours hold 4.5:1 or more against the window's ground.</dd>
+        <dd class="src">W3C, WCAG 2.2, 1.4.3 and 1.4.11 · <a href="https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html" aria-label="W3C, WCAG 2.2, 1.4.3 and 1.4.11 (link)">link</a></dd>
+        <dt>Motion that starts by itself and goes on beside other content should be stoppable.</dt>
+        <dd>With reduced motion set on the system, the dots stop breathing and stay lit.</dd>
+        <dd class="src">W3C, WCAG 2.2, 2.2.2 Pause, Stop, Hide · <a href="https://www.w3.org/TR/WCAG22/#pause-stop-hide" aria-label="W3C, WCAG 2.2, 2.2.2 Pause, Stop, Hide (link)">link</a></dd>
+      </dl>
+      <details class="more"><summary>More sources · 2</summary>
+      <dl>
+        <dt>Keep the number of type sizes and weights small.</dt>
+        <dd>One monospace face, two weights, and one text size, larger only for the words in the window's bars.</dd>
+        <dd class="src">GNOME Human Interface Guidelines, Typography · <a href="https://developer.gnome.org/hig/guidelines/typography.html" aria-label="GNOME Human Interface Guidelines, Typography (link)">link</a></dd>
+        <dt>People take an indicator that stands still for a process that has stalled.</dt>
+        <dd>The dot of a session that is working, or waiting for what it started, breathes, every 2.4 s, all dots in one phase.</dd>
+        <dd class="src">Apple Human Interface Guidelines, Progress indicators · <a href="https://developer.apple.com/design/human-interface-guidelines/progress-indicators" aria-label="Apple Human Interface Guidelines, Progress indicators (link)">link</a></dd>
+      </dl>
+      </details>
+    </div>
+    <div class="group" id="g4">
+      <h3><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M2.5 6h2.5l3.5-3v10l-3.5-3H2.5z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5"/></svg>Sound</h3>
+      <dl>
+        <dt>A sound must not be the only carrier of a message.</dt>
+        <dd>The written notice says what happened; the tap only adds to it, and Settings turns it off.</dd>
+        <dd class="src">Apple Human Interface Guidelines, Notifications · <a href="https://developer.apple.com/design/human-interface-guidelines/notifications" aria-label="Apple Human Interface Guidelines, Notifications (link)">link</a></dd>
+        <dt>With loud sounds, a slower rise startles less.</dt>
+        <dd>The tap is quiet and has no hard click: it rises over 5 to 6 ms along a smooth curve.</dd>
+        <dd class="src">Putnam &amp; Roth, <i>Psychophysiology</i> 27, 1990 · <a href="https://doi.org/10.1111/j.1469-8986.1990.tb00383.x" aria-label="Putnam &amp; Roth, Psychophysiology 27, 1990 (doi)">doi</a></dd>
+        <dt>Pitch, speed and repetition change how urgent a sound feels.</dt>
+        <dd>Every notice makes the same tap, «needs you» too: no speed-up, no repeat.</dd>
+        <dd class="src">Edworthy, Loxley &amp; Dennis, <i>Human Factors</i> 33, 1991 · <a href="https://doi.org/10.1177/001872089103300206" aria-label="Edworthy, Loxley &amp; Dennis, Human Factors 33, 1991 (doi)">doi</a>; Hellier, Edworthy &amp; Dennis, <i>Human Factors</i> 35, 1993 · <a href="https://doi.org/10.1177/001872089303500408" aria-label="Hellier, Edworthy &amp; Dennis, Human Factors 35, 1993 (doi)">doi</a></dd>
+      </dl>
+      <details class="more"><summary>More sources · 2</summary>
+      <dl>
+        <dt>The features that make an alert urgent also affect how annoying it is, though not equally.</dt>
+        <dd>The tap lasts about half a second, mid-register, once for a notice.</dd>
+        <dd class="src">Marshall, Lee &amp; Austria, <i>Human Factors</i> 49, 2007 · <a href="https://doi.org/10.1518/001872007779598145" aria-label="Marshall, Lee &amp; Austria, Human Factors 49, 2007 (doi)">doi</a></dd>
+        <dt>Short structured sounds were recognised better than unstructured bursts, and musical timbres better than simple tones.</dt>
+        <dd>The tap is a pitched wooden note, E4, with two quieter tones of the same bar above it.</dd>
+        <dd class="src">Brewster, Wright &amp; Edwards, «An evaluation of earcons for use in auditory human-computer interfaces», INTERCHI '93 · <a href="https://doi.org/10.1145/169059.169179" aria-label="Brewster, Wright &amp; Edwards, An evaluation of earcons for use in auditory human-computer interfaces, INTERCHI &#x27;93 (doi)">doi</a></dd>
+      </dl>
+      </details>
+    </div>
+</section>
+</main>
+
+<footer>
+  <nav aria-label="Foot">
+    <a href="index.html">HAIDES</a><a href="tour.html">Tour</a><a href="calm.html">Calm</a><a href="privacy.html">Privacy</a><a href="https://github.com/Asynchronousx/HAIDES/blob/main/docs/guide.md">Guide</a><a href="https://github.com/Asynchronousx/HAIDES/blob/main/docs/install.md">Install</a><a href="https://github.com/Asynchronousx/HAIDES/blob/main/docs/your-cli.md">Your CLI</a><a href="https://github.com/Asynchronousx/HAIDES">GitHub</a><a href="https://github.com/Asynchronousx/HAIDES/blob/main/LICENSE">AGPL-3.0</a>
+  </nav>
+  <p>HAIDES is independent: <a href="https://github.com/Asynchronousx/HAIDES#trade-marks">not affiliated with the makers of the CLIs it runs</a>. Antigravity is a trademark of Google LLC.</p>
+</footer>
+</body>
+</html>

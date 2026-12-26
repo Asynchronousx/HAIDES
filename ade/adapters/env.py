@@ -7,7 +7,6 @@ the frozen app's bootloader changed, and the AppImage's folder its launcher put 
 from __future__ import annotations
 
 import os                                                                    # the process environment
-import pwd                                                                   # the home folder when HOME is unusable
 from dataclasses import dataclass                                            # the app's folders
 from pathlib import Path                                                     # folders
 from typing import Mapping                                                   # an environment
@@ -28,6 +27,13 @@ TERMINAL_NAMES = frozenset({                                                 # h
 TERMINAL_PREFIXES = ("VTE_", "GNOME_TERMINAL_", "KITTY_", "WEZTERM_", "ALACRITTY_", "KONSOLE_", "TMUX_", "VSCODE_")
 CALLER_VARIABLE = "CLAUDE_CODE_SESSION_ID"                                   # what `ade <command>` passes on
 _CONFIG_VARIABLE = "CLAUDE_CONFIG_DIR"                                        # Claude Code's config directory
+# What says who is signed in to Claude Code, and which service it asks: keys, tokens, profiles, addresses and models by the
+# beginning of their names, the providers by whole ones, as others that begin alike choose no service. Most of them go
+# before the login of any config directory (https://code.claude.com/docs/en/authentication, …/docs/en/env-vars).
+SERVICE_FAMILIES = ("ANTHROPIC_", "CLAUDE_CODE_OAUTH_")                      # with every name they hold, later ones too
+SERVICE_NAMES = frozenset({"CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST"} | {       # a host that chooses the service itself
+    f"CLAUDE_CODE_USE_{provider}" for provider in (                          # one asked in place of Anthropic's own
+        "BEDROCK", "VERTEX", "FOUNDRY", "MANTLE", "ANTHROPIC_AWS", "ANTHROPIC_GOOGLE_CLOUD", "GATEWAY")})
 _LIBRARY_PATH, _LIBRARY_PATH_ORIG = "LD_LIBRARY_PATH", "LD_LIBRARY_PATH_ORIG"  # set by the frozen app's bootloader
 _APPDIR = "APPDIR"                                                           # the AppImage's folder, by its runtime
 _APPDIR_LISTS = (_LIBRARY_PATH, "PATH", "XDG_DATA_DIRS", "GSETTINGS_SCHEMA_DIR")  # what its AppRun puts it first in
@@ -80,8 +86,14 @@ class AppDirs:
     home: Path                                                               # the home folder: where the list is read from
 
 
+def _of_a_service(name: str) -> bool:
+    """Whether the variable `name` says who is signed in to Claude Code, or which service it asks and where."""
+    return name.startswith(SERVICE_FAMILIES) or name in SERVICE_NAMES        # as written: the third host's are capitals
+
+
 class Env:
     """The process environment, read here and nowhere else."""
+    _LAST_SHELL = "/bin/sh"                                                  # when neither the variable nor the account says
 
     def __init__(self, environ: Mapping[str, str] | None = None):
         """With None, the process's own environment."""
@@ -101,6 +113,11 @@ class Env:
         return AppDirs(config=config / APP_NAME, data=data / APP_NAME,       # each with the app's own segment
                        runtime=(runtime / APP_NAME) if runtime else data / APP_NAME, home=home)  # no runtime folder: data
 
+    def extended(self, path: Path, room: int = 0) -> Path:
+        """`path` as the disk is asked about it, and about what lies under it at most `room` characters further, however
+        long that is: itself, on a host that has no such limit."""
+        return path                                                          # as it is
+
     def caller_session_id(self) -> str | None:
         """`CLAUDE_CODE_SESSION_ID` when present: the session that runs `ade <command>`."""
         return self._environ.get(CALLER_VARIABLE) or None                    # an empty value names no session
@@ -118,20 +135,48 @@ class Env:
                 and not name.startswith(TERMINAL_PREFIXES)}                  # a whole family of a terminal's names
         return {**kept, **PTY_TERM}                                          # what the widget implements, last
 
+    def temp_folders(self) -> tuple[str, ...]:
+        """The folders of scratch files that only the environment names, beside the ones known by their path
+        (`model.worked_folders.SCRATCH_FOLDERS`): none on this host."""
+        return ()                                                            # all of them are known
+
+    def for_account(self, folder: str) -> "Env":
+        """This environment for one more account of Claude Code, whose config directory is `folder`: the same reader over
+        a copy of the mapping as it is now, with that directory set and nothing of a service (`_of_a_service`). With a
+        key, a token or a provider left in, every account would be one and the same; with the address alone left in, the
+        login of this one would be sent to a service set up for another. What it needs of them stands in the settings of
+        its own folder. This environment itself is not changed."""
+        kept = {name: value for name, value in self._environ.items() if not _of_a_service(name)}  # a copy
+        return type(self)({**kept, _CONFIG_VARIABLE: folder})                # this system's own reader
+
+    def credentials(self) -> tuple[str, ...]:
+        """Which variables of a service are set here, by name and in the alphabet's order: what `for_account` takes out.
+        Never a value."""
+        return tuple(sorted(name for name, value in self._environ.items() if value and _of_a_service(name)))  # one set
+
     def shell_program(self) -> str:
         """The person's own shell: `$SHELL` when it is an absolute path, else the account's shell in the
         password database, else `/bin/sh`. Read, never run here."""
         value = self._environ.get("SHELL", "")                               # the usual source
         if os.path.isabs(value):                                             # a relative one would run from the cwd
             return value                                                     # as set
-        account = pwd.getpwuid(os.getuid()).pw_shell                         # the account's own
-        return account if os.path.isabs(account) else "/bin/sh"              # the last resort
+        from ade.adapters.posix import account                               # here: this module imports on every host
+        own = account.shell()                                                # the account's own
+        return own if os.path.isabs(own) else self._LAST_SHELL               # the last resort
+
+    def shell_line(self) -> tuple[str, ...]:
+        """The line a pane's shell is started with: `shell_program()` as a login shell (`-l`); interactive by itself,
+        its input being a terminal."""
+        return (self.shell_program(), "-l")                                  # the program first
 
     def home(self) -> Path:
         """The person's home: `$HOME` when it is an absolute path, else the account's home from the password
         database. As written: a link in it is not followed here (resolving on disk is `FsReader.resolve`'s)."""
         value = self._environ.get("HOME", "")                                # the usual source
-        return Path(value) if os.path.isabs(value) else Path(pwd.getpwuid(os.getuid()).pw_dir)  # never the cwd
+        if os.path.isabs(value):                                             # never the cwd
+            return Path(value)                                               # as set
+        from ade.adapters.posix import account                               # here: this module imports on every host
+        return Path(account.home())                                          # the account's own
 
     def _xdg(self, name: str) -> Path | None:
         """An XDG base directory variable, or None when it is unset, empty or relative (the XDG specification:

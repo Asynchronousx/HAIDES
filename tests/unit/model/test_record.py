@@ -6,9 +6,10 @@ from dataclasses import replace                                              # a
 
 import pytest                                                                # cases
 
-from ade.model import own, record                                            # the claim policy; under test
+from ade.model import carry, own, record                                     # a move; the claim policy; under test
+from ade.model.claude.entry import row_from_entry                            # a row, from an entry
 from ade.model.record import HIDDEN, LOST, OPEN, Entry, Record               # the states, an entry, the record
-from ade.model.session import Row, row_from_entry                            # what a read gives
+from ade.model.session import Row                                            # what a read gives
 
 T, NOW = 1794508000000, 1_800_000_000.0                                      # a made-up start (ms); the wall clock
 FOLDER = "/made-up-config"                                                   # the config folder the record is under
@@ -46,6 +47,23 @@ def keys(rows) -> frozenset:
 def states(rec: Record) -> dict:
     """Each conversation's state, by its id."""
     return {k: e.state for k, e in rec.entries.items()}                      # read back
+
+
+def test_what_a_program_calls_a_session_is_in_no_entry():
+    # Catches: a conversation's subject on the disk, in its program's words, at the first read or at a later one.
+    named = replace(background("0000000a", 0xA), said_name=True)             # shown by a name its program told
+    first = record.merge(empty(), [named], NOW, whole=True, first_read=True, claimed=keys([named]))
+    later = record.merge(first, [named], NOW + 5, whole=True, first_read=False, claimed=keys([named]))
+    assert [rec.entries[sid(0xA)].name for rec in (first, later)] == [None, None]
+
+
+def test_a_source_that_lists_every_session_leaves_none_asleep():
+    # Catches: a row that nothing can open, drawn asleep or kept in the history for ever.
+    rows = [background("0000000a", 0xA), background("0000000b", 0xB)]
+    rec = record.merge(empty(), rows, NOW, whole=True, first_read=True, claimed=keys(rows))
+    left = record.only_listed(rec, rows[1:])                                 # the first is not there any more
+    assert set(left.entries) == {sid(0xB)} and left.entries[sid(0xB)] == rec.entries[sid(0xB)]
+    assert record.only_listed(rec, rows) == rec                              # nothing else changes
 
 
 def test_a_listed_row_is_recorded_open_with_what_it_lists_and_a_pid_row_is_not():
@@ -233,3 +251,32 @@ def test_an_accepted_delete_hides_its_entry():
 def test_the_stamp_of_a_record_set_aside_is_the_utc_instant():
     # Catches: a stamp read from a clock of its own (only `adapters/clock` reads one) or one that a name cannot hold.
     assert record.stamp(1_800_000_000.75) == "20270115T080000Z"
+
+
+def moved_in_without_a_prompt() -> Record:
+    """A record with one own session that came from another account and got no prompt since."""
+    rec = record.merge(empty(), [background("0000000a", 0xA)], NOW, whole=True, first_read=True,
+                       claimed=frozenset({"0000000a"}))
+    entry = replace(rec.entries[sid(0xA)], origin=record.Origin("b0", "/made-up/first.jsonl"))
+    return replace(rec, entries={sid(0xA): entry})
+
+
+def test_one_that_came_and_has_no_file_yet_is_kept_and_what_it_came_with_too():
+    # Catches: an entry taken for a conversation that is gone, because its CLI writes its file at the first prompt.
+    other = background("0000000b", 0xB)                                      # one whose file the same look finds
+    rec = record.merge(moved_in_without_a_prompt(), [other], NOW + 5, whole=True, first_read=True,
+                       claimed=frozenset({"0000000b"}))                      # after a restart
+    files = {sid(0xA): False, sid(0xB): True}
+    kept = record.kept(rec, NOW + 9, files, FOLDER)
+    assert kept.entries[sid(0xA)].origin == record.Origin("b0", "/made-up/first.jsonl")
+    gone = record.kept(carry.sent_in(rec, sid(0xA)), NOW + 9, files, FOLDER)  # as any other from its first prompt
+    assert sid(0xA) not in gone.entries
+
+
+def test_one_that_came_says_nothing_while_it_waits_for_its_next_prompt():
+    # Catches: «waiting for your first prompt» on a conversation that has prompts.
+    waits = replace(background("0000000a", 0xA), state="blocked", waiting_for=None, has_prompt=False)
+    [row] = record.visible_rows(moved_in_without_a_prompt(), [waits])
+    assert row.state == "done"
+    [other] = record.visible_rows(carry.sent_in(moved_in_without_a_prompt(), sid(0xA)), [waits])
+    assert other.state == "blocked"                                          # a new one of the person's says it still

@@ -9,7 +9,7 @@ from tests.usecases.test_layout_kept import restarted                        # a
 from tests.usecases.rig import Rig, Sink, entry                              # the real wiring over the fakes
 
 NO_FILE = "no file is open: the session is hidden only beside an open file"  # the refusal's words
-QUIET = "the person is typing: inside the quiet period"                      # `model.driving.Refusal.QUIET`
+QUIET = "the person is at the keys of HAIDES now: try again in a few seconds"                      # `model.driving.Refusal.QUIET`
 CALLER = Caller(Via.CONTROL, "00000000-0000-4000-8000-0000000000ff", "made-up caller")  # an outside session
 
 

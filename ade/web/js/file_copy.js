@@ -1,4 +1,4 @@
-// The file pane's copy (the control in `js/filepane`'s head, Lucide's `copy`): one press puts the open file's whole
+// The file pane's copy (the control in `js/filepane`'s head, `copy`): one press puts the open file's whole
 // text in the clipboard. The text is the `file` answer's lines (`model/state.FileTextState`) joined with `\n`, the
 // file as the pane shows it: the lines' split leaves a final newline out (a file ending in one copies without it), a
 // `\r` stays in its line and a tab as it is. A changed or untracked file shown as its diff copies its text on disk,

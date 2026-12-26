@@ -10,7 +10,7 @@ from tests.fakes.pty_bridge import FakePty                                   # r
 from tests.usecases.rig import Rig, entry                                    # the real wiring over the fakes
 
 A, B = "0000000a", "0000000b"                                                # two live sessions
-NOTE = "also attached in another terminal: it is drawn for whichever changed size last · click to redraw it here"
+NOTE = "also attached in another terminal, drawn for whichever changed size last: click to redraw it here"
 
 
 class PidPty(FakePty):
@@ -60,6 +60,24 @@ def test_the_note_comes_and_goes_with_the_other_client_and_the_own_one_is_never_
         rig.adapters.clients.clients[A] = [9001]                             # back again
         await rig.clock.advance(10.0)                                        # the next ask
         assert pane(rig) == (NOTE, "redraw")                                 # said again
+    asyncio.run(body())
+
+
+def test_a_process_list_that_is_not_known_takes_nothing_back_and_says_nothing_new(tmp_path):
+    # Catches: a list that was cut read as «nobody else»: the note taken back, and the size no longer told again on a
+    # return, while the other terminal is still there; or a client made up where nobody was seen.
+    async def body():
+        rig = PidRig(tmp_path, [entry(A), entry(B)])                         # two sessions
+        page = await attached(rig, others=[9001])                            # someone else attaches A
+        rig.adapters.clients.clients[A] = None                               # from now on nobody can say
+        await rig.clock.advance(10.0)                                        # the next ask
+        assert len(rig.adapters.clients.asked) == 2 and pane(rig) == (NOTE, "redraw")  # asked; still said
+        rig.terminal.report(page, "input", True)                             # a return
+        assert rig.pty.sizes == [(100, 29)]                                  # the size told again
+        rig.adapters.clients.clients[B] = None                               # nor for B
+        await rig.table.call("select", {"session": B, "open": True}, PAGE_CALLER)  # attached
+        await rig.settle()                                                   # its first ask
+        assert rig.adapters.clients.asked[-1][0] == B and pane(rig) == (None, None)  # asked; nothing made up
     asyncio.run(body())
 
 

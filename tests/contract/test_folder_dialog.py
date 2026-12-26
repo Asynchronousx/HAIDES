@@ -5,7 +5,6 @@ desktop; it is only read, as a file. Every child is checked gone after each case
 """
 import ast                                                                   # the real helper, read as a file
 import asyncio                                                               # the adapter is async
-import os                                                                    # a child's process entry
 import sys                                                                   # this interpreter
 from pathlib import Path                                                     # files
 
@@ -15,6 +14,7 @@ from ade.adapters import folder_dialog                                       # u
 from ade.adapters.folder_dialog import (ALREADY_OPEN, CLOSED_AFTER, COULD_NOT_OPEN, FolderDialog,  # under test
                                         FolderDialogError)
 from ade.model.settings import FOLDER_DIALOG_CHECK_S, FOLDER_DIALOG_MAX_S    # the two bounds
+from tests.contract.standins import gone as process_gone                     # whether a process is still there
 from tests.fakes.log import FakeLog                                          # what was logged
 
 STANDIN = """import os, sys, time
@@ -48,7 +48,7 @@ def helper(tmp_path: Path, mode: str) -> "tuple[tuple[str, ...], Path]":
 def gone(pids: Path) -> bool:
     """Every child recorded in `pids` ended and was reaped (no process entry left)."""
     listed = pids.read_text(encoding="utf-8").split() if pids.exists() else []  # each child's pid
-    return bool(listed) and not any(os.path.exists(f"/proc/{pid}") for pid in listed)  # none left
+    return bool(listed) and all(process_gone(int(pid)) for pid in listed)    # none left
 
 
 async def started(pids: Path, count: int = 1) -> None:

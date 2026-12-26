@@ -82,6 +82,11 @@ class FakeFsWatch:
             queue.put_nowait(None)                                           # the end
         self._streams = []                                                   # none open
 
+    def push_failure(self, words: str) -> None:
+        """Every open stream fails, as a helper that stops says it."""
+        for queue, _, _ in list(self._streams):                              # each hears it
+            queue.put_nowait(WatchUnavailable(words))
+
     def _closed(self, queue: asyncio.Queue) -> None:
         """A started stream ended or was closed: no longer fed; its helper ended."""
         self._streams = [s for s in self._streams if s[0] is not queue]      # no longer fed
@@ -103,6 +108,9 @@ class _Stream:
     async def __anext__(self) -> tuple[FsEvent, ...]:
         """The next batch; the end once `end` was played or the stream was closed."""
         batch = await self._queue.get() if self._open else None              # nothing more once closed
+        if isinstance(batch, WatchUnavailable):                              # it stopped, and says why
+            await self.aclose()                                              # its helper ended
+            raise batch
         if batch is None:                                                    # the end
             await self.aclose()                                              # its helper ended
             raise StopAsyncIteration                                         # the iterator ends

@@ -2,23 +2,26 @@
 palette import is given. One of the three modules that write files (guard).
 
 Settings, keys and themes live under the config folder; the layout under the data folder. A file is written whole,
-to a temporary name, then moved into place. A settings file the start refused is copied beside it, as found, before
-the first whole write replaces it (`set_aside_settings`), under the stamp of the adapters' clock.
+to a temporary name, then moved into place; one that is a link stays a link, and the file it leads to is written. A
+settings file the start refused is copied beside it, as found, before the first whole write replaces it
+(`set_aside_settings`), under the stamp of the adapters' clock.
 """
 from __future__ import annotations
 
 import json                                                                  # every file is JSON
-import os                                                                    # fsync, replace, unlink
+import os                                                                    # fsync, unlink
 import stat                                                                  # a regular file?
 import tempfile                                                              # the temporary name beside the file
 from pathlib import Path                                                     # files
 from typing import Iterator, Mapping                                         # a copy's names; what is stored
 
+from ade.adapters._moved import moved                                        # over the old file
 from ade.adapters.clock import Clock                                         # the one reader of the wall clock
 from ade.adapters.env import Env                                             # where the folders are
 from ade.model.record import stamp                                           # an instant as a file name's stamp
 
 SETTINGS_FILE, KEYS_FILE, LAYOUT_FILE, THEMES_DIR = "settings.json", "keys.json", "layout.json", "themes"
+BESIDE = 16                                                                  # what a temporary name adds to its file's
 ASIDE_MAX = 9                                                                # copies of one second: the stamp, then -2 … -9
 _NAME_MAX = 200                                                              # a palette's file name, in characters
 _CLOCK = Clock()                                                             # the instant of a copy's stamp
@@ -53,18 +56,30 @@ def _load(path: Path) -> dict[str, object] | None:
     return data                                                              # as stored
 
 
+def _led(path: Path) -> Path:
+    """Where `path` leads if it is a link: a person may keep the settings of all their programs in one folder.
+    `StoreError` naming both when that folder is not there: a file put in the link's place would be another one."""
+    if not path.is_symlink():                                                # the file itself, or none yet
+        return path
+    target = Path(os.path.realpath(path))                                    # through every link
+    if not target.parent.is_dir():                                           # a disk that is not there, say
+        raise StoreError(f"{path}: a link to {target}, whose folder is not there")
+    return target
+
+
 def _write(path: Path, data: Mapping[str, object]) -> None:
     """Write `data` whole: to a temporary name in the same folder, flushed to disk, then moved over `path`, so a
     crash leaves the old file or the new one, never half of one. A value that is not JSON is refused first."""
     text = json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False, default=dict) + "\n"  # may raise: no file yet
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)               # the app's own folder
+    path = _led(path)                                                        # and the file in it, or behind it
     fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")  # mode 0600
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:                 # closed whatever happens
             handle.write(text)                                               # the whole content
             handle.flush()                                                   # out of Python's buffer
             os.fsync(handle.fileno())                                        # onto the disk
-        os.replace(temporary, path)                                          # atomic on one file system
+        moved(temporary, path)                                               # atomic on one file system
     except BaseException:                                                    # anything went wrong
         try:
             os.unlink(temporary)                                             # no temporary file is left behind
@@ -168,33 +183,40 @@ class SettingsStore:
     def list_themes(self) -> list[str]:
         """The names of the palette files under `themes/`, without `.json`, sorted."""
         folder = self._env.app_dirs().config / THEMES_DIR                    # where palettes are kept
-        if not folder.exists():                                              # none imported yet
+        there = self._env.extended(folder, _NAME_MAX + BESIDE)               # however long a palette's name is
+        if not there.exists():                                               # none imported yet
             return []                                                        # nothing listed
-        if not folder.is_dir():                                              # something else has the name
+        if not there.is_dir():                                               # something else has the name
             raise StoreError(f"{folder}: not a folder")                      # named
-        return sorted(p.name[:-len(".json")] for p in folder.iterdir()       # every palette file
+        return sorted(p.name[:-len(".json")] for p in there.iterdir()        # every palette file
                       if p.name.endswith(".json") and not p.name.startswith(".") and p.is_file())
 
     def read_theme(self, name: str) -> dict[str, object]:
         """One palette file as stored. Raises `StoreError` when it is missing or not a JSON object."""
-        data = _load(self._env.app_dirs().config / THEMES_DIR / f"{_plain_name(name)}.json")  # never a path
+        data = _load(self._theme(name))                                      # never a path
         if data is None:                                                     # no such file
             raise StoreError(f"themes/{name}.json: no such palette")         # named
         return data                                                          # as stored
 
     def write_theme(self, name: str, data: Mapping[str, object]) -> None:
         """Write `themes/<name>.json`; `name` is a plain file name, never a path."""
-        _write(self._env.app_dirs().config / THEMES_DIR / f"{_plain_name(name)}.json", data)  # whole
+        _write(self._theme(name), data)                                      # whole
 
     def read_import_file(self, path: str, max_bytes: int) -> str:
         """The single file a palette import is given, as text, read as data and bounded in size. Raises
         `StoreError` when it is missing, larger than `max_bytes` or not text."""
+        there = self._env.extended(Path(path))                               # however long it is
         try:
-            mode = os.stat(path).st_mode                                     # links followed: the file itself
+            mode = os.stat(there).st_mode                                    # links followed: the file itself
         except OSError as error:                                             # missing, or not reachable
             raise StoreError(f"{path}: no such file" if isinstance(error, FileNotFoundError)
                              else f"{path}: {error.strerror}") from error    # named
         if not stat.S_ISREG(mode):                                           # a folder, a pipe, a device
             raise StoreError(f"{path}: not a regular file")                  # a pipe would block the read
-        with open(path, "rb") as handle:                                     # read only
+        with open(there, "rb") as handle:                                    # read only
             return _import_text(path, handle.read(max_bytes + 1), max_bytes)  # one byte more tells «too large»
+
+    def _theme(self, name: str) -> Path:
+        """`themes/<name>.json`, `name` a plain file name (`StoreError` for any other)."""
+        file = self._env.app_dirs().config / THEMES_DIR / f"{_plain_name(name)}.json"  # beside the others
+        return self._env.extended(file, BESIDE)                              # and so its temporary name

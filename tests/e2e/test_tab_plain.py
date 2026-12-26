@@ -3,13 +3,13 @@ controls' box rounded where it faces the open pane). On the fake app with the sc
 1440×900, on each tab and
 with square and round corners: no bar over the shown tab; no line of either tab's own (the one line under the whole
 line is `#tabs`'); the controls hold no box and no corner, beside a mark and beside a panel's title too. Guards: the
-shown word in the pane's line colour and bold with «Coloured labels» on (the quiet default's colours are
-`test_quiet_colours.py`'s), the pane's outline 2 px, square corners 0. No session is started.
+shown word bold, the pane with no outline, square corners 0 (the colours are `test_quiet_colours.py`'s). No session is started.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_tab_plain.py [--shots DIR]
 """
 import pytest                                                                # the `browser` marker
 
+from tests.e2e.mark_page import marked                                        # the mark over a session
 from tests.e2e.pair_rig import run_pair, unfolded                            # the fake app, Chrome, the manager
 from tests.e2e.test_window import until                                      # a page condition
 
@@ -28,18 +28,19 @@ DRAWN = """(() => { const css = (sel) => getComputedStyle(document.querySelector
     controls: [c.borderLeftWidth, c.borderBottomWidth, c.borderBottomLeftRadius], under: t.borderBottomWidth }; })()"""
 
 
+STILL = "!document.getAnimations().some((a) => a instanceof CSSTransition)"  # no colour on its way
+
+
 async def tab_checks(person, app) -> dict:
-    """Both tabs with square corners, then with round ones, «Coloured labels» on (the pane's colour exists then)."""
+    """Both tabs with square corners, then with round ones."""
     page, seen = person.page, {}                                             # the page; what was found
     await unfolded(person, GUIDE)                                            # the guide selected
-    await page.eval(COMMAND.format("colours", '{value: "coloured"}'))       # the coloured labels
-    await until(page, "window.__ade.state().settings.values.colours === 'coloured'")
     for corners in ("square", "round"):                                      # both settings
         await page.eval(COMMAND.format("corners", f'{{value: "{corners}"}}'))  # applied at once
         await until(page, f"window.__ade.state().settings.values.corners === {corners!r}")
         for tab in ("session", "diff"):                                      # each tab shown
             await page.eval(COMMAND.format("tab", f'{{tab: "{tab}"}}'))
-            seen[f"{corners}/{tab}"] = await until(page, f"(d => d.shown === {tab!r} && d)({DRAWN})")
+            seen[f"{corners}/{tab}"] = await until(page, f"(d => d.shown === {tab!r} && {STILL} && d)({DRAWN})")
             await person.shot(f"tab-plain-{corners}-{tab}")
     await page.eval(COMMAND.format("corners", '{value: "square"}'))         # as it was
     return seen                                                              # for the assertions
@@ -57,8 +58,8 @@ def test_the_tabs_are_words_with_no_box_on_either_tab(tmp_path, request):
             assert d["session"] == ["0px", "0px", "0px"] and d["diff"] == ["0px", "0px", "0px"], (corners, tab, d)
             # Catches: the controls' box left (its left and bottom lines, its corner logic).
             assert d["controls"] == ["0px", "0px", "0px"] and d["under"] == "1px", (corners, tab, d)
-            # Guards: the word in the pane's colour and bold; the outline 2 px.
-            assert d["word"] == [d["line"], "700"] and d["outline"] == "2px", (corners, tab, d)
+            # Guards: the word bold, and no outline round the pane.
+            assert d["word"] == [d["line"], "700"] and d["outline"] == "0px", (corners, tab, d)
         assert corners == "square" or seen["round/session"]["radius"] not in ("", "0px")  # round is a radius
 
 
@@ -80,10 +81,11 @@ async def join_checks(person, app) -> dict:
     seen["session"] = await until(page, f"(j => j.tab === 'session' && j)({JOIN})")
     await person.shot("tab-join-session")                                    # as drawn
     await page.eval(COMMAND.format("tab", '{tab: "diff"}'))                 # the Diff tab
-    await page.eval(COMMAND.format("keys-switch", "{on: true}"))            # a mark beside the control
+    await until(page, "window.__ade.state().view.tab === 'diff'")           # pushed
+    await marked(page)                                                       # a mark beside the control
     seen["mark"] = await until(page, f"(j => j.tab === 'diff' && !!document.querySelector('#marks .mark') && j)({JOIN})")
     await person.shot("tab-join-mark")                                       # as drawn
-    await page.eval(COMMAND.format("keys-switch", "{on: false}"))           # the mark gone
+    await marked(page, False)                                                # the mark gone
     await until(page, "!document.querySelector('#marks .mark')")             # silent
     await page.eval("document.dispatchEvent(new CustomEvent('ade:panel', {detail: 'settings'}))")  # a panel
     seen["panel"] = await until(page, "document.getElementById('pane').classList.contains('panel-open') && "

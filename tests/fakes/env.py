@@ -13,19 +13,27 @@ class FakeEnv:
     made-up home the fixtures' folders sit under, or one reached through a link of the fake disk)."""
     ADAPTER = Env                                                            # checked against it
 
-    def __init__(self, root: Path, session_id: str | None = None, home: Path | None = None):
-        """`root` is a temporary folder of the test; nothing is created in it here."""
+    def __init__(self, root: Path, session_id: str | None = None, home: Path | None = None,
+                 config: str | None = None):
+        """`root` is a temporary folder of the test; nothing is created in it here. `config`: another account's config
+        directory (`for_account`); None: the made-up default."""
         self._root, self._session_id = root, session_id                      # everything is derived from these
         self._home = root / "home" if home is None else home                 # the person's home, as the variable says
+        self._config = config                                                # one more account's; None: the default's
+        self.signed: tuple[str, ...] = ()                                    # credentials the start had, as a test sets them
 
     def config_dir(self) -> Path:
         """A made-up Claude Code config directory."""
-        return self._root / "claude-config"                                  # where fixtures are laid out
+        return self._root / "claude-config" if self._config is None else Path(self._config)  # where fixtures are
 
     def app_dirs(self) -> AppDirs:
         """The app's folders, each under the temporary root."""
         return AppDirs(config=self._root / "config" / "haides", data=self._root / "data" / "haides",
                        runtime=self._root / "runtime" / "haides", home=self._home)  # four made-up folders
+
+    def extended(self, path: Path, room: int = 0) -> Path:
+        """The path itself, as on the first host."""
+        return path                                                          # no limit there
 
     def home(self) -> Path:
         """The made-up home, as the environment would give it."""
@@ -39,10 +47,27 @@ class FakeEnv:
         """A made-up program: the fake pty records it, the fake composition's pty runs `cat -v` in its place."""
         return SHELL_PROGRAM                                                 # never the person's
 
+    def temp_folders(self) -> tuple[str, ...]:
+        """None beside the known ones, as on the first host."""
+        return ()                                                            # `/tmp` and its like are known
+
+    def shell_line(self) -> tuple[str, ...]:
+        """That program as a login shell."""
+        return (self.shell_program(), "-l")                                  # as the real one builds it
+
     def environment(self) -> dict[str, str]:
         """The made-up environment as a whole: a PATH and the home."""
         return {"PATH": "/usr/bin:/bin", "HOME": str(self._home)}            # nothing of the real process
 
     def pty_environment(self) -> dict[str, str]:
-        """A small fixed environment: the two terminal names and a PATH."""
-        return {"PATH": "/usr/bin:/bin", "HOME": str(self._home), **PTY_TERM}  # nothing of the real process
+        """A small fixed environment: the two terminal names and a PATH; another account's config directory too."""
+        own = {} if self._config is None else {"CLAUDE_CONFIG_DIR": self._config}  # nothing set for the default one
+        return {"PATH": "/usr/bin:/bin", "HOME": str(self._home), **own, **PTY_TERM}  # nothing of the real process
+
+    def for_account(self, folder: str) -> "Env":
+        """The same made-up environment, for another account's config directory."""
+        return FakeEnv(self._root, self._session_id, self._home, folder)     # one variable apart
+
+    def credentials(self) -> tuple[str, ...]:
+        """`signed`."""
+        return self.signed                                                   # as a test sets them

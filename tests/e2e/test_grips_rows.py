@@ -1,8 +1,8 @@
-"""The three grips (the left bar's divider, the drawer's handle, the key menu's way back) are drawn alike on the
+"""The two grips (the left bar's divider, the drawer's handle) are drawn alike on the
 screen's own pixels: on a 150% screen at zoom 100, 110 and 125 each covers the same number of device rows, with the
 same count of full rows; at 100% each is 3 full rows. Read from pictures of the page down each grip's middle column,
-on the fake app with the scene `whole` at 1440×900, the guide's row attached, the bar shown, the key menu hidden (its
-grip at the bottom) and the drawer open, corners square.
+on the fake app with the scene `whole` at 1440×900, the guide's row attached, the bar shown, the key menu hidden and
+the drawer open, corners square.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_grips_rows.py
 """
@@ -24,9 +24,7 @@ GRIPS = """(() => { const out = {}, edge = (r) => [r.left, r.top, r.right, r.bot
   const g = document.querySelector('#bar > .bar-divider:not([hidden]) .grip');
   out.bar = edge(g.getBoundingClientRect());
   out.drawer = edge(document.querySelector('#handle-shell .shell-grip').getBoundingClientRect());
-  const m = document.querySelector('.menu-grip'), r = m.getBoundingClientRect(), c = getComputedStyle(m, '::before');
-  const t = r.top + parseFloat(c.top), l = r.left + parseFloat(c.left);
-  out.menu = [l, t, l + parseFloat(c.width), t + parseFloat(c.height)]; return out; })()"""  # each grip's box, CSS px
+  return out; })()"""                                                        # each grip's box, CSS px
 VARS = "(() => window.__ade.state().settings.vars)()"                        # the palette as pushed
 CASES = ((1.5, 100), (1.5, 110), (1.5, 125), (1, 110))                       # the screen's scale and the zoom
 
@@ -76,7 +74,7 @@ async def body(tmp_path) -> dict:
         page = person.page                                                   # page 1
         await attach_guide(page)                                             # the guide's row
         await command(page, "wing", {"wing": "bar", "shown": True}); await until(page, f"{IN_FLOW}('bar')")
-        assert (await command(page, "setting", {"name": "key_menu", "value": "hidden"}))["ok"]  # the bottom grip
+        assert (await command(page, "setting", {"name": "quick_commands", "value": "asked"}))["ok"]  # nothing at the foot
         await toggled(person, True)                                          # the drawer open
         assert (await command(page, "corners", {"value": "square"}))["ok"]   # the person's
         for dpr, zoom in CASES:                                              # each case
@@ -89,7 +87,7 @@ async def body(tmp_path) -> dict:
     return seen                                                              # for the assertions
 
 
-def test_the_three_grips_cover_the_same_device_rows_on_a_150_screen_and_3_rows_at_100(tmp_path):
+def test_the_two_grips_cover_the_same_device_rows_on_a_150_screen_and_3_rows_at_100(tmp_path):
     """Every value read once, then judged."""
     seen = asyncio.run(body(tmp_path))                                       # one run
     print(json.dumps(seen))                                                  # every value, before any is judged
@@ -99,6 +97,6 @@ def test_the_three_grips_cover_the_same_device_rows_on_a_150_screen_and_3_rows_a
             # Catches: a grip drawn thicker, thinner or blurred on a plain screen.
             assert set(r.values()) == {(3, 3)}, (case, got)
         else:                                                                # the 150% screen
-            # Catches: the key menu's grip drawn half a device pixel off (6 rows, 3 full, against the others' 5 and
-            # 4): it then reads thicker and softer than the two in the bar and the drawer.
-            assert r["menu"] == r["bar"] == r["drawer"], (case, got)
+            # Catches: a grip drawn half a device pixel off (6 rows, 3 full, against the other's 5 and 4): it then reads
+            # thicker and softer than the other.
+            assert r["bar"] == r["drawer"], (case, got)

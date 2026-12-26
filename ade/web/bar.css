@@ -1,78 +1,82 @@
 /*
-  The left bar's own styles: its three sections and their separators. Linked after style.css (index.html); the
+  The left bar's own styles: its two sections and their separator. Linked after style.css (index.html); the
   classes the bar shares with other regions (section head, label box, list, row) are in style.css.
 */
 
-/* The left bar: three sections, a divider between two shown ones. A section with nothing in it (not built yet) takes
-   no room. */
-#bar { display: flex; flex-direction: column; width: var(--bar-width); min-height: 0; overflow: hidden; }
+/* The left bar: two sections, a divider between them. A section with nothing in it (not built yet) takes
+   no room. Its last line, the tree's last file or its `… n more`, stands on the bottom line (style.css, `--foot-line`):
+   the bar keeps that less half of its row under its bottom, so the row's middle lands on it. A folded Files keeps half
+   of its head instead (its own row is taller), and with no Files there is nothing to align. */
+#bar { --foot-half: calc(var(--control) / 2); --foot: calc(var(--foot-line) - var(--foot-half));
+  display: flex; flex-direction: column; width: var(--bar-width); min-height: 0;
+  padding-bottom: var(--foot); overflow: hidden; }
+#bar:has(> #files.collapsed) { --foot-half: calc(var(--head) / 2); }
+#bar:has(> #files:is([hidden], :empty)) { --foot: 0px; }
 
-/* Artifacts grows as the others do (a third of the bar when all three are long): the four lines' bound that files.css
-   sets is lifted inside the bar. */
-#bar #artifacts .pages .list-body, #bar #artifacts .pages.list-overflow .list-body { max-height: none; }
+/* The pin of a pinned session (js/pin `pinMark`): right before its state's dot, 12 px, 8 px from the name and from
+   the dot, dim: in the accent it would read as «working» there. The name gives way to it. After the name and the
+   count of a pinned group the same. Drawn on every pinned row of this list, by its class; none in the switcher or the
+   history, and none in the edit mode, where the row has the pin's own control in that line. A session in a window of
+   its own has that sign after it, in the same measures (js/row_apart `outMark`), in the switcher and the edit mode too;
+   the one that leads the others its own after that, in the accent, as high as an icon so that its three
+   heads are seen (js/lead_sign, lead.css).
+   A mark, never a control: the pointer passes through it. */
+.line > .pin-mark, .line > .out-mark, .line > .lead-mark, #sessions .pin-mark { display: none; flex: none; align-self: center;
+  --sign: var(--s12); width: var(--s12); height: var(--s12);
+  margin-left: var(--s8); color: var(--dim); pointer-events: none; }
+.line > .lead-mark { --sign: var(--icon); height: var(--icon); }
+#sessions .pinned .pin-mark, .row.out > .line > .out-mark, .row.leads > .line > .lead-mark { display: block; }
+#sessions.editing .row .pin-mark { display: none; }
 
-/* The pin under a pinned session row's number (js/pin `pinMark`; the person, 14 December: no line under the last
-   pinned row, which read as one more divider): Lucide's pin, the edit mode's control's own drawing, 12 px, in the
-   second line's 28 px indent, its left edge on the number's, centred on the line's height. Drawn out of the flow (the
-   second line of a pinned row is its box): the line's words, the counts and the row's height do not move by a pixel.
-   On every pinned row of this list, at rest, selected, in the edit mode, under a filter, at the narrowest bar; none on
-   a row that is not pinned, none in the switcher or the history. Its colour is the accent's sheet's; on the inverse
-   selected row of «Coloured labels» it is drawn in `ground`, as that row's other marks. A mark, never a control: the
-   pointer passes through it to the row. */
-#sessions .row.pinned .line + .line { position: relative; }
-#sessions .row .pin-mark { display: none; }
-#sessions .row.pinned .pin-mark {
-  display: block;
-  position: absolute;
-  left: 0;
-  top: calc(50% - var(--s12) / 2);
-  width: var(--s12);
-  height: var(--s12);
-  pointer-events: none;
-}
-:root[data-colours="coloured"] #sessions .row.selected .pin-mark { color: var(--ground); }
-
-/* The label folds its section (Sessions and Files; Artifacts too): the head alone, its room given to the others; the
+/* The label folds its section (Sessions and Files): the head alone, its room given to the others; the
    label is a button. */
 #sessions .label-sessions { cursor: pointer; }
 /* The Sessions head as tall as the line over the session (`--tab`): its words on the tabs' line, one top line. */
 #sessions .section-head { min-height: var(--tab); }
-/* Each head of the bar 12 px in at both sides: its label over the rows' numbers (style.css's `.row`), its last control
+/* Each head of the bar 12 px in at both sides: its label over the rows' left edge (style.css's `.row`), its last control
    on the rows' right edge. */
 #bar .section-head { padding: 0 var(--s12); }
 /* The oldest wait after «n need you»: an element of its own, orange as the box, outside it. */
 #sessions .need-waited { color: var(--orange); }
-/* The Sessions head's room (js/sessions_head): no part shrinks. In this order the oldest wait is not drawn, the
-   label's capitals lose their tracking (`tight`, never their case), the head loses its 12 px sides (`snug`), then the
-   count, the words of «n need you» and the edit tag are not drawn (`no-room`), never cut; the number of «n need you»
-   and the controls always are; the sides and each part come back with the room. Only a head
-   squeezed past that (`squeezed`: the coloured labels' boxes at
-   the narrowest bar, a large font) lets the label give way, cut with an ellipsis, its words centred in its box. The
-   spacer takes what is left; at its narrowest it gives back one of its two gaps, so that the parts on its two sides
-   stand one gap apart, as any two parts of the line. */
+/* The Sessions head's room (js/sessions_head): no part shrinks, and the label stays as the other heads' are, on the
+   same line. In this order the oldest wait is not drawn, the gaps between the parts go from 10 to 3 px (`near`), then
+   the count, the words of «n need you» and the edit tag are not drawn (`no-room`), never cut; then the controls'
+   boxes lose the air at their drawings' sides, as much as is needed (`slim`: `--slim` wide, as high as ever), and
+   after that the pencil and the history's icon go behind three dots, the last of the icons; `+`, the lens, the robot, the number of «n need you»
+   and the arrow always are; each comes back with the room. The number's room (`.need-room`) is there to be measured.
+   Past that the capitals lose their tracking, then some of their size, in every head of the bar at once (`tight`,
+   `small`; never their case). Only a head squeezed past that too (`squeezed`: a large font at the narrowest bar) lets
+   the label give way, cut with an ellipsis, its words centred in its box. The spacer takes what is left; at its
+   narrowest it gives back one of its two gaps, so that the parts on its two sides stand one gap apart, as any two
+   parts of the line. */
+#sessions .section-head { --head-gap: var(--s10); gap: var(--head-gap); }
+#sessions .section-head.near { --head-gap: calc(var(--s6) / 2); }
+#sessions .section-head.near > .bar-hide { margin-left: 1px; }  /* 8 px from the words to its drawing */
+#sessions .section-head.slim .ctl { min-width: var(--slim, var(--control)); }
+#sessions .section-head > .need-room { position: absolute; visibility: hidden; }
 #sessions .section-head > * { flex: none; }
-#sessions .section-head > .spacer { flex: 1 1 0; margin-right: calc(-1 * var(--s10)); }
+#sessions .section-head > .spacer { flex: 1 1 0; margin-right: calc(-1 * var(--head-gap)); }
 #sessions .section-head .no-room { display: none; }
-#sessions .section-head.snug { padding: 0; }
-#sessions .section-head > .label-sessions.tight { letter-spacing: 0; }
+#bar.tight :is(.label-sessions, .label-files) { letter-spacing: 0; }
 #sessions .section-head.squeezed > .label-sessions { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden;
   text-overflow: ellipsis; }
-:root[data-colours="coloured"] #sessions .section-head.squeezed > .label-sessions { line-height: var(--control); }
-/* The head's icon controls, one group: `+`, the pencil, the history and the lens side by side, their 24 px boxes
-   touching, so that their drawings stand about the line's own gap apart. */
+/* The head's icon controls, one group: `+`, the pencil, the history, the lens, the robot and the dots side by side,
+   their 24 px boxes touching, so that their drawings stand about the line's own gap apart. */
 #sessions .head-tools { display: flex; align-items: center; }
-/* The heads' icons on the label's capitals (js/head_caps writes `--caps-shift` on the bar, in half pixels: the capitals'
-   middle less the head's middle): only their drawings move, never a box. A list opened under the Files head (its
-   worktrees) is not the head's line and keeps its icons where they are. */
-#bar .section-head .icon { translate: 0 var(--caps-shift, 0px); }
-#bar .section-head .wt-list .icon { translate: none; }
+/* The heads' icons on the label's capitals (js/head_caps writes `--head-caps-shift` on the bar, in half pixels: the
+   capitals' middle less the head's middle): only their drawings move, never a box. By `top`, here and wherever that
+   figure is used: the browser then stands them on whole pixels, while a `translate` of half a pixel drew them with soft
+   edges on a Mac. A list opened under the Files head (its worktrees) is not the head's line and keeps its icons where
+   they are. */
+#bar .section-head .icon { position: relative; top: var(--head-caps-shift, 0px); }
+#bar .section-head .wt-list .icon { top: 0; }
 /* «n need you» is one line of words in its box (its number and its words side by side as text, the space kept). */
 #sessions .section-head > .label-need { display: block; }
 /* The arrow that keeps the list (js/sessions_head) is not drawn here: only the edge peek's sheet draws it, in the
    chevron's place, while the bar is a peek (peek.css). An id-level rule: a control is `inline-flex` (style.css). */
 #sessions .section-head > .bar-keep { display: none; }
 
-/* Each section's height is set by js/bar_split (the person's words: no blank space, the three balanced to a third as
+/* Each section's height is set by js/bar_split (the person's words: no blank space, each up to a half as
    they grow, resizable): what its content needs while that fits an equal share, the shares of a dragged divider, its
    head alone when its list is folded; the room the balance leaves goes to the last open section, its rows at its top,
    so a section folded after it stands at the bar's bottom. Before its first measure a section takes what it needs. */
@@ -80,33 +84,35 @@
 #bar > section:empty { display: none; }
 
 /* The divider between two sections (js/bar_split), in the old gap's place: 14 px above its line, 16 px below it. The
-   line is 1 px in `line`, in `text` while hovered or dragged; a grip in its middle, 24×3 in `dim` with the corner,
-   standing free of the line as the key menu's grip stands on the ground: the line stops 4 px before it and starts
-   again 4 px after it (the ground's own colour spread around the grip, whatever lights the line and the grip). A
-   drag moves room between the two sections; a double press balances the bar again. Next to a folded section it does
-   not drag: no grip, no resize cursor, the line whole and as at rest. */
+   line is 1 px in `line`, lit while hovered or dragged (accent.css); a grip in its middle, 24×3 in `dim` with the
+   corner, standing free of the line as the drawer's stands on the ground: the line stops 4 px before it and
+   starts again 4 px after it (the ground's own colour spread around the grip, whatever lights the line and the grip). A
+   drag moves room between the two sections; a double press balances the bar again. Next to a folded section it does not
+   drag: no grip, no resize cursor, the line whole and as at rest. */
 #bar > .bar-divider { position: relative; flex: none; height: calc(var(--s14) + 1px + var(--s16)); cursor: row-resize;
   user-select: none; touch-action: none; }
 #bar > .bar-divider[hidden] { display: none; }
 #bar > .bar-divider::before { content: ""; position: absolute; left: 0; right: 0; top: var(--s14); height: 1px;
   background: var(--line); }
-#bar > .bar-divider:hover::before, #bar > .bar-divider.dragging::before { background: var(--text); }
 #bar > .bar-divider .grip { position: absolute; top: calc(var(--s14) - 1px); left: calc(50% - var(--s12)); width: var(--s24);
   height: 3px; border-radius: var(--radius); background: var(--dim); box-shadow: 0 0 0 var(--s4) var(--ground); }
 #bar > .bar-divider.fixed { cursor: default; }
 #bar > .bar-divider.fixed .grip { display: none; }
-#bar > .bar-divider.fixed:hover::before { background: var(--line); }
-/* The bar's lists keep `… n more` where a numbered row's name begins (the hint's own indent): a row's
-   side and its number's column (style.css's `.row` and `.row .num`), written as their sum so that rounding cannot
-   part them. */
-#bar .list-more { padding-left: calc(var(--s12) + var(--s28)); }
+/* The bar's lists keep `… n more` where their names begin: the sessions' (`--names`, clis.css), and in the tree past the
+   lines' 28 px column, written as a sum so that rounding cannot part them. */
+#bar .list-more { padding-left: var(--names, calc(var(--s12) + var(--s28))); }
+/* At the bar's foot its words stand where those of the last row stand at the list's end: in the tree it is as high as
+   one of its lines; under the sessions, where nothing is below them, it leaves the room a row leaves. */
+#files .tree > .list-more { display: flex; align-items: center; min-height: var(--control); padding-block: 0; }
+#bar:has(> #files:is([hidden], :empty)) #sessions .rows > .list-more { padding-bottom: var(--s6); }
 
-/* The bar's three lists are scrolled by the browser (js/scroll_native): by its own distance, no bar drawn, the
+/* The bar's two lists are scrolled by the browser (js/scroll_native): by its own distance, no bar drawn, the
    page never pulled past an end, the place held by the
    module (the Files tree makes its lines anew at each draw, so the browser's own anchoring is off). `… n more` is
    drawn over the list's last line, on the ground, in `.list-more`'s colour, height and indent (style.css, above),
    and lets the pointer through to the row under it: it never changes the list's height. Its region holds it. */
-#sessions > .rows, #files > .tree, #artifacts > .pages { position: relative; }
+#sessions > .rows, #files > .tree { position: relative; }
+#sessions > .rows { container-type: inline-size; }  /* how wide it is: style.css, a row's second line */
 #bar .list-body {
   overflow-x: hidden;
   overflow-y: auto;
@@ -115,3 +121,5 @@
   overflow-anchor: none;
 }
 #bar .list-more { position: absolute; left: 0; right: 0; bottom: 0; background: var(--ground); pointer-events: none; }
+#bar .list-more::before { content: ""; position: absolute; right: 0; bottom: 100%; left: 0; height: var(--covers, 0px);
+  background: inherit; }  /* over a row's line that its upper edge would cut (js/scroll_native) */

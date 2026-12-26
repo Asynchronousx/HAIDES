@@ -17,12 +17,16 @@
  * whose files failed is loaded again), the launch (`launchRun`: the address held back, then a second start over the same
  * folders), the swap (`swapRun`: the window's frames from the launch page through the page, two starts) and an opt-in
  * mode, `E2E_REAL_CHANGE=<n>`, that runs only the real network change (`realChange`), never part of `npm run e2e`.
- * `E2E_RUNS=swap` runs the swap alone (its frames read again after a change, or pictures taken).
+ * `E2E_RUNS=swap` runs the swap alone (its frames read again after a change, or pictures taken), `E2E_RUNS=asks` the
+ * question of a closing window (`asks_run.js`), which is part of the whole as well, `E2E_RUNS=apart`
+ * the windows of single sessions (`apart_run.js`), part of it too.
  */
 const childProcess = require('node:child_process');                          // Electron, under `timeout`
 const fs = require('node:fs');                                               // the run's folders
 const os = require('node:os');                                               // a temporary folder
 const path = require('node:path');                                           // joined
+const { apartRuns } = require('./apart_run');                                // the windows of single sessions
+const { asksRuns } = require('./asks_run');                                  // the question of a closing window
 const { alive, recorder } = require('../proc');                              // the process tree
 const { titled } = require('../../window');                                  // the title's three forms (no Electron)
 
@@ -40,7 +44,8 @@ const REFUSAL = 'cannot keep the browser\'s sandbox on this system';         // 
 const BOUND_S = 150;                                                         // the whole run, at most
 const MESSAGE_STATUS = 200;                                                   // the message's `data:` navigation (seen)
 const CHANGE_BOUND_S = 90;                                                   // one run of the real change, at most
-const HOST_CALLS = 'chooseFolder,checkForUpdates,installUpdate,windowState,toggleFullscreen,look,onWindow,kept';  // seven
+const HOST_CALLS = 'chooseFolder,checkForUpdates,installUpdate,windowState,toggleFullscreen,look,onWindow,filePath,'
+  + 'onClosing,closing,onMenu,showItem,openItem,kept';                       // thirteen
                                                                              // calls and the kept look
 const HOLD_S = 4;                                                            // `launch`: the address held back so long
 const SCREEN = '--ozone-override-screen-size=1440,900';                      // `launch`: a display a window fits on
@@ -149,7 +154,7 @@ async function pageRun() {
     ['every step of the entry ran', report.done === true, report.error || ''],
     ['the page reached ready', report.ready === true, ''],
     ['a row attached', report.attached === true, ''],
-    ['adeHost is on the page, with its seven calls and the kept look (read from the main process)',
+    ['adeHost is on the page, with its thirteen calls and the kept look (read from the main process)',
       report.host === HOST_CALLS, `${report.host}`],
     ['from source checkForUpdates() answers off', report.updates === '{"state":"off"}', `${report.updates}`],
     ['no session of the updater\'s was made (no partition electron-updater, no session in memory only)',
@@ -271,7 +276,7 @@ function keptFile(root) {
 
 /**
  * The launch: the backend's command sleeps `HOLD_S` first, so the address is held back: the window must be there
- * already, shown, on the launch page; then the page in it, the seven calls, the title's rule, a look and a size
+ * already, shown, on the launch page; then the page in it, the thirteen calls, the title's rule, a look and a size
  * written (the page's mark kept through the run's look without one); then a second start over the SAME folders, held
  * back the same way, opens at that size, on that ground, its launch page drawing the mark in the window's middle at
  * the kept size (no media rule; read in the launch page itself). 700 x 500 is short enough for the start card to rise
@@ -313,12 +318,12 @@ function launchChecks(r) {
       first.launchShown === true && first.heldBack === true, JSON.stringify([first.launchShown, first.heldBack])],
     ['launch: its first frame on the default ground', first.launchGround === '#20282a', `${first.launchGround}`],
     ['launch: then the page, ready, in that same window', first.ready === true && first.sameWindow === true, ''],
-    ['launch: adeHost has its seven calls and the kept look', first.host === HOST_CALLS, `${first.host}`],
+    ['launch: adeHost has its thirteen calls and the kept look', first.host === HOST_CALLS, `${first.host}`],
     ['launch: windowState answers the system frame (no display), not fullscreen',
       first.windowState === '{"frame":"system","fullscreen":false}', `${first.windowState}`],
     ['launch: a good look is kept', first.look === true, `${first.look}`],
-    ['launch: the title takes «<name> · 2 need you», refuses an address, takes the name back',
-      JSON.stringify(first.titles) === JSON.stringify([name, `${name} \u00b7 2 need you`, `${name} \u00b7 2 need you`, name]),
+    ['launch: the title takes «<name>, 2 need you», refuses an address, takes the name back',
+      JSON.stringify(first.titles) === JSON.stringify([name, `${name}, 2 need you`, `${name}, 2 need you`, name]),
       JSON.stringify(first.titles)],
     ['launch: window.json, mode 600, holds the size dragged to and the look',
       Boolean(file) && file.mode === '600' && kept.width === 700 && kept.height === 500 && kept.ground === '#112233'
@@ -463,8 +468,11 @@ async function realChange(n) {
 async function main() {
   if (!fs.existsSync(PY)) throw new Error(`this tree's interpreter is missing: ${PY}`);  // the fake app needs it
   if (process.env.E2E_REAL_CHANGE) return realChange(Number(process.env.E2E_REAL_CHANGE) || 10);  // opt-in only
-  const runs = process.env.E2E_RUNS === 'swap' ? [await swapRun()]           // the swap alone, asked for
-    : [await pageRun(), await refusalRun(), await firstLoadRun(), await everyLoadRun(), await launchRun(), await swapRun()];
+  const part = process.env.E2E_RUNS, tools = { PY, SCREEN, alive, reportOf, runElectron, runEnv };
+  const runs = part === 'swap' ? [await swapRun()] : part === 'asks' ? await asksRuns(tools)  // one alone
+    : part === 'apart' ? await apartRuns(tools)
+    : [await pageRun(), await refusalRun(), await firstLoadRun(), await everyLoadRun(), await launchRun(), await swapRun(),
+      ...await asksRuns(tools), ...await apartRuns(tools)];
   const checks = runs.flatMap((r) => r.checks);                              // every check
   for (const [name, ok, detail] of checks) console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : `: ${detail}`}`);
   for (const run of runs) for (const note of run.notes) console.log(note);   // what each run made and loaded

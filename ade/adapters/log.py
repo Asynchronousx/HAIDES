@@ -12,9 +12,9 @@ import os                                                                    # t
 import re                                                                    # the shape of an event's kind
 from collections.abc import Sequence                                         # a list value
 
-from ade.adapters.claude_cli import PROMPT_MARK                              # what a logged line shows for a prompt
 from ade.adapters.clock import Clock                                         # the wall clock (guard: the one reader)
 from ade.adapters.env import Env                                             # where the log's folder is
+from ade.model.command_line import PROMPT_MARK                               # what a logged line shows for a prompt
 
 FIELDS = frozenset({"argv", "caller", "code", "cols", "command", "command_kind", "count", "cwd", "error", "ms", "name",
                     "outcome", "page", "path", "pid", "port", "reason", "rows", "session", "setting", "size", "state",
@@ -72,13 +72,16 @@ class Log:
 
     def event(self, kind: str, **fields: object) -> None:
         """Append one line: the wall-clock instant, `kind`, and the fields. Raises `LogFieldError` for a field
-        that is not in `FIELDS`."""
+        that is not in `FIELDS`; a disk that takes no line is no reason for what was done to fail."""
         values = _validated(kind, fields)                                    # refused before anything is opened
         at = datetime.datetime.fromtimestamp(_CLOCK.now(), datetime.UTC)     # the instant, in UTC
         line = json.dumps({"at": at.isoformat(timespec="milliseconds"), "kind": kind, **values},
                           ensure_ascii=False, separators=(",", ":")) + "\n"  # one line, no newline inside
         folder = self._env.app_dirs().data                                   # resolved at each event
-        folder.mkdir(parents=True, exist_ok=True, mode=0o700)                # the app's own folder
-        fd = os.open(folder / FILE_NAME, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)  # private to the person
-        with os.fdopen(fd, "a", encoding="utf-8") as handle:                 # closed whatever happens
-            handle.write(line)                                               # one write: one whole line
+        try:
+            folder.mkdir(parents=True, exist_ok=True, mode=0o700)                # the app's own folder
+            fd = os.open(folder / FILE_NAME, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)  # private to the person
+            with os.fdopen(fd, "a", encoding="utf-8") as handle:                 # closed whatever happens
+                handle.write(line)                                               # one write: one whole line
+        except OSError:                                                      # a full disk, say: what was done is done
+            return                                                           # and nothing of it fails for its line

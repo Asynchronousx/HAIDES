@@ -45,7 +45,7 @@ BAND = """(() => { const body = document.querySelector('#sessions .list-body');
   const box = (e) => e.getBoundingClientRect(), pad = (e, side) => parseFloat(getComputedStyle(e)[side]);
   const words = (e) => { const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), range = document.createRange(), at = [];
     for (let n = walk.nextNode(); n; n = walk.nextNode()) if (n.data.trim() && !n.parentElement.closest('.dot')) {
-      range.selectNodeContents(n); at.push(range.getBoundingClientRect()); }
+      range.selectNodeContents(n); if (range.getClientRects().length) at.push(range.getBoundingClientRect()); }
     return {top: Math.min(...at.map((r) => r.top)), bottom: Math.max(...at.map((r) => r.bottom))}; };
   const two = (x) => Math.round(x * 100) / 100, x = box(last).left + box(last).width / 2;
   const y = (box(last).bottom + box(first).top) / 2, hit = document.elementFromPoint(x, y), list = box(body);
@@ -57,7 +57,8 @@ BAND = """(() => { const body = document.querySelector('#sessions .list-body');
     pressable: !!(hit && hit.closest('#sessions') && hit.closest('.filter-folder, .filter-folders-more, .filter-folders-gap, .row'))}; })()"""
                                                                              # in one evaluation: the band between the two
                                                                              # boxes, the paddings, text to text both ways
-                                                                             # (the dot, drawn larger, is a mark, not words),
+                                                                             # (the dot, drawn larger, is a mark, not words;
+                                                                             # what a narrow list does not draw has no place),
                                                                              # the first row, size and zoom, a press at the band
 SET = "window.__ade.state().settings.values.%s === %d"                       # a setting as pushed
 UNIT = {"size": "px", "zoom": "percent"}                                     # each setting's argument, as the Settings send it
@@ -115,7 +116,7 @@ def test_no_title_stands_before_the_rows_and_the_history_keeps_its_own(tmp_path,
     print(f"seen: {json.dumps(seen, ensure_ascii=False)}")                   # every value, before any is judged
     # Catches (F1): a title `folders` or `sessions` drawn with the offer, the first line moved, the history untitled.
     assert seen["offer"] == {"titles": [], "first_at_top": True}
-    assert seen["history"] == {"words": "history", "before": True}
+    assert seen["history"] == {"words": "History", "before": True}
 
 
 def test_the_first_row_stands_under_the_offer_as_a_row_under_the_row_before(tmp_path, request):

@@ -29,6 +29,7 @@ import subprocess                                                            # t
 import sys                                                                   # this interpreter, the exit code
 import tempfile                                                              # throwaway folders of the container
 from pathlib import Path                                                     # the tree
+from typing import Sequence                                                  # how npm is started
 
 SRC, OUT = Path("/src"), Path("/out")                                        # the worktree (read-only), the output
 APP, COPY = Path("/app"), Path("/out/work/app")                              # the app (read-only); the copy built
@@ -40,11 +41,11 @@ LOCK_HEAD = ("# Written by `packaging/build.py lock`: requirements.in and pyproj
              "# dependencies, resolved under constraints.txt, wheels only, one hash per wheel. Do not edit.\n")
 
 
-def run(argv: list[str], cwd: str | Path = "/tmp") -> int:
-    """`argv` in `cwd`, its output passed through; its exit code."""
+def run(argv: list[str], cwd: str | Path = "/tmp", env: dict[str, str] | None = None) -> int:
+    """`argv` in `cwd`, its output passed through; its exit code. `env` is its environment (None: this one's)."""
     print("inside: $ " + " ".join(str(a) for a in argv), flush=True)         # what runs
     # Run, never raising: the exit code is read
-    return subprocess.run([str(a) for a in argv], cwd=str(cwd), check=False).returncode
+    return subprocess.run([str(a) for a in argv], cwd=str(cwd), env=env, check=False).returncode
 
 
 def product_module():
@@ -124,10 +125,10 @@ def backend() -> int:
 
 
 def inputs_hash() -> str:
-    """One hash of what the frozen folder is made from: every file of `ade/` (no cache), the spec, the entry and the
-    hashed requirements; two runs are compared only when it is the same."""
+    """One hash of what the frozen folder is made from: every file of `ade/` (no cache), the spec, the row it reads, the
+    entry and the hashed requirements; two runs are compared only when it is the same."""
     files = sorted(p for p in (SRC / "ade").rglob("*") if p.is_file() and "__pycache__" not in p.parts)  # the app
-    files += [SRC / "packaging" / name for name in ("backend.spec", "entry/ade_backend.py", "requirements.txt")]
+    files += [SRC / "packaging" / name for name in ("backend.spec", "systems.py", "entry/ade_backend.py", "requirements.txt")]
     digest = hashlib.sha256()                                                # over paths and contents
     for path in files:                                                       # in a stable order
         digest.update(f"{path.relative_to(SRC)} {sha256(path)}\n".encode())  # each one
@@ -172,10 +173,10 @@ def compare(before: dict[str, str], after: dict[str, str]) -> int:
     return 0                                                                 # the list is what gates
 
 
-def archive_listing(executable: Path) -> str:
-    """The modules in the executable's archive (PyInstaller's own archive viewer), one per line, headed by the
-    executable's hash so that a reader can tell it belongs to that folder."""
-    viewer = [sys.executable, "-I", "-m", "PyInstaller.utils.cliutils.archive_viewer", "--list", "--recursive",
+def archive_listing(executable: Path, python: str | Path = sys.executable) -> str:
+    """The modules in the executable's archive (PyInstaller's own archive viewer, run by `python`), one per line, headed
+    by the executable's hash so that a reader can tell it belongs to that folder."""
+    viewer = [str(python), "-I", "-m", "PyInstaller.utils.cliutils.archive_viewer", "--list", "--recursive",
               "--brief", str(executable)]                                    # the archive's table, recursively
     shown = subprocess.run(viewer, capture_output=True, text=True, check=True).stdout  # its names
     return f"# ade sha256 {sha256(executable)}\n{shown}"                     # headed
@@ -197,19 +198,20 @@ def glibc_floor(folder: Path) -> tuple[str, str]:
     return "GLIBC_" + ".".join(str(p) for p in best), where                  # e.g. GLIBC_2.17
 
 
-def app_copy() -> int:
+def app_copy(app: Path = APP, copy: Path = COPY, npm: Sequence[str] = ("npm",), env: dict[str, str] | None = None) -> int:
     """/app copied to /out/work/app without its `test/` and `node_modules/` (at its top), then, only when its
-    `package.json` declares `dependencies`, those installed from its lockfile; npm's exit code, or 0."""
-    if COPY.exists():                                                        # a previous build's copy
-        shutil.rmtree(COPY)                                                  # made again from /app
+    `package.json` declares `dependencies`, those installed from its lockfile; npm's exit code, or 0. A native build
+    (`native.py`) gives its own two folders, its own `npm` and that one's environment."""
+    if copy.exists():                                                        # a previous build's copy
+        shutil.rmtree(copy)                                                  # made again from /app
     top = {"test", "node_modules"}                                           # left out at the top only
-    shutil.copytree(APP, COPY, ignore=lambda folder, names: [n for n in names if Path(folder) == APP and n in top])
-    manifest = json.loads((COPY / "package.json").read_text(encoding="utf-8"))  # the app's own
+    shutil.copytree(app, copy, ignore=lambda folder, names: [n for n in names if Path(folder) == app and n in top])
+    manifest = json.loads((copy / "package.json").read_text(encoding="utf-8"))  # the app's own
     if not manifest.get("dependencies"):                                     # the stand-in: nothing to install
         print("inside: packages: the app declares no dependencies: nothing installed")  # said
         return 0                                                             # built as it is
     # The production dependencies exactly as the lockfile says, no install script run, no audit asked
-    return run(["npm", "ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], COPY)
+    return run([*npm, "ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], copy, env)
 
 
 def builder_run(output: Path, targets: list[str], feed: bool) -> int:

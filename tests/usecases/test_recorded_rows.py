@@ -5,7 +5,7 @@ Every expected value is written out here.
 """
 import asyncio                                                               # the use cases are async
 
-from ade.adapters.claude_cli import CliError, CliResult, CommandLine         # a list that fails
+from ade.model.command_line import CliError, CliResult, CommandLine          # a list that fails
 from ade.model.session import WORDS_ASLEEP                                   # a recorded row's words
 from ade.model.view import select                                            # the selection
 from ade.usecases.commands.table import PAGE_CALLER                          # the page's caller
@@ -152,17 +152,17 @@ def test_the_selection_follows_a_drawn_rows_conversation_to_its_listed_row(tmp_p
     assert asyncio.run(body()) == ("000000f1", f"sid:{SID_L}", "000000f2")
 
 
-def test_a_recorded_row_has_no_counts_and_is_not_counted_in_the_folder_table(tmp_path):
-    # Catches: a git status run for an asleep row every ten seconds for good (its folder may be gone), or the
-    # new-session panel counting asleep rows as open sessions.
+def test_a_recorded_row_has_no_counts_and_its_folder_stays_known(tmp_path):
+    # Catches: a git status run for an asleep row every ten seconds for good (its folder may be gone), or
+    # New session forgetting a folder once every session in it is asleep.
     async def body():
         rig = await restarted(tmp_path, before(), after())                   # L drawn, in project-9
-        folders_a = [(f["path"], f["sessions"]) for f in rig.hub.state()["panels"]["folders"]]
+        folders_a = [f["path"] for f in rig.hub.state()["panels"]["folders"]]
         rig.hub.apply(lambda view: select(view, L))                          # L selected: its folder first
         await rig.sessions.poll_once()
-        folders_l = [(f["path"], f["sessions"]) for f in rig.hub.state()["panels"]["folders"]]
+        folders_l = [f["path"] for f in rig.hub.state()["panels"]["folders"]]
         return folders_a, folders_l, [r["counts"] for r in rig.hub.state()["rows"] if r["recorded"]]
     folders_a, folders_l, counts = asyncio.run(body())
-    assert folders_a == [("/home/user/project-1", 2)]                        # A and B; L not counted
-    assert folders_l == [("/home/user/project-9", 0), ("/home/user/project-1", 2)]  # first, with none
+    assert sorted(folders_a) == sorted(folders_l) == [f"/home/user/project-{n}" for n in (1, 2, 9)]  # each once
+    assert folders_l[0] == "/home/user/project-9"  # the one in front first
     assert counts == [None, None]                                            # no git status for them

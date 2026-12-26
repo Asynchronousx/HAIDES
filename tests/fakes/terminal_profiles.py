@@ -12,6 +12,7 @@ FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "terminal-profiles.
 class FakeTerminalProfiles:
     """`raw` is what `dconf dump` would print (None: no `dconf`); `error`, when set, is raised instead."""
     ADAPTER = TerminalProfiles                                               # checked against it
+    absent: str | None = None                                                # a system that never has any, when a test sets it
 
     def __init__(self, raw: str | None = None):
         """With None, the fixture's dump."""

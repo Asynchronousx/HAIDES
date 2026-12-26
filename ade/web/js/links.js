@@ -9,11 +9,15 @@
 // alone. A Shift+click on a path outside the checkout is refused, with why. What the backend could not open is said on
 // the key menu's message line. The opening itself is `js/link_open`'s, shared with a terminal's own links (OSC 8): this
 // screen tells it which Shift+clicks it opens, so that a link whose text is its address opens once.
+import { WINDOWS, host } from "./host.js";                           // whose paths the screen shows
 import { activate as openLink, opensOwn } from "./link_open.js";     // the one way a link opens
 import { cell, lineAt } from "./terminal.js";                        // a row's whole line and the cells
 
 const RUN = /\S+/g;                                                  // a run of characters between spaces
 const LOOKS = /^[("'<[`]*https?:\/\/|\/|\.[A-Za-z0-9]/;              // an address, a slash, or a name with an extension
+const LOOKS_THERE = new RegExp(`${LOOKS.source}|\\\\`);              // or `\`, where it stands between names
+// A tool's line, `Update(src/a.py)`: a word and its bracket, what stands between, the closing one perhaps cut off.
+const CALL = /^(["'<[({`]*\p{L}[\p{L}\p{N}_]*\()((?!\))[^()]*(?:\([^()]*\)[^()]*)*)\)?[)\]}>"'`.,;:!?]*$/u;
 
 /**
  * Listen for clicks on the terminal: one that carries Shift and lands on a candidate is activated.
@@ -52,14 +56,18 @@ function hitOf(event) {
 }
 
 /**
- * The paths and http addresses on one line of the screen.
+ * The paths and http addresses on one line of the screen. In a tool's line (`Update(src/a.py:12)`, its end perhaps cut
+ * off by a space) the candidate is what stands between the brackets, as the backend reads it
+ * (`model/paths.clean_clicked`): the word before them is no part of the link.
  * @param {string} text one row of the terminal
  * @returns {{start: number, end: number, text: string}[]} each candidate with its columns
  */
 export function candidates(text) {
-  const out = [];                                                    // left to right
-  for (const match of text.matchAll(RUN)) {                          // each run between spaces
-    if (LOOKS.test(match[0])) out.push({ start: match.index, end: match.index + match[0].length, text: match[0] });
+  const out = [], looks = host() === WINDOWS ? LOOKS_THERE : LOOKS;  // left to right; what a path has here
+  for (const { 0: run, index } of text.matchAll(RUN)) {              // each run between spaces
+    const [, word = "", inside = run] = CALL.exec(run) || [];        // a tool's line: its two parts; else the whole run
+    const start = index + word.length;                               // after the bracket
+    if (looks.test(inside)) out.push({ start, end: start + inside.length, text: inside });  // its own columns
   }
   return out;                                                        // the backend decides what each one is
 }

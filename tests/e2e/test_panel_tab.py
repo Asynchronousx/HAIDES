@@ -1,9 +1,9 @@
 """Tab while a panel is open (the person's remark: «tabbing out … i was in settings …
 switch the panel to diff»), in headless Chrome on the fake app with the scene `waits`, from the list: in the settings
 and the help panels Tab and Shift+Tab, pressed several times, keep the panel open, the focus in it, the Session tab
-shown and send no command; with the focus in the list while a panel is open, Tab sends no `tab`; in the new-session
-panel the folder field keeps its own Tab and the row «Model and effort» keeps its walk. The history panel's case is
-`test_history_panel.py`'s. No session is started.
+shown and send no command; with the focus in the list while a panel is open, Tab sends no `tab`; in New session Tab goes
+from stop to stop and round, never out of it, and the field in the list of `in` keeps a Tab of its own. The history
+panel's case is `test_history_panel.py`'s. No session is started.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_panel_tab.py [--shots DIR]
 """
@@ -12,6 +12,7 @@ import json                                                                  # e
 import pytest                                                                # the `browser` marker
 
 from tests.e2e.cdp import SHIFT                                              # modifier bits
+from tests.e2e.new_session_page import press_line                            # a real press on a value
 from tests.e2e.pair_rig import run_pair, unfolded                            # the fake app, Chrome, the manager
 from tests.e2e.pane_page import SENT, settle                                 # every command sent; a pause
 from tests.e2e.test_window import until                                      # a page condition
@@ -70,21 +71,23 @@ async def list_while_open(person) -> dict:
 
 
 async def new_panel(person) -> dict:
-    """The new-session panel: Tab from the prompt walks the row «Model and effort» (folded) and back; the folder field
-    keeps it."""
+    """New session: Tab from the prompt through every stop and round to it again, Shift+Tab the other way; the field of
+    `in` keeps its Tab."""
     page, seen = person.page, {}                                             # the page; per case
     await page_list(person); await open_by_key(person, "n", "new")           # the panel, the prompt focused
-    walk = []                                                                # each control in turn
-    for _ in range(2):                                                       # prompt → «Model and effort» → prompt
-        await person.key("Tab"); await settle(0.25)
-        walk.append(await page.eval(FOCUSED))
-    seen["walk"] = walk
-    await person.key("Tab", SHIFT); await settle(0.25)                       # the prompt: back to Effort? no: the field
-    seen["back"] = await page.eval(FOCUSED)                                  # where Shift+Tab from the prompt goes
-    await page.eval("document.querySelector('#panel .other-folder').focus()"); await settle(0.2)
-    await person.key("Tab"); await settle(0.6)                               # the field's own: it completes or opens
-    seen["field"] = [await page.eval(FOCUSED), await page.eval(PANEL), await page.eval(TAB)]
-    await person.key("Escape"); await settle(0.2); await person.key("Escape"); await settle(0.3)  # list, then panel
+    for name, modifiers in (("walk", 0), ("back", SHIFT)):                   # forth, then back
+        seen[name] = []
+        for _ in range(6):                                                   # as many as there are stops
+            await person.key("Tab", modifiers); await settle(0.2)
+            seen[name].append(await page.eval(FOCUSED))
+    await page.eval(TAKE)
+    await press_line(person, "in"); await settle(0.4)                        # its list, the keys in the field
+    await person.key("Tab"); await settle(0.4)                               # the field's own: a row written in it
+    seen["field"] = [await page.eval(FOCUSED), await page.eval("document.querySelector('#panel .other-folder').value !== ''"),
+                     await page.eval(PANEL), await page.eval(TAB)]
+    seen["sent"] = [name for name in await page.eval(TAKE) if name == "tab"]
+    for _ in range(3):                                                       # the walk, the list, the panel
+        await person.key("Escape"); await settle(0.2)
     return seen
 
 
@@ -110,7 +113,9 @@ def test_tab_never_leaves_an_open_panel_and_never_switches_the_tab(tmp_path, req
     assert seen["help"] == {"panel": "help", "focus": "panel", "tab": "session", "sent": []}
     # Catches: the key map's `tab` run from the list while a panel is open.
     assert seen["list"] == {"panel": "settings", "focus": "list", "tab": "session", "sent": []}
-    # Catches: a panel-wide rule that takes Tab from the row «Model and effort» (its walk) or from the folder field.
-    assert seen["new"]["walk"] == ["model-effort", "first-prompt"]
-    assert seen["new"]["back"] == "other-folder"
-    assert seen["new"]["field"] == ["other-folder", "new", "session"]
+    # Catches: a stop that Tab passes or meets twice, one it goes out of the panel by, another way back.
+    round_ = ["model", "act start", "resume-line", "in", "with", "first-prompt"]
+    assert seen["new"]["walk"] == round_, seen["new"]
+    assert seen["new"]["back"] == [*reversed(round_[:-1]), "first-prompt"], seen["new"]
+    # Catches: a panel-wide rule that takes Tab from the field in the list of `in`.
+    assert seen["new"]["field"] == ["other-folder", True, "new", "session"] and seen["new"]["sent"] == [], seen["new"]

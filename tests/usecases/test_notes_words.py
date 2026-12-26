@@ -6,6 +6,7 @@ session's folder; the folder itself is «the session's folder», never `.`). The
 under `/home/user`.
 """
 import asyncio                                                               # the use cases are async
+import errno                                                                 # a number each system gives its own way
 
 import pytest                                                                # a refusal raised
 
@@ -42,7 +43,7 @@ def test_a_folder_that_cannot_be_located_is_said_in_the_apps_words():
     loop = rig.fs.add_link("loop", "loop")                                   # a link to itself: a loop of links
     notes = files_notes(rig, make_row(cwd=loop))                             # a session started there
     assert notes == [{"kind": "files", "message": "the session's folder could not be listed",
-                      "raw": "[Errno 40] Too many levels of symbolic links: '/home/user/project-1/loop'"}]
+                      "raw": f"[Errno {errno.ELOOP}] Too many levels of symbolic links: '/home/user/project-1/loop'"}]
 
 
 def test_marks_that_cannot_be_read_are_said_in_the_apps_words():
@@ -139,7 +140,7 @@ def test_git_that_cannot_run_in_the_folder_is_said_in_the_apps_words():
         raise FileNotFoundError(2, "No such file or directory", cwd)         # the system's words and path
     rig.git.run = cannot_run                                                 # every git line
     notes = asyncio.run(rig.changes.groups(row))["notes"]                    # the Diff tab
-    assert notes == [{"kind": "git", "message": "git cannot run in the session's folder",
+    assert notes == [{"kind": "git", "message": "the session's folder is gone",
                       "raw": "[Errno 2] No such file or directory: '/home/user/project-1'"}]
 
 
@@ -176,8 +177,10 @@ def test_a_watcher_that_cannot_start_is_said_in_the_apps_words():
         for _ in range(10):                                                  # the start fails beside the first read
             await asyncio.sleep(0)                                           # one turn
         return rig.diff_panel()["notes"]                                     # the tab's notes
-    assert asyncio.run(body()) == [{"kind": "watch", "raw": raw,
-                                    "message": "the checkout cannot be watched: the Diff tab is read again every 10 s"}]
+    (note,) = asyncio.run(body())                                            # one, the raw words under the pointer
+    assert note["kind"] == "watch" and note["raw"].endswith("\n" + raw)
+    assert note["message"] == ("too many programs watch files at once on this computer: Files and the Diff tab are read "
+                               "again every 10 s, and the watch is tried again every 60 s")
 
 
 def test_a_status_that_cannot_run_is_said_in_the_apps_words():
@@ -238,6 +241,6 @@ def test_an_attach_that_cannot_start_is_said_in_the_apps_words(tmp_path):
         await rig.table.call("select", {"session": "0000000a", "open": True}, PAGE_CALLER)  # ↵: the explicit open
         return rig.hub.state()["terminal"]["card"]                           # what the pane says
     card = asyncio.run(body())                                               # one run
-    assert (card["title"], card["lines"]) == ("Could not attach", ["the session's folder is gone, or claude "
-                                                                   "cannot run there"])
+    assert (card["title"], card["lines"]) == ("Could not attach", ["The session's folder is gone, or claude "
+                                                                   "cannot run there."])
     assert clean(" ".join([card["title"], *card["lines"]]))                # neither the error nor the path

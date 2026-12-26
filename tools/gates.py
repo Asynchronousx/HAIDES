@@ -21,7 +21,6 @@ REPO = Path(__file__).resolve().parents[1]                                   # t
 HOWS = ("automated", "browser", "real session", "a person")                  # the four ways a row is checked
 REAL_TEST = "tests/e2e/test_real.py::test_gates_7_and_8a_on_real_sessions"  # gates 7, 8a and R1, on a go
 BYTES = "tests/usecases/test_terminal_bytes.py::"                            # gate 2's own file
-KEYS = "tests/usecases/test_keys_command.py::"                               # the keys switch's commands
 GUARD = "tests/test_guard.py::test_rule_holds_on_the_tree"                   # one rule of the guard per case
 SEAM = "tests/layer/"                                                        # gate 9's folder: the layer's seam
 DIFF = "tests/usecases/test_diff_groups.py::"                                # gate 12's file
@@ -48,24 +47,13 @@ TABLE: tuple[Gate, ...] = (
          ("tests/unit/model/test_session.py::test_row_carries_raw_state_status_waiting_for",
           "tests/unit/model/test_session.py::test_group_and_orange_for_each_state",
           "tests/api/test_rows.py::test_raw_entry_beside_row")),
-    Gate("2", "no byte reaches a session's pty except from the page's input socket, or from `keys` under the "
-         "conditions of D§5.11 (the switch on, the selected and attached session, the pane on screen)", "automated",
+    Gate("2", "no byte reaches a session's pty except from the page's input socket, or as an order of the session "
+         "that leads the others, under its typing rule", "automated",
          (f"{GUARD}[pty-only-in-bridge]", f"{GUARD}[call-sites]", f"{BYTES}test_record_equals_sent_bytes",
-          f"{BYTES}test_keys_refused_with_switch_off", f"{BYTES}test_keys_refused_in_each_refused_state",
-          f"{BYTES}test_keys_refused_for_another_session", f"{BYTES}test_reattach_before_keys_after_any_input",
-          f"{KEYS}test_the_switch_goes_on_for_the_settings_duration_and_ends_on_time",
-          f"{KEYS}test_the_switch_ends_when_switched_off_and_with_the_last_page",
-          "tests/usecases/test_terminal_races.py::test_the_last_page_ends_the_switch_before_its_pty_has_closed",
-          "tests/usecases/test_hub.py::test_restore_takes_the_layout_left_or_the_home_view_and_never_the_switch",
-          "tests/unit/model/test_shapes.py::test_a_fresh_start_is_the_session_alone_with_the_switch_off",
+          "tests/usecases/test_hub.py::test_restore_takes_the_layout_left_or_the_home_view",
+          "tests/unit/model/test_shapes.py::test_a_fresh_start_is_the_session_alone",
           "tests/api/test_term_socket.py::test_text_frames_never_reach_the_pty",
-          "tests/api/test_term_socket.py::test_only_the_owner_page_writes"),
-         renamed=((f"{BYTES}test_switch_ends_on_time_and_with_the_last_page",
-                   (f"{KEYS}test_the_switch_goes_on_for_the_settings_duration_and_ends_on_time",
-                    f"{KEYS}test_the_switch_ends_when_switched_off_and_with_the_last_page")),
-                  (f"{BYTES}test_switch_not_restored_at_start",
-                   ("tests/usecases/test_hub.py::test_restore_takes_the_layout_left_or_the_home_view_and_never_the_switch",
-                    "tests/unit/model/test_shapes.py::test_a_fresh_start_is_the_session_alone_with_the_switch_off")))),
+          "tests/api/test_term_socket.py::test_only_the_owner_page_writes")),
     Gate("3", "a refused delete leaves session and files in place, and the app runs nothing further", "automated",
          ("tests/usecases/test_delete.py::test_refused_delete_runs_nothing_further",)),
     Gate("4", "the lines shown for a file equal the reference of D§5.6: tracked, untracked and deleted files",
@@ -116,10 +104,11 @@ TABLE: tuple[Gate, ...] = (
          (f"{DIFF}test_touched_first_others_second", f"{DIFF}test_subagent_paths_included",
           f"{DIFF}test_worktree_subagent_paths_excluded", f"{DIFF}test_union_over_the_row_s_conversations",
           f"{DIFF}test_row_counts_are_first_group_sums")),
-    Gate("13", "an outside command that changes the shared view, and `keys`, are refused inside the quiet period "
+    Gate("13", "an outside command that changes the shared view is refused inside the quiet period "
          "and accepted after it; reads never are", "automated",
-         (f"{QUIET}test_view_commands_and_keys_refused_inside", f"{QUIET}test_accepted_after",
-          f"{QUIET}test_reads_never_refused")),
+         (f"{QUIET}test_view_commands_refused_inside", f"{QUIET}test_accepted_after",
+          f"{QUIET}test_reads_never_refused"),
+         renamed=((f"{QUIET}test_view_commands_and_keys_refused_inside", (f"{QUIET}test_view_commands_refused_inside",)),)),
     Gate("14", "goal 9: a palette file missing a colour is refused with the colour named; a VS Code theme and a "
          "terminal profile each yield a valid palette; a role colour that fails a limit takes the text colour; a "
          "profile with no stored colours is listed as not importable", "automated",
@@ -129,8 +118,7 @@ TABLE: tuple[Gate, ...] = (
           "tests/unit/model/test_palette_import.py::test_terminal_profile_yields_palette",
           "tests/unit/model/test_palette_import.py::test_profile_without_colours_not_importable")),
     Gate("15", "goal 8, for real: a Claude Code session in its usual permission mode lists the commands, selects a "
-         "session, reads its diff, starts a session, is refused `keys` with the switch off, and types one line "
-         "with it on", "real session",
+         "session, reads its diff, and is refused a start", "real session",
          state="not run: no test exists for it; the client's path is proven on fakes only (gate 10, client)."),
     Gate("16", "goal 10: folding then unfolding gives back the same wings and the same open file; what was opened "
          "while folded is what the next fold remembers; a start restores what was left", "automated",

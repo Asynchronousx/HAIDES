@@ -1,11 +1,11 @@
 """The session rows' menu, its entries and its acts (the person: «a basic menu with new, rename, archive/delete or
 history that opens the respective functionalities»), in headless Chrome at 1440×900 on the fake app with the scene
 `waits`, every command the page sends recorded with its arguments. A right press on a session row opens «Pin» ·
-«Rename» · «Remove» ‖ «New session in waits» · «History» (its start: `test_start_here.py`; the ground's menu and its
+«Rename» · «Hide» ‖ «New session in waits» · «History» (its start: `test_start_here.py`; the ground's menu and its
 «New session», which opens the panel: `test_sessions_menu_targets.py`); a right press opens and selects no session.
 «History» opens its panel (History open already stays open); «Rename» opens the
-row's field, ↵ sends one `rename`, Esc none, the edit mode left as it was; «Remove» pressed once sends nothing and
-reads «again to remove · esc» in a box of the same size, pressed again sends one `hide` of that row; Esc after the
+row's field, ↵ sends one `rename`, Esc none, the edit mode left as it was; «Hide» pressed once sends nothing and
+reads «again to hide · esc cancel» in a box of the same size, pressed again sends one `hide` of that row; Esc after the
 first press removes nothing and a new menu starts un-armed; a row that leaves the list while armed closes the menu.
 No menu on a row's trash nor on an open rename field; the row keeps its band while its menu is open, across a push
 that redraws the list. No session is started.
@@ -81,19 +81,19 @@ async def targets(person) -> dict:
 
 
 async def remove(person) -> dict:
-    """«Remove» twice on FLIP; once then Esc on LONG; LONG's menu again starts un-armed."""
+    """«Hide» twice on FLIP; once then Esc on LONG; LONG's menu again starts un-armed."""
     page, seen = person.page, {}                                             # the page; per step
     await to_list(page); await press(person, row(FLIP)); before = await page.eval(BOX)  # the box un-armed
-    await choose(person, "Remove")                                           # the first press
+    await choose(person, "Hide")                                           # the first press
     seen["first"] = {"menu": await page.eval(MENU), "sent": await sent(page), "same": await page.eval(BOX) == before}
     await person.shot("sessions-menu-02-armed")
     await choose(person, AGAIN)                                              # the second
     seen["second"] = {"menu": await page.eval(MENU), "sent": await sent(page, 1.0)}
     seen["listed"] = await until(page, f"!{KEYS}.includes({json.dumps(FLIP)}) && {KEYS}", 5)  # gone
-    await press(person, row(LONG)); await choose(person, "Remove"); await esc(person)  # armed, then Esc
+    await press(person, row(LONG)); await choose(person, "Hide"); await esc(person)  # armed, then Esc
     seen["esc"] = await sent(page)                                           # nothing removed
     seen["reopened"] = await press(person, row(LONG))                        # un-armed
-    await choose(person, "Remove")                                           # a first press again
+    await choose(person, "Hide")                                           # a first press again
     seen["again"] = {"menu": await page.eval(MENU), "sent": await sent(page)}  # nothing sent
     await esc(person)                                                        # closed
     return seen
@@ -106,7 +106,7 @@ async def band(person) -> dict:
     await command(page, "stop", {"session": BUSY})                           # a row's state changes: the list redrawn
     await until(page, f"window.__ade.state().rows.find((r) => r.key === {json.dumps(BUSY)}).state !== 'working'", 8)
     await settle(0.4); seen["redrawn"] = [await page.eval(BANDED), await page.eval(MENU)]
-    await choose(person, "Remove"); await page.eval("window.__args.splice(0)")  # armed; the record emptied
+    await choose(person, "Hide"); await page.eval("window.__args.splice(0)")  # armed; the record emptied
     await command(page, "hide", {"session": SHORT})                          # the row leaves, by the check's own call
     seen["left"] = [await until(page, f"{MENU} === null && 'closed'", 5), await page.eval(BANDED)]
     seen["left_sent"] = await sent(page, 1.0)                                # the check's one call, nothing more
@@ -142,12 +142,12 @@ def test_the_menu_of_each_target_and_each_act(tmp_path, request):
     assert t["trash"] is None and t["trash_sent"] == [], t
     assert t["field"] == [None, True] and t["field_sent"] == [], t
     # Catches: a first press that sends or closes; a box that changes size; a second that sends twice or another row.
-    assert m["first"] == {"menu": ["Pin", "Rename", AGAIN, "|", "New session in waits", "History"], "sent": [], "same": True}, m
+    assert m["first"] == {"menu": ["Pin", "Rename", *ROW_MENU[2:4], AGAIN, "|", "New session in waits", "History"], "sent": [], "same": True}, m
     assert m["second"] == {"menu": None, "sent": [["hide", {"session": FLIP}]]}, m
     assert FLIP not in m["listed"], m
     # Catches: Esc after the first press removing; a pending press surviving its menu.
     assert m["esc"] == [] and m["reopened"] == ROW_MENU, m
-    assert m["again"] == {"menu": ["Pin", "Rename", AGAIN, "|", "New session in waits", "History"], "sent": []}, m
+    assert m["again"] == {"menu": ["Pin", "Rename", *ROW_MENU[2:4], AGAIN, "|", "New session in waits", "History"], "sent": []}, m
     # Catches: the band lost while open, or lost when a push redraws the row; a menu left open on a row that left.
     assert b["open"] == [SHORT] and b["redrawn"] == [[SHORT], ROW_MENU], b
     assert b["left"] == ["closed", []] and b["left_sent"] == [["hide", {"session": SHORT}]], b

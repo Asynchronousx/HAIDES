@@ -5,9 +5,10 @@ Pure: every expected value is written out here.
 from dataclasses import replace                                              # a row placed
 
 from ade.model import fork                                                   # under test
+from ade.model.claude.entry import row_from_entry                            # a row, from an entry
 from ade.model.fork import JobFile                                           # a job file's answer
 from ade.model.record import HIDDEN, LOST, OPEN, Entry, Record               # the states, an entry, the record
-from ade.model.session import Row, row_from_entry                            # what a read gives
+from ade.model.session import Row                                            # what a read gives
 
 T, MONO = 1794508000000, 500.0                                               # a made-up start (ms); the monotonic clock
 HERE, THERE = "/home/user/project-1", "/home/user/project-2"                 # two folders

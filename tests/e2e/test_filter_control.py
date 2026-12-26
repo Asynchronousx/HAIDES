@@ -97,6 +97,7 @@ async def checks(person, _app) -> dict:
     await command(page, "widths", {"bar": 360}); await settle(1.0)           # the bar at 360 px
     seen["head_360"] = await page.eval(HEAD)
     await command(page, "widths", {"bar": 240}); await settle(1.0)           # the bar at its narrowest
+    seen["says_240"] = await page.eval("document.querySelector('#sessions .filter-field').placeholder")  # what fits
     seen["narrow"] = await page.eval(FITS)                                   # reported, not judged (the brief: a
     await person.shot("filter-control-02-narrow-head")                       # head that no longer fits is said)
     return seen
@@ -114,6 +115,8 @@ def test_the_filter_has_a_control_says_what_it_is_and_how_it_closes(tmp_path, re
     assert o["ctl"] == [*ctl, True] and o["line"] is True and o["focus"] == "field"
     assert o["placeholder"] == "Filter by name, folder or state" and o["esc"] is None and o["close"] is True
     assert o["rows"] == 1                                                    # `flips` holds FLIP alone
+    # Catches: words cut inside a letter in a narrow bar.
+    assert seen["says_240"] == "Filter by name"                              # the longest that fits there
     # Catches: a close (second press, Esc, `✕`) that leaves the line, the list narrowed, the control lit.
     for case in ("control_closed", "esc_closed", "x_closed"):                # each way out
         assert seen[case]["line"] is False and seen[case]["rows"] == 6 and seen[case]["ctl"] == [*ctl, False], case
@@ -127,7 +130,7 @@ def test_the_filter_has_a_control_says_what_it_is_and_how_it_closes(tmp_path, re
     # sessions need you and the filter's line is open (red before the words gave way).
     for case in ("head_closed", "head_open", "head_360"):                    # the default width; at 360 px
         h = seen[case]                                                       # as measured
-        assert h["arrow"] <= h["right"] + 0.5 and h["ctls"] == [24, 24, 24, 24, 24], case
-    # Catches: words cut where there is room: closed, the count and «n need you» stay whole; open, «n need you» does.
-    assert seen["head_closed"]["count"][1] is True and seen["head_closed"]["need"][1] is True
+        assert h["arrow"] <= h["right"] + 0.5 and h["ctls"] == [24, 24, 24, 24, 24, 24], case
+    # Catches: words cut where there is room: closed or open, «n need you» stays whole; the count goes as a whole.
+    assert (seen["head_closed"]["count"] or ["", True])[1] is True and seen["head_closed"]["need"][1] is True
     assert seen["head_open"]["need"][1] is True and seen["head_360"]["need"][1] is True

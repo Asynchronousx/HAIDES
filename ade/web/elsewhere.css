@@ -1,6 +1,6 @@
-/* The new-session panel's last section (`js/panel_elsewhere`): the
-   sessions that run outside the app. Rules for that section only; the shared classes (`rule`, `field-head`,
-   `list-more`) are panel.css's and style.css's. Linked last in index.html. */
+/* The new-session panel's last section (`js/panel_elsewhere`): the sessions that run outside the app; at the end, the
+   bar's line that offers them at a first start. Rules for those two only; the shared classes (`rule`, `field-head`,
+   `list-more`, `problem`) are panel.css's and style.css's. Linked last in index.html. */
 
 /* The section: a block at the column's width under the panel's last block; not drawn with no session elsewhere. */
 #panel .panel-elsewhere { flex: none; width: 100%; max-width: var(--column); }
@@ -42,15 +42,20 @@
   white-space: nowrap; color: var(--dim); }
 #panel .elsewhere-row .elsewhere-open { grid-column: 2; grid-row: 1 / span 2; color: var(--dim); white-space: nowrap; }
 
-/* The pointer over a row: the raised ground, nothing else. The highlighted row: as the selected session is drawn
-   (style.css `.row.selected`): the raised ground and the 2 px marker in the text colour at its left. */
-#panel .elsewhere-row:hover { background: var(--raised); }
-#panel .elsewhere-row.chosen { background: var(--raised); box-shadow: inset 2px 0 0 var(--text); }
-
-/* With «Coloured labels» on, the selected session is an inverse block (style.css): so is the highlighted row. */
-:root[data-colours="coloured"] #panel .elsewhere-row.chosen { background: var(--text); box-shadow: none; }
-:root[data-colours="coloured"] #panel .elsewhere-row.chosen * { color: var(--ground); }
-
 /* The Sessions section with no own session: one dim line where the rows would be. */
 #sessions .empty-own { padding: var(--s4) var(--s12); color: var(--dim); }
 #sessions .empty-own[hidden] { display: none; }
+
+/* The first start's offer (js/first_offer), where a CLI's trouble is said and laid out as it is (style.css's `.problem`),
+   but dim: it warns of nothing. The words, then the two answers in the text's colour, which stay together when the line
+   is too narrow for both. While no list is drawn it stands on the start card, in the two lines that a first start
+   leaves free, in the column of the actions' words. */
+:is(#sessions, .start-acts) .first-offer { color: var(--dim); }
+#sessions .first-offer { white-space: pre-wrap; }
+:is(#sessions, .start-acts) :is(.first-offer, .first-offer-answers)[hidden] { display: none; }
+:is(#sessions, .start-acts) .first-offer-answers { display: inline-flex; gap: var(--s28); white-space: nowrap; }
+:is(#sessions, .start-acts) .first-offer-answer { padding: 0; border: 0; background: none; color: var(--text);
+  font: inherit; cursor: pointer; }
+.start-acts .first-offer { grid-row: span 2; align-self: center; white-space: normal;
+  margin-left: calc(var(--s12) + var(--s20) + var(--s16)); }
+.start-acts .first-offer-words { display: block; }

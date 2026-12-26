@@ -9,11 +9,12 @@ source beside it; any other palette is imported (a palette file, a terminal prof
 from __future__ import annotations
 
 from dataclasses import dataclass, replace                                   # the palette, derived
-from typing import Mapping                                                   # a palette file
+from typing import Mapping, Sequence                                         # a palette file; the grounds
 
 from ade.model.ready_colour import ready_colour                              # the «ready» mark's green
 from ade.model.scale import measure_vars                                     # the measures in whole pixels
 from ade.model.settings import RADIUS_PX, Settings                           # font, size and corners join the colours
+from ade.model.waiting_colour import waiting_colour                          # the «waiting» mark's violet
 
 ANSI_NAMES = ("black", "red", "green", "yellow", "blue", "magenta", "cyan", "white", "bright_black", "bright_red",
               "bright_green", "bright_yellow", "bright_blue", "bright_magenta", "bright_cyan", "bright_white")
@@ -24,6 +25,9 @@ ROLES = ("ground", "raised", "line", "text", "dim", "cursor", "purple", "blue", 
          "diff_added", "diff_removed")                                       # everything the window draws with
 TEXT_ROLES = ("text", "dim", "purple", "blue", "green", "red", "yellow", "orange")  # used for text, outlines, labels
 MIN_CONTRAST = 4.5                                                           # a text role against what it sits on
+_MIN_DOT = 3.0                                                               # a resting dot, against what it sits on
+_QUIETER = 1.5                                                               # a working dot's contrast over it, at least
+_RESTING_FROM = 55                                                           # the least share of `dim` it is drawn with
 KINDS = ("dark", "light")                                                    # decides the `-ansi` theme of launches
 
 BUILTIN: Mapping[str, Mapping[str, object]] = {                              # palette files, in `from_file`'s format
@@ -62,31 +66,37 @@ BUILTIN: Mapping[str, Mapping[str, object]] = {                              # p
         "blue": "#2f5fb3", "magenta": "#6b4bb5", "cyan": "#0c8888", "white": "#c3cccc",
         "bright_black": "#5d6a6b", "bright_red": "#c9424f", "bright_green": "#4b9134", "bright_yellow": "#9a7a12",
         "bright_blue": "#4174cc", "bright_magenta": "#8463c9", "bright_cyan": "#109c9c", "bright_white": "#ffffff",
-        "roles": {"orange": "#a24f03", "accent": "#0c8888", "dim": "#5a5f5f"},  # the brand's orange on light; the flame; dim
+        "roles": {"orange": "#a24f03", "accent": "#0c8888", "dim": "#5a5f5f"},  # as above
     },
     # `dark`: VS Code's bundled Monokai theme (microsoft/vscode, extensions/theme-monokai/themes/
     # monokai-color-theme.json, MIT): `editor.background`, `editor.foreground`, `editorCursor.foreground` and the
-    # sixteen `terminal.ansi*`, exactly as the file writes them. Its `red` (#f92672, 3.93:1 on #272822) fails the
-    # contrast limit, and no red of the file reaches 4.5:1 (#f44747 is the best at 4.13). So the palette states the
-    # role `red`: its own bright red #f92672 moved toward its own text #f8f8f2, in sRGB, by the
-    # smallest step of 5% that reaches 4.5:1 on #272822: 15% gives #f94685 at 4.42, 20% gives #f9508c at 4.64
-    # (CIE76 52.8 from the orange #ee8450). The terminal's sixteen keep #f92672.
+    # sixteen `terminal.ansi*`, exactly as the file writes them. Two of its hues do not read at 4.5:1 on both the
+    # ground #272822 and `raised` #34342e, the selected row's ground. So the palette states the two roles: its own
+    # bright colour moved toward its own text #f8f8f2, in sRGB, by the smallest step of 5% that reads on the two.
+    # `red`: #f92672 is 3.93:1 and 3.31:1, and no red of the file reaches 4.5:1 (#f44747 is the best at 4.13); 30%
+    # gives #f96598 at 5.20 and 4.38, 35% gives #f9709f at 5.55 and 4.68 (CIE76 49.1 from the orange #ee8450).
+    # `purple`: #ae81ff is 5.23:1 and 4.40:1; 5% gives #b287fe at 5.51 and 4.65. The terminal's sixteen keep both.
     "dark": {
         "name": "dark", "kind": "dark", "ground": "#272822", "text": "#f8f8f2", "cursor": "#f8f8f0",
         "black": "#333333", "red": "#C4265E", "green": "#86B42B", "yellow": "#B3B42B",
         "blue": "#6A7EC8", "magenta": "#8C6BC8", "cyan": "#56ADBC", "white": "#e3e3dd",
         "bright_black": "#666666", "bright_red": "#f92672", "bright_green": "#A6E22E", "bright_yellow": "#e2e22e",
         "bright_blue": "#819aff", "bright_magenta": "#AE81FF", "bright_cyan": "#66D9EF", "bright_white": "#f8f8f2",
-        "roles": {"red": "#f9508c"},                                         # #f92672 20% toward #f8f8f2: 4.64:1
+        "roles": {"red": "#f9709f", "purple": "#b287fe"},  # to read on `raised` too
     },
     # `light`: made for ade, from no named theme: a neutral near-white ground, near-black text, plain hues dark
-    # enough to read on it (every text role at 4.5:1 or more; the red kept clear of the orange, ΔE 38).
+    # enough to read on it and on `raised` #ededed, the selected row's ground (every text role at 4.5:1 or more on the
+    # two). Three roles are stated, each what the rules give moved toward the text by the smallest step of 5% that
+    # reads on both: `orange` 10% (#ba5213 is 4.67:1 and 4.17:1, 5% gives 5.00 and 4.46, #ab4d14 is 5.29 and 4.72),
+    # `green` 5% (#1e7d32 is 4.99 and 4.45, #1e7831 is 5.31 and 4.74) and `dim` 5% (#6c6c6c is 5.03 and 4.49, #686868
+    # is 5.34 and 4.76). The red is kept clear of the orange, CIE76 36.3. The terminal's sixteen keep #1e7d32.
     "light": {
         "name": "light", "kind": "light", "ground": "#fafafa", "text": "#1f1f1f",
         "black": "#1f1f1f", "red": "#b0153a", "green": "#1e7d32", "yellow": "#7d6200",
         "blue": "#1f55c4", "magenta": "#8e2fa8", "cyan": "#0d7383", "white": "#c8c8c8",
         "bright_black": "#6e6e6e", "bright_red": "#d93025", "bright_green": "#2e9e44", "bright_yellow": "#9a7400",
         "bright_blue": "#3a72e0", "bright_magenta": "#b04ad0", "bright_cyan": "#1797a8", "bright_white": "#ffffff",
+        "roles": {"orange": "#ab4d14", "green": "#1e7831", "dim": "#686868"},  # to read on `raised` too
     },
 }
 
@@ -115,7 +125,9 @@ class Palette:
 
 _OWN = ("ground", "text", "cursor")                                          # the file's own fields, never a stated role
 _RAISED, _LINE, _TINT = 0.06, 0.20, 0.18                                     # how far ground moves toward text, or a hue
+_BAND = 0.08                                                                 # the accent in the ground, under a pointed row
 _DIM_STEPS = (0.40, 0.35, 0.30, 0.25, 0.20, 0.15, 0.10, 0.05)                # dim: text toward ground, as far as reads
+_HUE_STEPS = tuple(n / 20 for n in range(11))                                # a hue toward the text: 0, 5% … 50%
 _MIN_ORANGE_DELTA_E = 25.0                                                   # purple, blue at least this far from orange
 _FROM_ANSI = (("purple", "magenta"), ("blue", "blue"), ("green", "green"), ("red", "red"), ("yellow", "yellow"))
 _SYNTAX = (("syntax_keyword", "purple"), ("syntax_string", "green"), ("syntax_comment", "dim"),
@@ -228,6 +240,16 @@ def _dim(text: str, ground: str) -> str:
     return text                                                              # no step reads: the text itself
 
 
+def _legible(colour: str, text: str, grounds: Sequence[str], least: float = MIN_CONTRAST) -> str | None:
+    """`colour` moved toward `text` by the smallest of `_HUE_STEPS` that reads (at `least`) on every one of
+    `grounds`; None when none does: past half the way a colour is more the text's than its own."""
+    for step in _HUE_STEPS:                                                  # the colour as it is first
+        candidate = _mix(colour, text, step)                                 # toward the text
+        if all(contrast(candidate, ground) >= least for ground in grounds):  # reads on each
+            return candidate                                                 # this one
+    return None                                                              # no step reads
+
+
 def derive(palette: Palette) -> Palette:
     """Fill every role of `ROLES` the file did not state: raised ground, line and dim text from ground and text;
     purple, blue, green, red, yellow from the 16; orange as the midpoint, channel by channel in sRGB, of the
@@ -236,8 +258,9 @@ def derive(palette: Palette) -> Palette:
     Fixed rules: raised = ground 6% toward text; line = 20%; dim = text toward ground by the largest of 40%, 35%,
     … 5% that keeps 4.5:1. Each hue: the normal or bright terminal colour that stands out more on the ground
     (magenta for purple). Syntax: keyword purple, string green, comment dim, number cyan (as a hue), name blue.
-    Diff grounds: ground 18% toward green, toward red. The accent (the mark's lit square, never words): the normal or
-    bright cyan that stands out more on the ground. A stated role is kept, and roles derived from it follow."""
+    Diff grounds: ground 18% toward green, toward red. The accent (the mark's lit square; never words at rest, and
+    `_word_accent` under the pointer): the normal or bright cyan that stands out more on the ground. A stated role is
+    kept, and roles derived from it follow."""
     ansi, g, t = dict(zip(ANSI_NAMES, palette.ansi)), palette.ground, palette.text  # the file's colours
     roles = {"ground": g, "text": t, "cursor": palette.cursor, **palette.roles}  # its own fields, then stated roles
     base = {"raised": lambda: _mix(g, t, _RAISED), "line": lambda: _mix(g, t, _LINE), "dim": lambda: _dim(t, g),
@@ -262,21 +285,66 @@ def contrast(a: str, b: str) -> float:
 
 
 def apply_limits(palette: Palette) -> Palette:
-    """The two limits on a derived palette: a role of `TEXT_ROLES` below `MIN_CONTRAST` against the
-    ground, and a purple or blue too close to the orange, each take the text colour and are named in `failed`.
+    """The two limits on a derived palette, applied once to a palette read from its file.
 
-    «Too close» is a CIE76 distance below 25 from the orange as it stands after the first limit. A role failing
-    both is named once; `failed` is in `ROLES`'s order and keeps what an earlier call named. `text` itself below
-    the limit is named and stays as it is: nothing can replace it."""
+    The first: a role of `TEXT_ROLES` reads (`MIN_CONTRAST`) on the ground and on `raised`, the selected row's ground.
+    One that does not keeps its hue, moved toward the text by the smallest step that reads on both, half the way at
+    most; when no step reads on both, by the smallest that reads on the ground; when none does, it takes the text
+    colour. The second: a purple or blue too close to the orange (a CIE76 distance below 25 from the orange as it
+    stands after the first limit) takes the text colour.
+
+    `failed` names the roles that took the text colour and no other: a role that only moved is still its own. A role
+    failing both is named once; `failed` is in `ROLES`'s order and keeps what an earlier call named. `text` itself
+    below the limit is named and stays as it is: nothing can replace it."""
     palette = derive(palette)                                                # complete, whatever was given
     roles, failed = dict(palette.roles), set(palette.failed)                 # to change, and what already failed
-    for role in TEXT_ROLES:                                                  # limit 1: reads on its ground
-        if contrast(roles[role], palette.ground) < MIN_CONTRAST:             # below 4.5:1
-            roles[role], failed = palette.text, failed | {role}              # the text colour, named
+    both = (palette.ground, roles["raised"])                                 # a row at rest; the selected row
+    for role in TEXT_ROLES:                                                  # limit 1: reads where it is drawn
+        moved = _legible(roles[role], palette.text, both) or _legible(roles[role], palette.text, both[:1])
+        roles[role] = moved or palette.text                                  # its hue as far as it reads, or the text
+        failed = failed if moved else failed | {role}                        # the text colour, named
     for role in ("purple", "blue"):                                          # limit 2: never mistaken for «needs you»
         if role not in failed and _delta_e(roles[role], roles["orange"]) < _MIN_ORANGE_DELTA_E:  # too close
             roles[role], failed = palette.text, failed | {role}              # the text colour, named
     return replace(palette, roles=roles, failed=tuple(r for r in ROLES if r in failed))  # named in order
+
+
+def _word_accent(roles: Mapping[str, str]) -> str:
+    """The accent as a word takes it while the pointer is on it: the accent itself where it reads (`MIN_CONTRAST`) on
+    every ground a pressed word stands on, the page's, the band of the row under the pointer and the raised one of a
+    menu's line, else moved toward the text by the smallest step that does; the text's colour when none does. A drawing
+    and a line keep the accent: they need less than a word."""
+    band = _mix(roles["ground"], roles["accent"], _BAND)                     # accent.css's `--row-hover`
+    grounds = (roles["ground"], band, roles["raised"])                       # at rest, in a list, in a menu
+    return (_legible(roles["accent"], roles["text"], grounds)                # by measure, for any palette
+            or _legible(roles["accent"], roles["text"], grounds[:1]) or roles["text"])  # or on the page's ground alone
+
+
+def _resting(roles: Mapping[str, str]) -> int:
+    """The share of `dim`, in percent, that a resting dot is drawn with: the smallest from `_RESTING_FROM` up that reads
+    at `_MIN_DOT` on the ground and on `raised`, but never so much that a working dot (the accent, whole) has less than
+    `_QUIETER` times its contrast on either. Where the two cannot both hold the dot stays quiet: a resting dot as
+    strong as a working one hides which sessions work."""
+    grounds = (roles["ground"], roles["raised"])                             # a row at rest; the selected row
+    working = [contrast(roles["accent"], ground) for ground in grounds]      # the dot it must stay quieter than
+
+    def at(share: int) -> list[float]:
+        """The contrast of `dim` at `share` percent over each ground."""
+        return [contrast(_mix(ground, roles["dim"], share / 100), ground) for ground in grounds]  # as it is drawn
+
+    for share in range(_RESTING_FROM, 100):                                  # a hundredth at a time
+        if min(at(share)) >= _MIN_DOT or any(w < _QUIETER * r for w, r in zip(working, at(share + 1))):
+            return share                                                     # it reads, or any more is too strong
+    return 100                                                               # `dim` whole
+
+
+def _waiting(roles: Mapping[str, str]) -> str:
+    """The «waiting» violet (`model.waiting_colour`): on a dark ground it reads at `_MIN_DOT` wherever its row stands, at
+    rest, selected or under the pointer."""
+    ground = roles["ground"]
+    grounds = (ground, roles["raised"], _mix(ground, roles["accent"], _BAND))  # accent.css's `--row-hover`, the last
+    return waiting_colour(roles["purple"], contrast(ground, "#ffffff") > contrast(ground, "#000000"),
+                          lambda colour: min(contrast(colour, one) for one in grounds) >= _MIN_DOT)
 
 
 def ansi_theme(palette: Palette) -> dict[str, str]:
@@ -296,7 +364,10 @@ def _css_family(family: str) -> str:
 
 def style_vars(palette: Palette, settings: Settings) -> dict[str, str]:
     """Every style variable the page takes: one `--<role>` per role (a `_` written `-`), `--ready` (the «ready» mark's
-    green, `model.ready_colour`, from the roles `green` and `accent`: a value, not a role), `--font`, `--size`,
+    green, `model.ready_colour`, from the roles `green` and `accent`: a value, not a role), `--waiting` (the
+    «waiting» mark's violet, `model.waiting_colour`: a value too), `--resting` (a resting
+    dot's share of `dim`, in percent: a value too, from `dim`, the accent and the two grounds), `--accent-word` (the
+    accent as a word under the pointer takes it: a value, from the accent, the text and the ground), `--font`, `--size`,
     `--radius` (`0px` for square corners, `model.settings.RADIUS_PX` for round), `--zoom`, the zoom's factor as a
     plain number (`1.5`: the text's size takes it, and `js/layout` the kept widths), and every measure of `model.scale.measure_vars` in whole
     pixels with the line's height (no sheet multiplies a length by the zoom). The page sets them and
@@ -307,6 +378,9 @@ def style_vars(palette: Palette, settings: Settings) -> dict[str, str]:
     roles = derive(palette).roles                                            # every role
     out = {f"--{role.replace('_', '-')}": roles[role] for role in ROLES}     # `--syntax-keyword`, `--diff-added`
     out["--ready"] = ready_colour(roles["green"], roles["accent"])           # the «ready» mark's green, computed here
+    out["--waiting"] = _waiting(roles)                                       # the «waiting» mark's violet, the same
+    out["--resting"] = f"{_resting(roles)}%"                                 # a resting dot's share of `dim`, the same
+    out["--accent-word"] = _word_accent(roles)                               # a word under the pointer, the same
     out["--font"] = _css_family(settings.font)                               # the family, then monospace
     out["--size"] = f"{settings.size}px"                                     # the font size
     out["--radius"] = f"{RADIUS_PX}px" if settings.corners == "round" else "0px"  # one radius for every box

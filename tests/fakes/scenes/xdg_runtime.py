@@ -1,14 +1,13 @@
 """The scene `xdg_runtime` (`--scene xdg_runtime`): the backend's runtime folder (its control file and
-its claim, `ade.lock`) is `$XDG_RUNTIME_DIR/haides` of the fake app's own environment, as the real app's is, so that two
-fake apps, or a fake app and `ade` run in a test's process, meet in the one folder the test chose. Every other folder
-stays under the app's own root; the test gives the child its environment, never its own as it is."""
+its claim, `ade.lock`) is the real app's for the fake app's own environment (`$XDG_RUNTIME_DIR/haides` on the first
+host), so that two fake apps, or a fake app and `ade` run in a test's process, meet in the one folder the test chose.
+Every other folder stays under the app's own root; the test gives the child its environment, never its own as it is."""
 from __future__ import annotations
 
-import os                                                                    # the child's own environment
 from dataclasses import replace                                              # the folders, one changed
 from pathlib import Path                                                     # the app's folder
 
-from ade.adapters import hosted                                              # the host's reader of the folders
+from ade.adapters import hosted                                              # the real app's folders, on this host
 from ade.adapters.control_file import ControlFile                            # the real adapter, over that folder
 
 
@@ -29,6 +28,6 @@ class _Runtime:
 
 
 def prepare(adapters, root: Path) -> None:
-    """The environment and the control file's adapter over the runtime folder the host reads."""
-    env = _Runtime(adapters.env, hosted.env(os.environ).app_dirs().runtime)  # as the host reads it
+    """The environment and the control file's adapter over the real app's runtime folder."""
+    env = _Runtime(adapters.env, hosted.env().app_dirs().runtime)            # from this process's own environment
     adapters.env, adapters.control = env, ControlFile(env)                   # the claim reads `adapters.env`

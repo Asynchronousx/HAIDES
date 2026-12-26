@@ -13,15 +13,16 @@ def test_starting_values_of_the_plan():
     assert settings.HIDDEN_FOLDERS == (".git", "node_modules", ".venv", "__pycache__", ".claude/worktrees")
     assert (settings.FONT_SIZE_MIN, settings.FONT_SIZE_MAX, settings.RADIUS_PX) == (9, 24, 6)
     assert (settings.FILE_TAKES_CENTRE_PX, settings.BAR_HIDDEN_PX, settings.CODE_LIFETIME_S) == (1100, 700, 10.0)
-    assert (settings.KEYS_MINUTES, settings.QUIET_SECONDS) == (60, 5.0)      # the keys' minutes, the quiet period
+    assert settings.QUIET_SECONDS == 5.0                                     # the quiet period
 
 
 def test_defaults_and_person_only():
-    """Corners are round by default; eight settings are a person's alone."""
+    """Corners are round by default; ten settings are a person's alone."""
     assert settings.DEFAULTS.corners == "square" and settings.CORNERS == ("square", "round")
     assert settings.DEFAULTS.cap is None                                     # no cap, as in Claude Code
-    assert settings.PERSON_ONLY == frozenset({"cap", "quiet_seconds", "keys_minutes", "notify", "key_menu", "updates", "sound",
-                                              "start"})
+    assert settings.PERSON_ONLY == frozenset({"cap", "quiet_seconds", "notify", "quick_commands", "updates", "sound",
+                                              "start", "sessions", "cli_icon", "by_cli", "control"})
+    assert settings.DEFAULTS.control == "off" and settings.CONTROL == ("off", "on", "any")  # nobody may, until the person says so
 
 
 def test_launch_settings_are_in_place_with_an_ansi_theme():
@@ -30,10 +31,17 @@ def test_launch_settings_are_in_place_with_an_ansi_theme():
     assert settings.LAUNCH_SETTINGS["light"] == {"worktree": {"bgIsolation": "none"}, "theme": "light-ansi"}
 
 
-def test_a_fresh_start_is_the_session_alone_with_the_switch_off():
-    """No wing, no file, nothing selected; the keys switch off and nothing from outside."""
+def test_a_session_that_is_to_have_a_worktree_is_told_so_and_no_other_is():
+    # Catches: a value changed for the next session as well: they share one table.
+    assert settings.launch_settings("light", True) == {"worktree": {"bgIsolation": "worktree"}, "theme": "light-ansi"}
+    assert settings.launch_settings("light", False) == settings.LAUNCH_SETTINGS["light"]
+    assert settings.LAUNCH_SETTINGS["light"]["worktree"] == {"bgIsolation": "none"}
+
+
+def test_a_fresh_start_is_the_session_alone():
+    """No wing, no file, nothing selected; nothing from outside."""
     assert View().wings == frozenset() and View().file is None and View().selected is None
-    assert Driving().keys_until is None and Driving().outside is None and Driving().input_since_attach is False
+    assert Driving().outside is None
 
 
 def test_spec_info_and_answers():

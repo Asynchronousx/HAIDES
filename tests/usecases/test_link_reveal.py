@@ -139,11 +139,37 @@ def test_the_root_and_what_lies_under_it_are_never_underlined():
     assert run(links.would_open("/run")) is None and run(links.would_open("/")) is None
 
 
+def test_the_window_that_asks_shows_a_path_itself_where_a_file_manager_stays_behind():
+    """`behind`, the third host's desktop: the path chosen and checked as ever, and handed to the app's own window with
+    nothing shown here. Would catch: Explorer behind the app; the window of another host asked for nothing; a path the
+    checks refuse handed on; a page in a browser left with no file manager at all."""
+    _rig, links, files = reveal_rig("src/app.py")
+    files.there.add(OUT)                                                     # one outside the checkout, there
+    inside = {"shown": "item", "target": "src/app.py", "problem": None}      # shown by the backend
+    assert run(links.reveal_clicked("src/app.py", window=True)) == inside    # the first host: whoever asks
+    files.behind = True                                                      # the third one's desktop
+    assert run(links.reveal_clicked("src/app.py")) == inside                 # a browser asks: as without a window
+    files.revealed.clear()                                                   # from here
+    own = {"shown": "window", "problem": None}                               # the window's to show
+    assert run(links.reveal_clicked("src/app.py", window=True)) == {
+        **own, "target": "src/app.py", "path": f"{ROOT}/src/app.py"}
+    assert run(links.reveal_clicked(OUT, window=True)) == {**own, "target": OUT, "path": OUT}
+    with pytest.raises(ValueError, match="No such file or directory"):       # not there: refused before any window
+        run(links.reveal_clicked("/home/user/gone.md", window=True))
+    files.answer = FileManagerError("made up: on another computer")          # the adapter's own refusal
+    assert run(links.reveal_clicked("src/app.py", window=True)) == {"shown": None, "target": "src/app.py", "problem": {
+        "kind": "file-manager", "message": "made up: on another computer", "raw": None}}
+    assert files.revealed == []                                              # nothing was shown from here
+
+
 def test_reveal_link_is_one_command_with_one_text_argument(tmp_path):
-    """Declared beside `open-link` with the same kind and argument, and one call of the use case through the table.
-    Would catch: the command left out of the table, an argument of its own, or a handler that decides by itself."""
+    """Declared beside `open-link` with the same kind and argument, and one call of the use case through the table; who
+    asks is its other one. Would catch: the command left out of the table, an argument of its own, or a handler that
+    decides by itself."""
     specs = {spec.name: spec for spec in SPECS}                              # the family's commands
-    assert (specs["reveal-link"].kind, specs["reveal-link"].args) == (specs["open-link"].kind, specs["open-link"].args)
+    text, window, session = specs["reveal-link"].args                        # what was clicked; who asks; whose window
+    assert (specs["reveal-link"].kind, (text, session)) == (specs["open-link"].kind, specs["open-link"].args)
+    assert (window.name, window.type, window.required) == ("window", "bool", False)
     assert STAGE["reveal-link"] == STAGE["open-link"]                        # the same build label
     rig = Rig(tmp_path)                                                      # the real wiring
     refused = asyncio.run(rig.table.call("reveal-link", {"text": "two words"}, PAGE_CALLER))

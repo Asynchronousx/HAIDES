@@ -1,17 +1,15 @@
-"""A row under the pointer stands on a band: in the left bar's three lists (a session, a line of the Files tree, a
-page of Artifacts) the row under the pointer stands on one flat petrol band across the whole bar (the accent mixed into
-the ground, 8%), and nothing else changes. On the fake app with the scene `whole` at 1440×900, the guide's row
-attached, `docs` unfolded, `README.md` open and the first page of Artifacts pressed; no session is started.
+"""A row under the pointer stands on a band: in the left bar's two lists (a session, a line of the Files tree)
+the row under the pointer stands on one flat petrol band across the whole bar (the accent mixed into
+the ground, 8%); its name and its sign answer by the one rule (test_pointer_rule). On the fake app with the scene
+`whole` at 1440×900, the guide's row attached, `docs` unfolded, `README.md` open; no session is started.
 
-1. The bar shown, then a peek of it: for a session, a folder's line, a nested line and a page that are neither
+1. The bar shown, then a peek of it: for a session, a folder's line and a nested line that are neither
    selected nor open, from one picture of the page, the pixels 2 px inside the bar's two edges at the row's middle
    are the band's colour (±2 a channel) and the same two a row above and a row below are the ground; no box of the
-   bar moved (its rows, lists and heads, and the bar); the row's words keep their colours. The selected session's
-   row, the open file's row and the page last pressed: no band, no change. The pointer gone: no band. The accent's
-   count is the same with the pointer on a session or a line; a peek's rows stand where the bar's do.
+   bar moved (its rows, lists and heads, and the bar); of its words the name alone changes. The selected session's
+   row and the open file's row: no band, no change. The pointer gone: no band. A peek's rows stand where the bar's do.
 2. The four built-in palettes: the band 1.10:1 or more on the ground, never stronger than the raised ground by more
-   than 0.03, and every colour of a row's words 4.5:1 or more on it (or its own on the ground), but for the ones
-   `SHORT` names, which read on it as on the selected row's raised ground.
+   than 0.03, and every colour of a row's words 4.5:1 or more on it.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_row_hover.py
 """
@@ -30,16 +28,15 @@ from tests.e2e.test_window import frames, until                              # t
 
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
 ROWS = {"session": '#sessions .row[data-key="0000000a"]', "dir": '#files .tree-line[data-path="docs"]',
-        "nested": '#files .tree-line[data-path="docs/style.md"]', "page": "#artifacts .page:not(.open-row)"}
-KEPT = {"selected": "#sessions .row.selected", "open": "#files .tree-line.open-row",
-        "pressed": "#artifacts .page.open-row"}                              # rows with their own look
+        "nested": '#files .tree-line[data-path="docs/style.md"]'}
+KEPT = {"selected": "#sessions .row.selected", "open": "#files .tree-line.open-row"}  # rows with their own look
 SPOT = """(sel => { const r = document.querySelector(sel).getBoundingClientRect(),
   b = document.getElementById('bar').getBoundingClientRect(), mid = r.top + r.height / 2;
   const y = Math.round(mid), h = Math.round(r.height), xs = [Math.floor(b.left) + 2, Math.ceil(b.right) - 3];
   return {at: [r.left + r.width / 2, mid], x: [r.left, r.right], rest: [b.left + 4, mid],
     points: [y, y - h, y + h].flatMap((v) => xs.map((x) => [x, v]))}; })"""  # a row: its middle, edges, neighbours
 BOXES = """(() => [...document.querySelectorAll('#bar, #bar .section-head, #bar .list-body, #sessions .row, '
-  + '#files .tree-line, #artifacts .page')].map((e) => e.getBoundingClientRect())
+  + '#files .tree-line')].map((e) => e.getBoundingClientRect())
   .map((r) => [r.left, r.top, r.width, r.height]))()"""                     # every box of the bar
 LOOK = """(sel => { const e = document.querySelector(sel), c = getComputedStyle(e);
   const said = (n) => [...n.childNodes].some((t) => t.nodeType === 3 && t.textContent.trim());
@@ -53,7 +50,6 @@ VARS = "(() => window.__ade.state().settings.vars)()"                        # t
 AWAY = (900, 600)                                                            # over the centre, off every list
 PALETTES = ("haides", "haides-light", "dark", "light")                       # the built-in four
 WORDS = ("--text", "--dim", "--orange", "--green", "--red", "--yellow")      # the colours of a row's words
-SHORT = {"dark": ["--red"], "light": ["--green", "--orange"]}                # where (c) cannot hold with a band seen
 
 
 def channels(css: str) -> "list[int]":
@@ -112,7 +108,7 @@ async def rows(page, rest=None) -> dict:
 
 
 async def ready(page) -> None:
-    """The guide attached, the bar shown for real, `docs` unfolded, `README.md` open, the first page pressed."""
+    """The guide attached, the bar shown for real, `docs` unfolded, `README.md` open."""
     await attach_guide(page)                                                 # the guide's terminal
     await command(page, "wing", {"wing": "bar", "shown": True})              # the bar shown
     await until(page, f"{IN_FLOW}('bar')")                                   # in the grid
@@ -120,8 +116,6 @@ async def ready(page) -> None:
     await until(page, "!!document.querySelector('#files .tree-line[data-path=\"docs/style.md\"]')")  # unfolded
     await page.eval("(document.querySelector('#files .tree-line[data-path=\"README.md\"]').click(), 1)")
     await until(page, "!!document.querySelector('#files .tree-line.open-row')")  # the open file's row
-    await page.eval("(document.querySelector('#artifacts .page').click(), 1)")  # the first page pressed
-    await until(page, "!!document.querySelector('#artifacts .page.open-row')")  # the page last pressed
     await move(page, *AWAY); await asyncio.sleep(0.4)                        # off the lists
 
 
@@ -135,8 +129,11 @@ def judge(seen: dict, ground: list, where: str) -> None:
         assert all(near(px, band) for px in on["px"][:2]), (where, key, on["px"], band)
         assert all(near(px, ground) for px in on["px"][2:]), (where, key, on["px"], ground)
         assert all(near(px, ground) for px in rest["px"][:2]), (where, key, rest["px"])  # none at rest
-        # Catches: a band that moves a box (a padding, a border, a margin) or changes the row's words.
-        assert on["boxes"] == rest["boxes"] and on["look"]["words"] == rest["look"]["words"], (where, key)
+        # Catches: a band that moves a box (a padding, a border, a margin).
+        assert on["boxes"] == rest["boxes"], (where, key)
+        # Catches: more lit than the name (its folder, its state, its mark), or nothing.
+        lit = [now for was, now in zip(rest["look"]["words"], on["look"]["words"]) if was != now]
+        assert len(lit) == 1 and len(on["look"]["words"]) == len(rest["look"]["words"]), (where, key, lit)
     for key in KEPT:                                                         # the rows with their own look
         # Catches: the band drawn over the selection's own look (two marks on one row).
         assert seen[key]["on"]["px"] == seen[key]["rest"]["px"], (where, key)
@@ -150,7 +147,7 @@ def test_the_row_under_the_pointer_stands_on_one_band_across_the_bar(tmp_path):
     async def body():
         async with window(tmp_path) as person:                               # scene `whole`
             page = person.page                                               # page 1
-            await ready(page)                                                # the bar, a file open, a page pressed
+            await ready(page)                                                # the bar, a file open
             ground = rgb((await page.eval(VARS))["--ground"])                # the ground's bytes
             shown = await rows(page, AWAY)                                   # the bar shown
             await command(page, "wing", {"wing": "bar", "shown": False})     # the bar not shown
@@ -162,8 +159,8 @@ def test_the_row_under_the_pointer_stands_on_one_band_across_the_bar(tmp_path):
     print(json.dumps({"ground": ground, "shown": shown, "peek": peek}))      # every value, before any is judged
     judge(shown, ground, "shown"); judge(peek, ground, "peek")               # the band, both ways
     for key in ("session", "dir", "nested"):                                 # a session and the lines
-        # Catches: the tone counted as the accent (the count of the accent's places changed by a row).
-        assert shown[key]["on"]["accent"] == shown[key]["rest"]["accent"], key
+        # Catches: the band's tone counted as the accent: its name is one more place, and so is a sign beside it.
+        assert 1 <= len(shown[key]["on"]["accent"]) - len(shown[key]["rest"]["accent"]) <= 2, key
     for key in ROWS:                                                         # each row
         # Catches: a peek's widened list that moves its rows off where the bar shown has them.
         assert peek[key]["spot"]["x"] == shown[key]["spot"]["x"], key
@@ -197,7 +194,7 @@ def test_the_band_is_seen_quieter_than_the_selection_and_keeps_the_words_legible
         words = {k: [contrast(v[k], v["--ground"]), contrast(v[k], band), contrast(v[k], v["--raised"])] for k in WORDS}
         numbers[name] = {"band": band, "a": contrast(band, v["--ground"]), "px": got["px"], "words": words,
                          "raised": contrast(v["--raised"], v["--ground"]),  # (a); (b)'s bound
-                         "short": sorted(k for k, (g, b, _) in words.items() if b < min(4.5, g))}  # (c) not held
+                         "short": sorted(k for k, (_g, b, _r) in words.items() if b < 4.5)}  # (c) not held
     print(json.dumps(numbers))                                               # every number, before any is judged
     for name, n in numbers.items():                                          # each palette
         # Catches: a tone off the accent's 8%, or a band the picture does not show at the bar's edges.
@@ -205,7 +202,5 @@ def test_the_band_is_seen_quieter_than_the_selection_and_keeps_the_words_legible
         assert all(near(px, seen[name]["band"]) for px in n["px"]), (name, n["px"])
         # Catches: a band too faint to see (a), or one stronger than the selection's raised ground (b).
         assert n["a"] >= 1.10 and n["a"] <= n["raised"] + 0.03, (name, n["a"], n["raised"])
-        # Catches: a word made hard to read by the band (c), beyond the two palettes where a band that is seen
-        # cannot hold it; there the colour reads on the band as on the selected row's raised ground.
-        assert n["short"] == SHORT.get(name, []), (name, n["short"])
-        assert all(n["words"][k][1] >= n["words"][k][2] - 0.02 for k in n["short"]), (name, n["words"])
+        # Catches: a word made hard to read by the band (c), in any of the four.
+        assert n["short"] == [], (name, n["words"])

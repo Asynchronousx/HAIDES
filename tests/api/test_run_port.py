@@ -13,14 +13,15 @@ import signal                                                                # t
 import socket                                                                # a port the test holds
 
 from ade import launcher                                                     # under test
+from ade.adapters import host                                                # the host, named
 from ade.adapters.control_file import FILE_NAME                              # the control file's name
 from ade.model.settings import APP_PORT                                      # the fixed port, never bound here
 from tests.fakes.app import fake_adapters                                    # a fake for every adapter
 from tests.fakes.env import FakeEnv                                          # folders under the test's own
 
-REAL = ("Clock", "Env", "Log", "Browser", "FileManager", "ClaudeCli", "SettingsStore", "TranscriptReader",
-        "GitReader", "FsReader", "FsWatch", "Highlighter", "FontLister", "TerminalProfiles", "ControlFile", "AttachClients",
-        "SeenStore", "FolderDialog", "ProcessEnd", "DefaultApp")             # every adapter `real_adapters` builds
+REAL = ("Clock", "Log", "ClaudeCli", "SettingsStore", "TranscriptReader", "GitReader", "FsWatch", "Highlighter",
+        "TerminalProfiles", "ControlFile", "SeenStore", "FolderDialog")      # every adapter `real_adapters` builds itself
+HOSTED = ("Browser", "FileManager", "FsReader", "FontLister", "AttachClients", "ProcessEnd", "DefaultApp")  # by the table
 
 
 def free_port() -> int:
@@ -74,10 +75,25 @@ def test_a_taken_port_gives_another_said_once_in_the_log(tmp_path, monkeypatch):
     assert "address already in use" in seen["log"][0][1]["error"].lower(), seen["log"]  # and why
 
 
+def test_a_window_that_cannot_be_opened_ends_the_start_in_words(tmp_path, capfd):
+    # Catches: a Python traceback after the sentence that said why (what a person reads last then is «BrowserError»), an
+    # end that leaves the control file or the sessions' poll behind, or one that a script takes for a clean one.
+    adapters = fake_adapters(tmp_path)                                       # one fake per adapter
+    adapters.browser.unavailable = True                                      # no browser on this machine
+    backend = launcher.build(adapters)                                       # the real wiring
+    code, said = launcher.run(backend), capfd.readouterr()                   # its whole life
+    assert code == 1 and "its window could not be opened: no browser could be started" in said.out, (code, said.out)
+    assert "Traceback" not in said.err + said.out and "BrowserError" not in said.err + said.out, said.err  # words alone
+    assert not (adapters.env.app_dirs().runtime / FILE_NAME).exists()        # nobody is sent to it
+
+
 def test_the_real_app_asks_for_the_fixed_port_and_the_fakes_for_any(tmp_path, monkeypatch):
     # Catches: the fixed port asked by the fake app (every browser test would bind it), or not asked by the real one.
+    monkeypatch.setattr(host, "host", lambda: host.LINUX)                    # whose classes are stood in for below
     for name in REAL:                                                        # nothing real is built or read
         monkeypatch.setattr(launcher, name, lambda *args, **kwargs: None)    # a stand-in for each
+    for name in HOSTED:                                                      # nor what the host's table gives
+        monkeypatch.setattr(launcher.hosted, name, lambda *args, **kwargs: None)  # a stand-in for each
     monkeypatch.setattr(launcher.hosted, "env", lambda: FakeEnv(tmp_path))   # a made-up home for the file manager
     assert launcher.real_adapters().port == APP_PORT                         # the person's app: one address
     assert fake_adapters(tmp_path).port == 0                                 # the fake app's: any free port

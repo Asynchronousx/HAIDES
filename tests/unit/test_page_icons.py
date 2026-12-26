@@ -1,10 +1,13 @@
-"""The page's icons come from one family, Lucide 1.88.0, under its licence carried whole, read in the page's modules
-(never run): T1 `js/lucide`'s first comment holds Lucide's licence whole (its ISC part, the list of the icons derived
-from Feather, the MIT part); T2 no page module draws on the old sixteen-unit grid but the mark (`js/mark`); T3 no
-string of the page holds a glyph a control used to show (`‹ › ✕ × ↗ ▸ ▾`), but the one menu path in words of
+"""The page's icons come from one family of the app's own, tables of cells read in the page's modules (never run): T1
+every sign has a drawing at each size (`SIZES`), square, of whole cells, that reaches its box's edges as its neighbours do
+and is no other sign's; T2 no page module makes a drawing of its own beside the one door, `js/cells`, but the mark
+(`js/mark`), the two dots of state (over Files' opener, at the person icon) and the ground of the marked line in the
+switcher; the same signs as thin lines are `js/line_signs` alone (each in both: `shell/test/unit/page_lines.test.js`);
+T3 no string of the page holds a glyph a control used to show (`‹ › ✕ × ↗ ▸ ▾`), but the one menu path in words of
 `js/notify`, and no control is made of a bare `+`; T4 every icon a module names, and every glyph of the file kinds'
-table, is a drawing of `LUCIDE`.
+table, is a sign of the family.
 """
+import re                                                                    # the tables, out of the modules' text
 from pathlib import Path                                                     # the repository
 
 from tests.guard.jswalk import js_files                                      # the page's modules, parsed
@@ -13,25 +16,24 @@ ROOT = Path(__file__).resolve().parents[2]                                   # t
 JS = ROOT / "ade/web/js"                                                     # the page's modules
 GLYPHS = ("‹", "›", "✕", "×", "↗", "▸", "▾")                                  # the faces the icons replaced
 WORDS_EXEMPT = {"js/notify.js"}                                              # its MISSING names a menu path in words
-FEATHER = (                                                                  # LICENSE-lucide.txt's line 21, as written
-    'airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, '
-    'arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle,'
-    ' arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, '
-    'chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, '
-    'clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up,'
-    ' corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, '
-    'divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, '
-    'italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, '
-    'minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, '
-    'navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, '
-    'search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, '
-    'trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out')
+SIZES = (25, 20, 18, 16, 15, 12, 11)                                         # cells a sign is drawn at; 11 stands for 22
+TABLES = ("signs_list.js", "signs_window.js", "signs_files.js")              # the modules of the family
+SMALL = {"chevron-right", "chevron-left", "chevron-down", "chevron-up", "dots"}  # quiet on purpose
 
 
-def first_comment(text: str) -> str:
-    """The text of the module's first block comment."""
-    assert text.startswith("/*"), "the module begins with its licence comment"  # first
-    return text[2:text.index("*/")]                                          # its words
+def signs() -> "dict[str, dict[int, list[str]]]":
+    """A sign's name → its drawings, by size, read as `js/signs` reads them."""
+    out = {}
+    for name in TABLES:                                                      # each module
+        for key, text in re.findall(r'^  "?([\w-]+)"?: `\n(.*?)`,$', (JS / name).read_text(), re.MULTILINE | re.DOTALL):
+            assert key not in out, key                                       # named once
+            lines, left, out[key] = text.split("\n"), 0, {}                  # the columns, one after the other
+            for top in lines[0].split(" "):
+                column = "\n".join(line[left:left + len(top)].rstrip() for line in lines).strip("\n")
+                for part in re.split(r"\n\n+", column):                      # one under the other
+                    out[key][len(part.split("\n"))] = part.split("\n")
+                left += len(top) + 1
+    return out
 
 
 def module(name: str):
@@ -50,19 +52,47 @@ def object_keys(js, const: str) -> dict:
     raise AssertionError(f"no {const} in {js.rel}")                          # the table is missing
 
 
-def test_lucide_licence_whole():
-    # Catches: the licence cut to its ISC part, the Feather list left out or rewritten, or the MIT part missing,
-    # while the page draws icons derived from Feather.
-    words = first_comment((JS / "lucide.js").read_text())                    # the first comment
-    for part in ("ISC License", "Copyright (c) 2026 Lucide Icons and Contributors", FEATHER,
-                 "The MIT License (MIT) (for the icons listed above)", "Copyright (c) 2013-present Cole Bemis"):
-        assert part in words, part[:60]
+def test_every_sign_is_drawn_at_every_size_and_none_twice():
+    # Catches: a size missing (its sign small in its box beside the others), a row cut short (the drawing would lean), a
+    # sign copied for another meaning, a drawing that fills half of its box.
+    family = signs()
+    assert len(family) >= 45                                                 # the whole family was read
+    for name, sizes in family.items():
+        assert tuple(sizes) == SIZES, (name, tuple(sizes))                   # finest first
+        for n, rows in sizes.items():
+            assert all(len(row) == n and set(row) <= {"#", "."} for row in rows), (name, n)  # square, whole cells
+            wide = max(row.rindex("#") for row in rows if "#" in row) - min(row.index("#") for row in rows if "#" in row) + 1
+            high = sum("#" in row for row in rows)                           # the rows with any ink
+            assert name in SMALL or max(wide, high) >= 0.8 * n, (name, n, wide, high)
+    for n in SIZES:                                                          # one drawing, one meaning
+        faces = {}
+        for name, sizes in family.items():
+            faces.setdefault("\n".join(sizes[n]), []).append(name)
+        assert [names for names in faces.values() if len(names) > 1] == [], n
 
 
-def test_no_sixteen_unit_drawing_but_the_mark():
-    # Catches: an icon still drawn on the app's old grid beside Lucide's (two families on one screen).
-    found = sorted({f.rel for f in js_files(ROOT) if b"0 0 16 16" in f.source})  # modules with the old grid
-    assert found == ["ade/web/js/mark.js"]
+def test_each_arrow_beside_a_pillar_points_where_its_column_goes():
+    # Catches: a drawing turned the wrong way, or its two states exchanged: hide the list and widen the file to the left,
+    # bring the list back and give the session its room back to the right.
+    family, to = signs(), {"bar-hide": "left", "panel-right-open": "left", "panel-left-open": "right", "panel-right-close": "right"}
+    for name, way in to.items():
+        for n, rows in family[name].items():
+            high = [sum(row[x] == "#" for row in rows) for x in range(n)]    # the ink of each column
+            arrow = [x for x in range(n) if 0 < high[x] < 0.7 * n            # those of the arrow, not the pillar's
+                     and "#" * high[x] in "".join(row[x] for row in rows)]   # nor its head's and foot's
+            head = max(arrow, key=lambda x: high[x])                         # where its head is widest
+            assert (head - arrow[0] < arrow[-1] - head) == (way == "left"), (name, n, high)
+
+
+def test_no_module_draws_a_sign_beside_the_one_door():
+    # Catches: a sign made where it is needed, which would stay as it is when the style changes; an icon drawn on another
+    # grid beside the family's (two families on one screen).
+    made = sorted({f.rel[len("ade/web/js/"):] for f in js_files(ROOT) for _callee, args, _line in f.calls()
+                   if any(a.type == "string" and a.text.decode().strip("\"'") == "svg" for a in args[:2])})
+    assert made == ["account_menu.js", "cells.js", "files.js", "mark.js", "switch_look.js"]
+    found = sorted({f.rel for f in js_files(ROOT) if b"0 0 16 16" in f.source or b"0 0 15 15" in f.source})  # their own
+    assert found == ["ade/web/js/files.js", "ade/web/js/mark.js"]            # the dot over Files' opener; the mark
+    assert [f.rel for f in js_files(ROOT) if b"0 0 24 24" in f.source] == ["ade/web/js/mark.js"]  # the mark, larger
 
 
 def test_no_glyph_face_left():
@@ -76,10 +106,10 @@ def test_no_glyph_face_left():
 
 
 def test_every_icon_named_is_drawn():
-    # Catches: a control or a file kind naming an icon `LUCIDE` does not hold (drawn as nothing, or an error).
-    drawn = set(object_keys(module("lucide.js"), "LUCIDE"))                  # the drawings
+    # Catches: a control or a file kind naming an icon the family does not hold (drawn as nothing, or an error).
+    drawn = set(signs())                                                     # the drawings
     named = [(f.rel, line, args[0].text.decode().strip("\"'")) for f in js_files(ROOT)
-             for callee, args, line in f.calls() if callee in ("icon", "lucide") and args and args[0].type == "string"]
+             for callee, args, line in f.calls() if callee == "icon" and args and args[0].type == "string"]
     assert [n for n in named if n[2] not in drawn] == [] and named           # literal names, each drawn
     kinds = object_keys(module("look.js"), "KIND_ICONS")                     # the file kinds' glyphs
     assert sorted(set(kinds.values()) - drawn) == []                         # each glyph drawn

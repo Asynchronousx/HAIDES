@@ -14,7 +14,8 @@ const windowBridge = require('../../window_bridge');                         // 
 const ROOT = path.join(__dirname, '..', '..');                               // the shell's folder
 const ORIGIN = 'http://127.0.0.1:41234';                                     // the page's origin
 const CHANNEL = /const CHANNEL = '([^']+)'/;                                 // how both write it
-const SEVEN = ['chooseFolder', 'checkForUpdates', 'installUpdate', 'windowState', 'toggleFullscreen', 'look', 'onWindow'];
+const THIRTEEN = ['chooseFolder', 'checkForUpdates', 'installUpdate', 'windowState', 'toggleFullscreen', 'look',
+  'onWindow', 'filePath', 'onClosing', 'closing', 'onMenu', 'showItem', 'openItem'];  // the bridge's calls
 
 /**
  * The preload run as Electron's sandbox runs it: `require` gives `electron` and nothing else; `proc`, when given, is
@@ -24,7 +25,8 @@ function preloaded(proc) {
   const exposed = {};                                                        // what the page would see
   const invoked = [];                                                        // what reached the main process
   const heard = {};                                                          // channel → its listeners
-  const electron = {                                                         // the two parts a preload uses
+  const electron = {                                                         // the three parts a preload uses
+    webUtils: { getPathForFile: (file) => { if (!file || !file.place) throw new Error('not a File'); return file.place(); } },
     contextBridge: { exposeInMainWorld: (name, api) => { exposed[name] = api; } },
     ipcRenderer: { invoke: (channel, ...args) => { invoked.push([channel, ...args]); return Promise.resolve({ path: null }); },
       on: (channel, fn) => { (heard[channel] = heard[channel] || []).push(fn); } },
@@ -50,13 +52,14 @@ function installed(showOpenDialog) {
   return { picker, call, asked, win, handlers };                             // for the check
 }
 
-test('the preload loads electron alone and exposes ONE object, adeHost, with seven calls (and no value with no argument)', () => {
+test('the preload loads electron alone and exposes ONE object, adeHost, with thirteen calls (and no value with no argument)', () => {
   // Catches: a preload that requires another module (a sandboxed preload cannot: the bridge would be missing), or a
-  // bridge named `shell` (the page's drawer), or a call more than the folder's, the update's two and the window's four.
+  // bridge named `shell` (the page's drawer), or a call more than the folder's, the update's two, the window's four, the
+  // dropped file's, the two of a window that asks before it closes, the menu's and the shown file's.
   const { exposed, required } = preloaded();                                 // run, with no process at all
   assert.deepEqual(required, ['electron']);                                  // nothing else
   assert.deepEqual(Object.keys(exposed), ['adeHost']);                       // one object
-  assert.deepEqual(Object.keys(exposed.adeHost), SEVEN);                     // seven calls, no `kept`
+  assert.deepEqual(Object.keys(exposed.adeHost), THIRTEEN);                    // thirteen calls, no `kept`
 });
 
 test('kept: the window\'s added argument through plain(), frozen; a bad mark dropped; none without a readable argument', () => {
@@ -66,7 +69,7 @@ test('kept: the window\'s added argument through plain(), frozen; a bad mark dro
     mark: { x: 1, y: 2, size: 64, w: 800, h: 600, extra: 'x' } };           // a field more, and one in the mark
   const arg = (v) => `--ade-kept=${encodeURIComponent(JSON.stringify(v))}`;  // as window.js writes it
   const { exposed } = preloaded({ argv: ['/x/electron', '--type=renderer', arg(look), '--other'] });  // a renderer's
-  assert.deepEqual(Object.keys(exposed.adeHost), [...SEVEN, 'kept']);        // the seven calls and one value
+  assert.deepEqual(Object.keys(exposed.adeHost), [...THIRTEEN, 'kept']);       // the thirteen calls and one value
   const kept = exposed.adeHost.kept;                                         // as the page reads it
   assert.deepEqual(JSON.parse(JSON.stringify(kept)), { ground: '#112233', accent: '#445566', dim: '#778899', bar: 40,
     mark: { x: 1, y: 2, size: 64, w: 800, h: 600 } });                       // plain()'s five fields alone
@@ -74,8 +77,17 @@ test('kept: the window\'s added argument through plain(), frozen; a bad mark dro
   const bad = preloaded({ argv: [arg({ ...look, mark: 'nonsense' })] }).exposed.adeHost.kept;  // a mark that is no box
   assert.deepEqual(JSON.parse(JSON.stringify(bad)), { ground: '#112233', accent: '#445566', dim: '#778899', bar: 40 });
   for (const proc of [{ argv: [] }, {}, { argv: ['--ade-kept=%E0%A4%A'] }, { argv: ['--ade-kept={not json'] }]) {
-    assert.deepEqual(Object.keys(preloaded(proc).exposed.adeHost), SEVEN, JSON.stringify(proc));  // none, never thrown
+    assert.deepEqual(Object.keys(preloaded(proc).exposed.adeHost), THIRTEEN, JSON.stringify(proc));  // none, never thrown
   }
+});
+
+test('kept: the moment the start screen\'s picture began, one number and nothing else of it', () => {
+  // Catches: a page that cannot go on from the launch page's moment, or a field of the argument passed on unread.
+  const arg = (scene) => `--ade-kept=${encodeURIComponent(JSON.stringify({ ground: '#112233', accent: '#445566', dim: '#778899', scene }))}`;
+  const kept = (scene) => preloaded({ argv: [arg(scene)] }).exposed.adeHost.kept;  // as the page reads it
+  assert.deepEqual(JSON.parse(JSON.stringify(kept({ began: 1765543212345, path: '/home/made' }).scene)), { began: 1765543212345 });
+  assert.ok(Object.isFrozen(kept({ began: 5 }).scene));                      // a value, never changed
+  for (const none of [undefined, null, {}, { began: 'x' }, { began: -1 }]) assert.equal('scene' in kept(none), false);
 });
 
 test('the window\'s four channels are named alike in the preload and in window_bridge.js', () => {
@@ -92,7 +104,7 @@ test('the window\'s four channels are named alike in the preload and in window_b
     'ade-host:window-event']);                                               // the names of the bridge's text
 });
 
-test('the window\'s calls: no argument of the page\'s for the state and the toggle; look sends the five fields alone', async () => {
+test('the window\'s calls: no argument of the page\'s for the state and the toggle; look sends seven', async () => {
   // Catches: the page's objects passed through (a getter, a prototype, a field more), or the toggle steered by the page.
   const { exposed, invoked } = preloaded();                                  // run
   await exposed.adeHost.windowState('anything');                             // an argument: dropped
@@ -101,6 +113,8 @@ test('the window\'s calls: no argument of the page\'s for the state and the togg
     mark: { x: 1, y: 2, size: 64, extra: 'x' }, path: '/home/made' });       // a field more: dropped
   await exposed.adeHost.look({ ground: '#112233', accent: '#445566', dim: '#778899', bar: 36 });  // no mark
   await exposed.adeHost.look('not an object');                               // nothing usable
+  await exposed.adeHost.look({ ground: '#112233', accent: '#445566', dim: '#778899', bar: 36, style: 'minimal',
+    text: '#99aabb' });                                                      // the signs' style, the name's colour
   await exposed.adeHost.look({ ground: '#112233', accent: '#445566', dim: '#778899', bar: 36,
     mark: { x: 1, y: 2, size: 64, w: 1440, h: 868, extra: 'x' } });          // the viewport given: copied
   const sent = JSON.parse(JSON.stringify(invoked, (k, v) => (v === undefined ? null : v)));  // the vm's objects, plain
@@ -108,6 +122,8 @@ test('the window\'s calls: no argument of the page\'s for the state and the togg
     [windowBridge.LOOK_CHANNEL, { ground: '#112233', accent: '#445566', dim: '#778899', bar: 36, mark: { x: 1, y: 2, size: 64 } }],
     [windowBridge.LOOK_CHANNEL, { ground: '#112233', accent: '#445566', dim: '#778899', bar: 36 }],
     [windowBridge.LOOK_CHANNEL, { ground: null, accent: null, dim: null, bar: null }],
+    [windowBridge.LOOK_CHANNEL, { ground: '#112233', accent: '#445566', dim: '#778899', bar: 36, text: '#99aabb',
+      style: 'minimal' }],
     [windowBridge.LOOK_CHANNEL, { ground: '#112233', accent: '#445566', dim: '#778899', bar: 36,
       mark: { x: 1, y: 2, size: 64, w: 1440, h: 868 } }]]);                  // each field absent; w, h only when given
   assert.equal('w' in invoked[2][1].mark || 'h' in invoked[2][1].mark, false);  // absent stays absent, never undefined
@@ -123,6 +139,31 @@ test('onWindow keeps ONE listener (a later call replaces it), hears its channel 
   heard[windowBridge.WINDOW_CHANNEL][0]({ sender: 'the ipc' }, { frame: 'own', fullscreen: 1, extra: 'x' });  // a change
   assert.deepEqual(JSON.parse(JSON.stringify(got)), { one: [], two: [{ frame: 'own', fullscreen: true }] });  // the latest
   assert.deepEqual(Object.keys(got.two[0]), ['frame', 'fullscreen']);        // two plain fields, nothing of the event
+});
+
+test('onClosing: a wish that came before the page listened is told once it does, and once; closing sends one word', async () => {
+  // Catches: a window that closes over somebody's work because it asked while its page was starting; the IPC event, or
+  // anything but a word, handed over the bridge.
+  const { exposed, heard, invoked } = preloaded();                           // run
+  const told = [];                                                           // what the page's listener was given
+  heard[windowBridge.CLOSING_CHANNEL][0]({ sender: 'the ipc' });             // before the page listens
+  exposed.adeHost.onClosing((...given) => told.push(given.length));
+  assert.deepEqual(told, [0]);                                               // at once, with nothing in it
+  exposed.adeHost.onClosing((...given) => told.push(given.length));          // it listens again: nothing is wished now
+  heard[windowBridge.CLOSING_CHANNEL][0]({ sender: 'the ipc' });
+  assert.deepEqual([told, heard[windowBridge.CLOSING_CHANNEL].length], [[0, 0], 1]);
+  await exposed.adeHost.closing('stay'); await exposed.adeHost.closing({ toString: () => 'go' });
+  assert.deepEqual(JSON.parse(JSON.stringify(invoked)), [[windowBridge.ANSWER_CHANNEL, 'stay'], [windowBridge.ANSWER_CHANNEL, 'go']]);
+});
+
+test('filePath answers a dropped file\'s place at once, as text; "" for what is no file of the disk', () => {
+  // Catches: a bridge that throws into the page's drop, an object handed to it, or a question sent to the main process.
+  const { exposed, invoked } = preloaded();                                  // run
+  const ask = exposed.adeHost.filePath;                                      // as the page calls it
+  assert.equal(ask({ place: () => '/home/made/a plan.pdf' }), '/home/made/a plan.pdf');  // a dropped one
+  assert.equal(ask({ place: () => '' }), '');                                // one the page made: on no disk
+  for (const other of [undefined, null, 'a.png', {}, 7]) assert.equal(ask(other), '');  // no file: Electron throws
+  assert.deepEqual(invoked, []);                                             // nothing left the page's sandbox
 });
 
 test('chooseFolder sends the start on the channel; a start that is not text is sent empty', async () => {
@@ -146,7 +187,7 @@ test('a chosen folder: the dialog, a child of the window, opened at the start, i
   // Catches: a dialog with no parent (behind the window), opened elsewhere, or that may pick files.
   const { call, asked, win } = installed(async () => ({ canceled: false, filePaths: ['/home/made/work'] }));
   assert.deepEqual(await call('/home/made'), { path: '/home/made/work' });   // the folder
-  assert.deepEqual(asked, [[win, { defaultPath: '/home/made', properties: ['openDirectory'] }]]);
+  assert.deepEqual(asked, [[win, { defaultPath: '/home/made', properties: ['openDirectory', 'createDirectory'] }]]);
 });
 
 test('a start that is empty or not absolute opens the dialog at the home', async () => {

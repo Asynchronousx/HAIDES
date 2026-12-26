@@ -83,7 +83,7 @@ def test_a_process_whose_command_line_does_not_name_claude_is_refused(monkeypatc
     sent, asked = recorder(monkeypatch), listing(monkeypatch, Ran(0, args, b"", False))
     with pytest.raises(ValueError, match="nothing was sent"):                # refused, said
         hang_up(PID)
-    assert sent == [] and asked == [(("ps", "-o", "args=", "-p", str(PID)), None, None, 1.0, 64 * 1024)]  # one read
+    assert sent == [] and asked == [(("ps", "-ww", "-o", "args=", "-p", str(PID)), None, None, 1.0, 64 * 1024)]  # one read
 
 
 @pytest.mark.parametrize("answer", [OSError(2, "No such file or directory"), Ran(2, b"", b"made-up\n", False),

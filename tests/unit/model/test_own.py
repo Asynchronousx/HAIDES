@@ -5,9 +5,10 @@ Pure: every expected value is written out here.
 from dataclasses import replace                                              # a row placed
 
 from ade.model import own                                                    # under test
+from ade.model.claude.entry import row_from_entry                            # a row, from an entry
 from ade.model.own import CLAIM_S, LaunchClaim                               # a launch's claim
 from ade.model.record import HIDDEN, LOST, OPEN, Entry, Record               # the states, an entry, the record
-from ade.model.session import Row, row_from_entry                            # what a read gives
+from ade.model.session import Row                                            # what a read gives
 
 T, NOW = 1794508000000, 1_800_000_000.0                                      # a made-up start (ms); the wall clock
 MONO = 500.0                                                                 # the app's monotonic clock
@@ -106,6 +107,12 @@ def test_the_real_policy_is_the_three_rules():
     claim = LaunchClaim("/other", MONO + CLAIM_S, frozenset())
     assert own.claimed(rec, rows, [claim], MONO) == {"0000000a", "0000000b"}
     assert own.claimed(record(), [interactive(0xC)], [], MONO) == frozenset()  # a stranger: never
+
+
+def test_a_source_that_lists_nothing_from_outside_the_app_lists_only_own_rows():
+    # Catches: its sessions gone from the list once its record was lost (nothing else could claim them back).
+    rows = [background("0000000a", 0xA), interactive(None), replace(background("0000000b", 0xB), recorded=True)]
+    assert own.all_listed(record(), rows, [], MONO) == {"0000000a", "pid:5151"}  # each one read; never one drawn
 
 
 def test_a_version_one_record_keeps_its_background_entries_and_waits_for_its_first_read():

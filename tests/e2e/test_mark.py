@@ -83,7 +83,7 @@ async def layouts(person, _app) -> dict:
     await command(page, "wing", {"wing": "bar", "shown": True}); await until(page, MANAGER, 5.0)
     await page.viewport(1280, 800); await asyncio.sleep(0.8)                 # a smaller window
     seen["1280"] = await marks(person)                                       # G1
-    await page.viewport(1440, 900); await asyncio.sleep(0.6)
+    await page.viewport(1440, 900); await move(page, 700, 400); await asyncio.sleep(0.6)  # off the mark: it answers there
     seen["fill"] = [await page.eval(FILL), await page.eval(f"{ROLE}('accent')"), await page.eval(f"{ROLE}('dim')")]  # G2
     assert (await command(page, "palette", {"name": "dark"}))["ok"]          # another palette
     await until(page, "window.__ade.state().settings.values.palette === 'dark'", 5.0); await asyncio.sleep(0.4)
@@ -111,7 +111,7 @@ def test_the_mark_stands_in_every_layout_and_opens_about(tmp_path, request):
     for layout in ("awake", "about_open", "help", "folded", "1280"):         # a move, a panel, folded, smaller
         one_mark(seen[layout], "bar", [33, 6, 24, 24])
     one_mark(seen["rest"][0], "bar", [33, 6, 24, 24]); one_mark(seen["manager"][0], "bar", [33, 6, 24, 24])
-    assert seen["manager"][1] == ["Help: what each part does", "Session alone"]  # the line: no mark
+    assert seen["manager"][1] == ["Let this session lead the others", "Help: what each part does", "Session alone"]  # the line: no mark
     # Catches (G3): a press that opens nothing, or one that takes the focus (Esc would then hand the keys elsewhere).
     assert seen["alone_press"] == ["terminal", "terminal", True]
     assert seen["manager_press"] == ["list", "list", True]

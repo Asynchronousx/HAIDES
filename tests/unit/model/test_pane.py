@@ -5,6 +5,9 @@ import json                                                                  # a
 import pytest                                                                # one case per kind
 
 from ade.model import pane                                                   # under test
+from ade.model.source import LINE, PANE, Capabilities, Source                # whose session it is
+
+CLAUDE = Source("", "claude", "Claude Code", None, Capabilities(open=LINE, bring=True, resume=(PANE,)))  # named so
 
 ELSEWHERE_1 = ("This session was started with claude in a terminal, and Claude Code lets another window attach "
                "only to background sessions.")                               # the card's words, written out
@@ -14,8 +17,8 @@ CASES = {                                                                    # k
     "elsewhere": ("Open in another terminal", [ELSEWHERE_1, ELSEWHERE_2], False),
     "asleep": ("Asleep", ["↵ or a click wakes it. Its conversation is kept; a process starts again."], True),
     "attaching": ("Attaching…", [], False),
-    "unread": ("Not attached", ["the list could not be read, so it was not attached"], True),
-    "failed": ("Could not attach", ["the session's folder is gone, or claude cannot run there"], True),
+    "unread": ("Not attached", ["The list could not be read, so it was not attached."], True),
+    "failed": ("Could not attach", ["The session's folder is gone, or claude cannot run there."], True),
 }
 
 
@@ -24,7 +27,8 @@ def test_each_card_says_the_decided_words(kind):
     # Catches: a card whose words drifted from the task's table, or one that opens where a click must open nothing
     # (an interactive row restarted, a pane with nothing selected «opened»).
     title, lines, opens = CASES[kind]                                        # written out above
-    assert pane.card(kind) == {"kind": kind, "title": title, "lines": lines, "opens": opens, "control": None}
+    said = pane.card(kind, source=CLAUDE)                                    # in its CLI's name, where it has one
+    assert said == {"kind": kind, "title": title, "lines": lines, "opens": opens, "control": None}
 
 
 def test_a_row_not_in_the_list_is_named_by_its_key():

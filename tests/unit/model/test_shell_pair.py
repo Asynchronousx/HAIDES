@@ -48,12 +48,12 @@ def test_the_frozen_part_keeps_its_shape_and_the_added_part_adds_the_pair():
     assert shell_state(True, "00000001") == {"running": True, "session": "00000001", "scrollback": 5000,
                                              "words": None, "note": None}        # exactly today's five fields
     words = {"end_words": "End this shell (pressed twice): what runs in it ends with it",
-             "end_armed": "again to end this shell · esc"}                     # the «✕»'s words, always pushed
+             "end_armed": "again to end this shell · esc cancel"}                     # the «✕»'s words, always pushed
     assert shell_pair_state(Pair((0, 1), 1), "00000001") == {
         "running": True, "session": "00000001", "scrollback": 5000, "words": None, "note": None,
         "slots": [0, 1], "focus": 1, "add_words": None, **words}               # two: no «+»
     one = shell_pair_state(Pair((1,), 1), "00000001", "made-up note")       # one shell, in the second place
     assert one["add_words"] == "Open a second shell beside this one" and one["note"] == "made-up note"  # «+» drawn
     assert shell_pair_state(Pair(), "00000001") == {
-        "running": False, "session": "00000001", "scrollback": 5000, "words": "no shell here · ↵ or a click starts one",
+        "running": False, "session": "00000001", "scrollback": 5000, "words": "no shell here: ↵ or a click starts one",
         "note": None, "slots": [], "focus": None, "add_words": None, **words}  # none: the drawer's words

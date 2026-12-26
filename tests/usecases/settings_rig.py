@@ -4,6 +4,7 @@ exist and cannot be read (the real store raises `StoreError` naming the file). M
 """
 from __future__ import annotations
 
+from ade.adapters.claude.source import CAN                                   # what the default source offers
 from ade.adapters.settings_store import StoreError                           # what a damaged file raises
 from ade.usecases.settings import SettingsService                            # under test
 from ade.usecases.view import ViewHub                                        # where the settings are pushed
@@ -60,7 +61,7 @@ class Settled:
         self.hub = ViewHub(FakeClock(), self.store, self.log)                # the pushed tree
         self.pushed: list[dict] = []                                         # every tree pushed to a page
         self.hub.subscribe(self.pushed.append)                               # one page
-        self.service = SettingsService(self.store, self.fonts, self.profiles, self.hub, self.log)  # under test
+        self.service = SettingsService(self.store, self.fonts, self.profiles, self.hub, self.log, CAN)  # under test
 
     @property
     def settings(self) -> dict:

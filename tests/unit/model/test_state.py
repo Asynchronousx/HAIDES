@@ -36,5 +36,6 @@ def test_view_state_writes_enums_by_value_and_sets_sorted():
         "remembered": {"wings": ["bar", "menu"], "file": "b.py", "centre": True}, "collapsed": ["files"], "subagent": "a1",
         "branch_shown": False, "widths": {"bar": 300, "file": 400, "shell": None}, "centre": True, "unfolded": [],
         "filter": None, "shell": False, "last": None, "agents": None,        # the filter's line closed (C); no drawer
-        "only_folder": None}                                                 # no folder chosen
+        "only_folder": None, "only_working": False, "only_leading": False,                          # no folder chosen, not «Working»
+        "hidden_sources": [], "cli_row": False}                              # no account left out
                                                                              # (SH); no row selected before (built as is)

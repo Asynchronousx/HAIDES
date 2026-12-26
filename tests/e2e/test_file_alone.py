@@ -1,6 +1,6 @@
 """The file alone, on the fake app with the scene `whole` in headless Chrome at 1440×900:
 the control on the file's head hides the session and the file takes all the room right of the bar; the focus leaves
-the terminal and nothing typed reaches a pty; `keys` is refused while the terminal is off screen; a second file stays
+the terminal and nothing typed reaches a pty; a second file stays
 alone; the control, `×`, the key `e` from the bar and a click on the selected row bring the session back with its grid
 as it was; a reload shows what was left; a panel opens where it is seen, the file pane hidden meanwhile, here and in
 a window under 1,100 px. No session is started.
@@ -39,10 +39,6 @@ async def alone(person, seen: dict) -> None:
     await click(person, "#filepane .file-alone")                             # the control
     seen["alone"] = await until(page, f"{CENTRE} === false && {PANE_GONE} && [{FILE_BOX}, {LIT}, {IN_TERM}]")
     await person.shot("file-alone-01")
-    await page.eval(COMMAND.format("keys-switch", "{on: true}"))             # remote typing on (a person's)
-    await asyncio.sleep(5.5)                                                 # past the quiet period of the click
-    seen["keys"] = await page.eval(COMMAND.format("keys", f'{{session: "{GUIDE}", text: "x"}}'))  # typed from outside
-    await page.eval(COMMAND.format("keys-switch", "{on: false}"))            # off again
     before = await page.eval("window.__ade.screen()")                        # the fake terminal's screen
     await person.type("xyz")                                                 # keys pressed where the focus is
     await asyncio.sleep(0.6)                                                 # an echo would be drawn by now
@@ -104,7 +100,7 @@ async def reload_and_panels(person, seen: dict) -> None:
 async def panel_seen(person) -> list:
     """Open the settings panel from the key menu and close it with Esc: [panel seen and file hidden, file back]."""
     page = person.page                                                       # the page
-    await click(person, ".menu-settings")                                    # the key menu's button
+    await click(person, ".tb-settings")                                    # the key menu's button
     opened = await until(page, f"{SHOWN.format('panel')} && !{SHOWN.format('filepane')} && "
                                "document.querySelector('.panel-settings').getBoundingClientRect().width > 0")
     await person.shot("file-alone-panel")
@@ -117,7 +113,7 @@ async def alone_checks(person, app) -> dict:
     """The checks in the order a person meets them."""
     seen = {}                                                                # what was found
     await unfolded(person, GUIDE)                                            # the wings, the guide selected
-    await alone(person, seen)                                                # the control, the focus, `keys`
+    await alone(person, seen)                                                # the control, the focus
     await browse_and_back(person, seen)                                      # a second file; back; `×`
     await key_and_row(person, seen)                                          # `e`; a click on the row
     await reload_and_panels(person, seen)                                    # a reload; the panels
@@ -132,7 +128,7 @@ def test_the_file_alone(tmp_path, request):
     (left, right), lit, in_term = seen["alone"]                              # as drawn
     assert left == 416 and right == 1416 and lit is True and in_term is False  # bar 360 + gutter 32 + 24; margin 24
     # Catches: keys written into a session the person cannot see.
-    assert seen["keys"] == {"ok": False, "error": "no open page shows the terminal"} and seen["typed"] is True
+    assert seen["typed"] is True
     assert seen["second"] == [False, True]                                   # browsing keeps the file alone
     assert seen["back"] is True and seen["grid-back"] == seen["grid"]        # the session back, its grid as it was
     assert seen["closed"] == [True, True]                                    # `×`: the session back

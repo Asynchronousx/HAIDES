@@ -2,8 +2,8 @@
 built in process on the fakes: the guide's checkout with eleven files of its session, then a twelfth written. With
 eleven no line; from twelve one line above the index; a part of a path typed in any case leaves the index entries and
 heads that hold it; emptied, all come back; typed key by key, letters of the key map (`s` stops the selected session,
-`d` deletes it, `f` folds, `n` opens a panel, `o` opens a file) stay in the field and send nothing. No session is
-started.
+`d` deletes it, `f` folds, `n` opens a panel, `o` opens a file) stay in the field and send nothing; the key line shows
+meanwhile what it shows in a terminal, which keeps the same keys. No session is started.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_diff_filter.py [--shots DIR]
 """
@@ -18,6 +18,8 @@ from ade import launcher                                                     # t
 from ade.api.access import new_code                                          # the window's one-time code
 from ade.model.tree import MODIFIED, FsEvent                                 # an edit on disk
 from tests.e2e.person import AutoPerson                                      # headless Chrome on the page
+from tests.e2e.test_key_line_kept import WORDS                               # the key line as drawn
+from tests.e2e.test_key_menu import TERMINAL                                  # its words in a terminal
 from tests.e2e.test_diff_folded import CLEAR, COMMAND, RECORD, SENT, guide   # the recorder; the guide's tab
 from tests.e2e.test_window import until                                      # a page condition
 from tests.fakes.app import FIXTURE_HOME, fake_adapters                      # the fakes
@@ -57,7 +59,15 @@ async def filter_checks(person, backend) -> dict:
     seen["order"] = await page.eval("[...document.querySelector('#diff-tab .diff-scroll').children].slice(0, 3)"
                                     ".map((e) => e.className)")              # summary, filter, index
     await person.shot("diff-filter-01-line")                                 # the evidence
+    await page.eval(COMMAND.format("setting", '{"name": "quick_commands", "value": "always"}'))  # the key line stands
+    await page.eval(COMMAND.format("fold", "{}"))                            # both wings; the keys go to the list
+    await until(page, "document.activeElement.id === 'sessions'")            # as they do whenever it comes back
     await page.eval(f"({FIELD}.focus(), 1)")                                 # the field has the keys
+    seen["keys"] = await until(page, f"(w => w === {json.dumps(TERMINAL)} && document.activeElement === {FIELD} && w)"
+                                     f"({WORDS})", 5.0)                      # its words, the keys in the field
+    await page.eval(COMMAND.format("fold", "{}"))                            # folded, as it was
+    await until(page, "window.__ade.state().view.wings.length === 0 && document.getElementById('bar').hidden")
+    await page.eval(f"({FIELD}.focus(), 1)")                                 # the field again, whoever got the keys
     await page.eval(CLEAR)                                                   # nothing sent from here
     await person.type("TESTS/TEST_")                                         # a part of a path, in capitals
     seen["typed"] = await until(page, f"(([e, s]) => e.length === 4 && [e, s])({SHOWN})")  # four left

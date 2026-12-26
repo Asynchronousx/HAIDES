@@ -12,7 +12,7 @@ from tests.e2e.test_settings import click                                    # a
 from tests.e2e.test_window import until                                      # a page condition
 
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
-NOTE = "also attached in another terminal: it is drawn for whichever changed size last · click to redraw it here"
+NOTE = "also attached in another terminal, drawn for whichever changed size last: click to redraw it here"
 
 
 async def checks(person, app) -> dict:

@@ -5,9 +5,10 @@ import asyncio                                                               # t
 
 import pytest                                                                # raised errors
 
-from ade.adapters.claude_cli import CliError, CliResult, CommandLine         # a failing list
+from ade.model.acted import folder_path                                      # a start's folder
+from ade.model.command_line import CliError, CliResult, CommandLine          # a failing list
 from ade.model.settings import Settings                                      # a cap a person set
-from ade.usecases.lifecycle import CapReached, folder_path                   # under test
+from ade.usecases.lifecycle import CapReached                                # under test
 from tests.usecases.rig import Rig, entry                                    # the real wiring over the fakes
 from tests.start_choice import CHOICE                                        # every start's model and effort
 

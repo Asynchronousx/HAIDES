@@ -5,7 +5,8 @@ flags after the prompt's `--`, or the word `auto` reaching the line.
 """
 import pytest                                                                # parametrised sides and cases
 
-from ade.adapters.claude_cli import ClaudeCli, CommandLine                   # under test
+from ade.adapters.claude.cli import ClaudeCli                                # under test
+from ade.model.command_line import CommandLine                               # a line and its folder
 from ade.model.settings import LAUNCH_SETTINGS                               # the inline settings
 from tests.fakes.claude_cli import FakeClaudeCli                             # follows the real one
 

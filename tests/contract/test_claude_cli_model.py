@@ -6,7 +6,8 @@ list put on the line, or a fake that builds another line.
 """
 import pytest                                                                # parametrised sides, refusals
 
-from ade.adapters.claude_cli import ClaudeCli, CommandLine                   # under test
+from ade.adapters.claude.cli import ClaudeCli                                # under test
+from ade.model.command_line import CommandLine                               # a line and its folder
 from ade.model.settings import LAUNCH_SETTINGS                               # the inline settings
 from tests.fakes.claude_cli import FakeClaudeCli                             # follows the real one
 

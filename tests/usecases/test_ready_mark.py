@@ -13,10 +13,10 @@ from pathlib import Path                                                     # t
 import pytest                                                                # both stores
 
 from ade import launcher                                                     # the start and the end
-from ade.adapters.claude_cli import CliError, CliResult, CommandLine         # a list that fails
 from ade.adapters.env import Env                                             # a made-up environment
 from ade.adapters.ready_store import ReadyFile, ReadyStore                   # what is kept; the real store
-from ade.model.session import row_from_entry                                 # a row as read
+from ade.model.claude.entry import row_from_entry                            # a row as read
+from ade.model.command_line import CliError, CliResult, CommandLine          # a list that fails
 from ade.usecases.commands.table import PAGE_CALLER                          # the page
 from ade.usecases.ready_mark import ReadyMarks                               # with no store
 from tests.fakes.ready_store import FakeReadyStore                           # `ready.json` in memory
@@ -28,8 +28,8 @@ WORKING = {"state": "working", "status": "busy"}                             # �
 YOUR_TURN = {"state": "done", "status": "idle"}                              # «your turn»
 APPROVAL = {"state": "blocked", "status": "waiting", "waitingFor": "permission prompt"}  # «needs approval»
 READY, IDLE, ALIVE, ORANGE = ("ready", "ready"), ("dim", ""), ("alive", "working"), ("orange", "needs approval")
-FINISHED_A = {"kind": "finished", "key": A, "title": "made-up text 0000000a finished",  # the event of A's end:
-              "body": "project-1 · your turn"}                               # its body reads the row as read
+FINISHED_A = {"kind": "finished", "key": A, "name": "made-up text 0000000a",  # the event of A's end:
+              "title": "made-up text 0000000a finished", "body": "project-1, your turn"}  # its body reads the row as read
 
 
 def pushed(rig: Rig, key: str = A) -> tuple:
@@ -200,8 +200,9 @@ def test_the_setting_notify_changes_nothing_and_a_question_outranks(tmp_path):
 
 @pytest.mark.parametrize("side", ["fake", "real"])
 def test_a_row_that_finished_while_the_app_was_closed_is_ready_at_the_next_start_until_opened(tmp_path, side):
-    # Catches: the marks lost at a restart (every finished row grey after a night), a start that makes a «finished»
-    # event, or a mark that stays once the row is opened. Two starts over one store (the real one in the test's folder).
+    # Catches: the marks lost at a restart (every finished row grey after a night), a start that tells nobody of it, or
+    # tells of B too, or a mark that stays once the row is opened. Two starts over one store (the real one in the
+    # test's folder).
     async def body():
         store = FakeReadyStore() if side == "fake" else ReadyStore(Env(environ(tmp_path / "home")))
         first = Rig(tmp_path / "1", [entry(A, **WORKING), entry(B, **YOUR_TURN)], ready=store)
@@ -212,24 +213,25 @@ def test_a_row_that_finished_while_the_app_was_closed_is_ready_at_the_next_start
         second = Rig(tmp_path / "2", [entry(A, **YOUR_TURN), entry(B, **YOUR_TURN)], ready=store)  # A ended meanwhile
         await launcher.start(second.backend)                                 # the next start
         second.join()                                                        # its first page: no press
-        at_start = pushed(second), pushed(second, B), events(second)
+        at_start = pushed(second), pushed(second, B), [(e["kind"], e["key"]) for e in events(second)]
         await opened(second, A)                                              # a press on it
         after = pushed(second)
         await launcher.stop(second.backend)
         return before, at_start, after, await store.read()
-    assert asyncio.run(body()) == (ALIVE, (READY, IDLE, []), IDLE, ReadyFile([], []))
+    assert asyncio.run(body()) == (ALIVE, (READY, IDLE, [("finished", A)]), IDLE, ReadyFile([], []))
 
 
 def test_a_start_marks_what_finished_while_closed_keeps_what_is_still_ready_and_never_a_new_row(tmp_path):
-    # Catches: a kept mark lost, a row first seen at this start marked by its first read, a «finished» event for a
-    # row marked by the first read, or more than one write for that start.
+    # Catches: a kept mark lost, a row first seen at this start marked by its first read, one told that was ready
+    # before, one that ended meanwhile told to nobody, or more than one write for that start.
     async def body():
         store = kept(ready=[A], working=[B])                                 # A ready at the close; B working then
         rig = Rig(tmp_path, [entry(A, **YOUR_TURN), entry(B, **YOUR_TURN), entry(C, **YOUR_TURN)], ready=store)
         await launcher.start(rig.backend)                                    # C is new
         rig.join()
-        return [pushed(rig, key) for key in (A, B, C)], events(rig), await writes(rig)
-    assert asyncio.run(body()) == ([READY, READY, IDLE], [], [ReadyFile([A, B], [])])
+        told = [(event["kind"], event["key"]) for event in events(rig)]
+        return [pushed(rig, key) for key in (A, B, C)], told, await writes(rig)
+    assert asyncio.run(body()) == ([READY, READY, IDLE], [("finished", B)], [ReadyFile([A, B], [])])
 
 
 def test_written_when_the_kept_lists_change_never_at_every_poll(tmp_path):

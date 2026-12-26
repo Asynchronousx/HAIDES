@@ -1,7 +1,8 @@
 """What a folder that nobody vouched for can do to the person who looks at it: nothing. A session read one file in it, the
 app lists the checkout it belongs to, and it is picked in Files. The whole backend with the real git and the real disk
 (`tests/contract/real_rig.py`) on made-up repositories; what one names as its program writes one word in the test's own
-folder (`made_repos.Trap`). Then what must go on as it was: a person's ordinary checkouts, and what they vouched for."""
+folder (`made_repos.Trap`). Then what must go on as it was: a person's ordinary checkouts, and what they vouched for. It
+holds on every host: each half that `adapters/hosted` gives there is the one that is tried."""
 import asyncio                                                               # the use cases are async
 import os                                                                    # a file's time
 import shutil                                                                # a git directory kept elsewhere
@@ -9,6 +10,7 @@ import shutil                                                                # a
 import pytest                                                                # parametrised cases
 
 from tests.contract import made_repos as made                                # the made-up repositories
+from tests.contract.made_repos import form                                   # a path as the app has it
 from tests.contract.real_rig import A, RealRig                               # the backend over them
 
 SAID = "git is not run in this folder: its own settings could start a program"  # in the place of its changes
@@ -193,7 +195,7 @@ def index(base, _trap):
     """An index that is a link to another repository's: git writes through it."""
     folder, other = made.plain(base / "it"), made.plain(base / "other")      # an ordinary one, and another
     (folder / ".git" / "index").unlink()                                     # its own goes
-    os.symlink(other / ".git" / "index", folder / ".git" / "index")          # the other's stands for it
+    made.link(other / ".git" / "index", folder / ".git" / "index")           # the other's stands for it
     return folder                                                            # one checkout
 
 
@@ -230,10 +232,12 @@ STRANGERS = {                                                                # w
     named_elsewhere: "a git directory outside the folder", shared: "commondir", shared_with_the_session: "commondir",
     two_in_one: "a repository with no .git",
     second_settings: "filter.x.clean (config.worktree)", hook: None, index: "index is a link",
-    kept_apart: None, named_as_the_persons: "filter.mine.clean (config)",
-    **{linked(name): f"{name} is a link" for name in ("config", "config.worktree", "commondir")},
-    twice(dot_git_through_proc): ".git is a link",
-    **{twice(way): "a path that is another one for each program" for way in (named_through_proc, named_through_a_link)}}
+    kept_apart: None, named_as_the_persons: "filter.mine.clean (config)"}
+if os.path.isdir("/proc/self/cwd"):                                          # the first host's: a place for each process
+    STRANGERS |= {
+        **{linked(name): f"{name} is a link" for name in ("config", "config.worktree", "commondir")},
+        twice(dot_git_through_proc): ".git is a link", **{
+            twice(way): "a path that is another one for each program" for way in (named_through_proc, named_through_a_link)}}
 
 
 @pytest.fixture
@@ -263,7 +267,7 @@ def test_a_strangers_folder_starts_nothing_and_leads_nowhere(stranger, base, mon
         diff = await rig.looked_at(rows[1])                                  # picked, and read
         assert not trap.sprung(), "started by a look"                        # by none of it
         top = base / "it" if stranger is hidden else folder                  # the clone around it, or itself
-        assert rows[1:] == [str(top)] and asked == []                        # one checkout, never a hidden one; not run
+        assert rows[1:] == [form(top)] and asked == []                       # one checkout, never a hidden one; not run
         names = [entry["path"] for entry in (*diff["first"], *diff["second"])]  # the changes shown
         assert FAR not in names                                              # none of another folder
         if why is None:                                                      # an ordinary checkout around it
@@ -279,17 +283,19 @@ def test_a_strangers_folder_starts_nothing_and_leads_nowhere(stranger, base, mon
 @pytest.mark.parametrize("place", ["it", "it/.git/modules/one"])
 def test_a_half_made_checkout_is_not_listed_and_starts_nothing(place, base, monkeypatch):
     """The session read a file in a folder whose harmless `.git` git passes over, for the repository beside it: before 2.38
-    git obeys that one, in a folder of a git directory every git does. It is no checkout, and git is not run there."""
+    git obeys that one, in a folder of a git directory every git does. It is no checkout, and git is not run there. Where
+    git takes that `.git` it is one, and closed for the other."""
     # Catches: a `.git` judged that is not the one git obeys.
     async def body():
-        trap, home = made.Trap(base), str(base / "home")                     # what it would start; the session's own
+        trap, home = made.Trap(base), form(base / "home")                    # what it would start; the session's own
         made.plain(base / "it"), two_in_one(base, trap, place)               # both, there
         (base / place / ".git" / "objects").rename(base / "objects")         # what git looks for in the first
         (base / place / ".git" / "objects").touch()                          # is there, and no folder: it goes on
         rig = RealRig(monkeypatch, base, base / "home")                      # the backend
         rig.read(base / place / "a.txt")                                     # the one thing the session did
         await rig.start()                                                    # selected
-        assert {*await rig.rows()} <= {home} and rig.asked_in(base / "it") == []  # nothing else to pick, nothing run
+        there = {form(base / place)} if made.takes(base / place) else set()  # a checkout to this host's git, or none
+        assert {*await rig.rows()} <= {home} | there and rig.asked_in(base / "it") == []  # else none to pick; nothing run
         assert not trap.sprung()                                             # nor started
     asyncio.run(body())
 
@@ -298,18 +304,20 @@ def test_a_half_made_checkout_is_not_listed_and_starts_nothing(place, base, monk
 @pytest.mark.parametrize("below", ["", "refs/heads"], ids=["in it", "below it"])
 def test_a_session_moved_into_a_hidden_repository_starts_nothing(below, half, base, monkeypatch):
     """The session's own folder becomes the hidden one, as after `/cd`, or one in it: nobody pressed anything. Git is not
-    started there, whatever its version: before 2.38 it would obey that repository whatever it is told."""
+    started there, whatever its version: before 2.38 it would obey that repository whatever it is told. Where git takes
+    the half-made `.git` it stops at that one."""
     # Catches: a repository without a `.git` obeyed because it is the session's own folder.
     async def body():
         trap = made.Trap(base)                                               # what it would start
         folder = hidden(base, trap) / below                                  # an ordinary folder, by its look
         made.half(folder) if half else None                                  # or with what looks like a checkout's
+        taken = half and made.takes(folder)                                  # as this host's git has it
         rig = RealRig(monkeypatch, base, folder)                             # the session is there now
         await rig.start()                                                    # selected
         await rig.sessions.poll_once()                                       # and looked at again
-        assert not trap.sprung() and rig.asked_in(folder) == []              # nothing, not even git
+        assert not trap.sprung() and (taken or rig.asked_in(folder) == [])   # nothing, not even git
         diff, names = rig.hub.state()["panels"]["diff"], [node["name"] for node in rig.files()["listings"][""]["nodes"]]
-        assert (diff["label"], diff["raw"]) == (SAID, "a repository with no .git")  # said in one line, with why
+        assert taken or (diff["label"], diff["raw"]) == (SAID, "a repository with no .git")  # one line, with why
         assert below or "README.md" in names                                 # its files are shown
     asyncio.run(body())
 
@@ -359,7 +367,7 @@ def test_what_a_person_vouched_for_goes_on_as_it_was(vouched, base, monkeypatch)
             rig.read(picked / "a.txt")                                       # read, when it is another repository's
         await rig.start()                                                    # selected
         await rig.rows()                                                     # the switch, opened
-        diff = await rig.looked_at(str(picked)) if picked is not None else rig.hub.state()["panels"]["diff"]  # read
+        diff = await rig.looked_at(form(picked)) if picked is not None else rig.hub.state()["panels"]["diff"]  # read
         assert "a.txt" in [entry["path"] for entry in (*diff["first"], *diff["second"])]  # its changes are shown
         assert rig.notes(diff) == [] and trap.sprung()                       # with nothing to say; the program ran
     asyncio.run(body())
@@ -417,8 +425,8 @@ def test_an_ordinary_checkout_shows_its_changes_and_says_nothing(kind, base, mon
         rig = RealRig(monkeypatch, base, base / "home")                      # the backend
         rig.read(folder / "a.txt")                                           # the session read there
         await rig.start()                                                    # selected
-        assert (await rig.rows())[1:] == [str(folder)]                       # listed
-        diff = await rig.looked_at(str(folder))                              # picked, and read
+        assert (await rig.rows())[1:] == [form(folder)]                      # listed
+        diff = await rig.looked_at(form(folder))                             # picked, and read
         entries = {entry["path"]: (entry["status"], entry["counts"]) for entry in (*diff["first"], *diff["second"])}
         assert entries == {"a.txt": ("modified", {"added": 1, "removed": 1}),
                            "b.txt": ("untracked", {"added": 1, "removed": 0})}  # both, with their numbers

@@ -15,7 +15,8 @@ from pathlib import Path                                                     # t
 import pytest                                                                # the autouse folders, the stop
 
 from ade import shell_mode                                                   # under test
-from tests.desktop_rig import app_dirs, appears, never_left, own_folders               # the test's own folders, the bounds
+from ade.adapters import client_launcher, hosted                             # its outcome; what a session gets of a PATH here
+from tests.desktop_rig import app_dirs, appears, never_left, own_folders     # the test's own folders, the bounds
 from tests.shell_rig import ended_by_eof, next_address, shell_env, stand_in_shell, started
 
 SYSTEM_PATH = "/usr/bin:/bin"                                                # no `claude`, no `ade` in either
@@ -54,21 +55,27 @@ def served(monkeypatch, login_path: str, packaged: bool):
 
 def events(own) -> "list[dict]":
     """The log's `start.client_launcher` events, each without its instant."""
-    log = app_dirs(own).data / "haides.log"                     # the app's own log
+    log = app_dirs(own).data / "haides.log"                                  # the app's own log
     lines = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
     return [{k: v for k, v in e.items() if k != "at"} for e in lines if e["kind"] == "start.client_launcher"]
 
 
 def bin_of(own) -> Path:
     """The launcher's folder: the run's data folder's `bin`."""
-    return app_dirs(own).data / "bin"                     # `<data>/haides/bin`
+    return app_dirs(own).data / "bin"                                        # `<data>/haides/bin`
+
+
+def given(own, path: str) -> str:
+    """What a session gets of the PATH `path` on this host, which may put the folders of Claude Code's installers after
+    it; on the first host `path` itself."""
+    return hosted.env({**own, "PATH": path}).pty_environment()["PATH"]       # as `ClaudeCli` runs every `claude`
 
 
 def test_packaged_the_launchers_folder_comes_first_on_every_claudes_path(own, monkeypatch):
     # Catches: a launcher written and never put on the PATH (the sessions would find no `ade`), or put after
     # the login shell's entries.
     env = served(monkeypatch, SYSTEM_PATH, packaged=True)                    # packaged
-    assert env.pty_environment()["PATH"] == f"{bin_of(own)}:{SYSTEM_PATH}"   # first, once, then the rest as it was
+    assert env.pty_environment()["PATH"] == given(own, f"{bin_of(own)}:{SYSTEM_PATH}")  # first, once, then the rest
     assert (bin_of(own) / "haides").is_file()                                   # the launcher is there
     assert events(own) == [{"kind": "start.client_launcher", "state": "written"}]  # one event, no path, no value
 
@@ -77,7 +84,18 @@ def test_a_folder_already_on_the_path_is_not_added_twice(own, monkeypatch):
     # Catches: a PATH that grows a second copy of the folder (a login shell's start files may name it already).
     login_path = f"/usr/bin:{bin_of(own)}:/bin"                              # the folder in the middle
     env = served(monkeypatch, login_path, packaged=True)                     # packaged
-    assert env.pty_environment()["PATH"] == f"{bin_of(own)}:/usr/bin:/bin"   # moved first, once
+    assert env.pty_environment()["PATH"] == given(own, f"{bin_of(own)}:/usr/bin:/bin")  # moved first, once
+
+
+def test_the_apps_own_folder_comes_first_where_nothing_has_to_be_written(own, monkeypatch, tmp_path):
+    # Catches: a host whose packaged program has the client's name, and whose sessions find no `haides`: the folder it
+    # was given for a launcher put on the PATH (it is not there), or none.
+    place = tmp_path / "resources" / "backend"                               # where such a program lies
+    asked = lambda folder, _argv: client_launcher.Outcome(client_launcher.OWN, folder=place)  # as that host answers
+    monkeypatch.setattr(shell_mode.hosted, "client_launcher", asked)         # that host's half
+    env = served(monkeypatch, SYSTEM_PATH, packaged=True)                    # packaged
+    assert env.pty_environment()["PATH"] == given(own, f"{place}:{SYSTEM_PATH}") and not bin_of(own).exists()  # first
+    assert events(own) == [{"kind": "start.client_launcher", "state": "own"}]  # one event, no path
 
 
 def test_a_failed_write_leaves_the_path_as_it_was_and_says_why(own, monkeypatch):
@@ -86,14 +104,14 @@ def test_a_failed_write_leaves_the_path_as_it_was_and_says_why(own, monkeypatch)
     bin_of(own).parent.mkdir(parents=True)                                   # the data folder, writable
     bin_of(own).write_text("a file", encoding="utf-8")                       # where the folder should be
     env = served(monkeypatch, SYSTEM_PATH, packaged=True)                    # packaged
-    assert env.pty_environment()["PATH"] == SYSTEM_PATH                      # exactly as it was
+    assert env.pty_environment()["PATH"] == given(own, SYSTEM_PATH)          # exactly as it was
     assert events(own) == [{"kind": "start.client_launcher", "state": "failed", "error": "NotADirectoryError"}]
 
 
 def test_from_source_nothing_is_written_and_the_path_is_as_it_was(own, monkeypatch):
     # Catches: a launcher written from source, where it would put the app's interpreter ahead of the person's `ade`.
     env = served(monkeypatch, SYSTEM_PATH, packaged=False)                   # from source
-    assert env.pty_environment()["PATH"] == SYSTEM_PATH and not bin_of(own).exists()  # nothing changed
+    assert env.pty_environment()["PATH"] == given(own, SYSTEM_PATH) and not bin_of(own).exists()  # nothing changed
     assert events(own) == [{"kind": "start.client_launcher", "state": "none"}]  # said once
 
 

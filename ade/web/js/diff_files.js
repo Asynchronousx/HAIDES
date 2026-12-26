@@ -7,12 +7,19 @@
 // `… n more lines`, a control that shows as many more (the backend's own cut, dim, comes after the last one). How
 // many lines a file shows is kept per path while the panel lists it. The column keeps its place across every redraw
 // by a head's offset: the head an index entry brought to the top, else the file at the column's top.
+// A screen reader is given each file as a group: its head, a button that says whether it is unfolded, then the control
+// that opens the file (a button holds no other, so the group owns it), then the lines.
+// A press on a line's number puts its place in the session's input, on both sides of the change (`js/line_ref`).
+import { many } from "./aloud.js";                                   // how many, in words
 import { sendCommand } from "./api.js";                              // the one way out
-import { div, fileIcon, fillLines, tag } from "./diff.js";           // the tab's builders (function declarations)
+import { idOf, write } from "./aria.js";                             // what a reader is told
+import { div, fileIcon, fileSaid, fillLines, tag } from "./diff.js"; // the tab's builders (function declarations)
 import { refused, say } from "./keymenu.js";                         // a refusal, said with its name once
 import { control, counts, icon, span } from "./look.js";             // the look's small builders
 import * as panels from "./panels.js";                              // `open-file`, closing an open panel first
+import * as paneMenu from "./pane_menu.js";                         // the menu of a head
 import { hold } from "./pointed.js";                                 // the highlighted file (`o`)
+import * as lineRef from "./line_ref.js";                            // the lines' numbers, pressed
 import { getState } from "./store.js";                               // the view as last pushed
 
 const OPEN = "Open the file beside the session";                     // the head's control: its hint and name
@@ -33,6 +40,7 @@ let pinned = null;                                                   // the path
  */
 export function attach(el) {
   scroller = el;                                                     // where the heads are drawn
+  lineRef.mountTab(el);                                              // its lines' numbers answer the pointer and the keys
   el.addEventListener("scroll", () => fetchVisible());               // scrolled: what came into view
   new ResizeObserver(() => fetchVisible()).observe(el);              // shown (the tab) or resized
   for (const kind of ["wheel", "pointerdown"]) {                     // the person moves the column or presses in it
@@ -102,17 +110,18 @@ export function refold(paths) {
 
 /**
  * Where the column is before a redraw: the head it is kept on and that head's offset from the column's top (none at
- * the very top: the summary and the index stay in view), its scroll as a number, and the head that has the focus.
- * @returns {{path: string|null, offset: number, top: number, focus: string|null}} the place
+ * the very top: the summary and the index stay in view), its scroll as a number, and the head, or the line's number, that has the focus.
+ * @returns {{path: string|null, offset: number, top: number, focus: string|null, number: string|null}} the place
  */
 export function anchor() {
   const top = scroller.getBoundingClientRect().top;                  // the column's top edge
   const focused = document.activeElement && document.activeElement.classList.contains("diff-head");  // a head?
   const focus = focused ? document.activeElement.parentElement.dataset.path : null;  // its file
-  if (pinned) return { path: pinned, offset: 0, top: scroller.scrollTop, focus };  // brought to the top: kept there
+  const number = lineRef.tabKeys();                                  // or a line's number
+  if (pinned) return { path: pinned, offset: 0, top: scroller.scrollTop, focus, number };  // brought to the top: kept
   const el = scroller.scrollTop > 0 ? sections().find((s) => !s.hidden && s.getBoundingClientRect().bottom > top) : null;
   const offset = el ? el.firstChild.getBoundingClientRect().top - top : 0;  // the file at the top, its head's offset
-  return { path: el ? el.dataset.path : null, offset, top: scroller.scrollTop, focus };  // as it is now
+  return { path: el ? el.dataset.path : null, offset, top: scroller.scrollTop, focus, number };  // as it is now
 }
 
 /**
@@ -125,6 +134,7 @@ export function settle(keep) {
   if (el) place(el, keep.offset); else scroller.scrollTop = keep.top;  // by its offset, else by the number
   const focus = keep.focus ? find(keep.focus) : null;                // the head that had the focus
   if (focus && document.activeElement !== focus.firstChild) focus.firstChild.focus({ preventScroll: true });
+  lineRef.giveTab(keep.number || null);                              // or its line's number
   fetchVisible();                                                    // the lines of what is in view
 }
 
@@ -137,7 +147,10 @@ function section(file) {
   const el = div("diff-file");                                       // one file
   el.dataset.path = file.path;                                       // found again when its lines arrive
   if (file.drawable) el.dataset.drawable = "";                       // binary, conflict, submodule: the tag says it
-  el.append(head(file), div("diff-lines"));                          // head, then lines
+  const top = head(file), body = div("diff-lines");                  // head, then lines
+  el.append(top, body);                                              // in this order
+  write(el, { role: "group", "aria-label": file.path,                // one file, to a reader
+    "aria-owns": `${idOf(top.lastChild)} ${idOf(body)}` });          // its control beside the head, then the lines
   open(el, unfolded.has(file.path));                                 // folded at first
   return el;                                                         // placed by the caller
 }
@@ -151,11 +164,12 @@ function section(file) {
 function head(file) {
   const el = div("diff-head");                                       // 28 px, bold
   el.tabIndex = 0;                                                   // focusable: ↵ and Space reach it
-  el.setAttribute("role", "button");                                 // read as a button
+  write(el, { role: "button", "aria-label": fileSaid(file), "aria-description": "" });  // read as a button, once
   el.title = file.path;                                              // the whole path, on hover
   el.append(span("fold-mark"), span("path", file.path), tag(file), counts(file.counts), opener(file));
   el.addEventListener("click", () => press(file.path));              // fold or unfold
   el.addEventListener("keydown", (event) => onKey(event, file.path));  // ↵, Space
+  paneMenu.heading(el, file);                                        // a right press: the file's menu
   hold(el, file.path);                                               // `o` opens it while the pointer rests here
   return el;                                                         // placed by the caller
 }
@@ -223,7 +237,7 @@ function turn(path, now) {
 function open(el, now) {
   const was = el.classList.contains("unfolded");                     // open before
   el.classList.toggle("unfolded", now);                              // as asked
-  el.firstChild.setAttribute("aria-expanded", String(now));          // said to a reader
+  write(el.firstChild, { "aria-expanded": now });                    // said to a reader
   el.firstChild.firstChild.replaceChildren(icon(now ? "chevron-down" : "chevron-right"));  // the fold mark
   if (!now) return el.lastChild.replaceChildren();                   // folded: no line drawn
   const known = lines.get(el.dataset.path);                          // fetched for this or an earlier panel?
@@ -237,11 +251,25 @@ function open(el, now) {
  * @param {{ok: boolean, result?: object, error?: string}} answer the table's answer
  */
 function fill(el, answer) {
+  const had = lineRef.hasKeys(true), numbered = lineRef.sided(el.dataset.path);  // the keys on a line; both its numbers
   const count = shown.get(el.dataset.path) || step;                  // shown so far
   const held = answer.ok ? answer.result.lines.length : 0;           // what the page holds
-  if (held <= count) return fillLines(el.lastChild, answer, " ");    // all of it, as the tab always drew it
+  if (held <= count) fillLines(el.lastChild, answer, " ", numbered, true);  // all of it, as the tab always drew it
+  else fillPart(el, answer, count, numbered);                        // or the first of it
+  lineRef.drawnTab(session, had);                                    // its mark and the keys, where they were
+}
+
+/**
+ * Draw the first lines of an answer that holds more, then the control that shows the next ones.
+ * @param {HTMLElement} el a `.diff-file`
+ * @param {{ok: boolean, result: object}} answer the table's answer
+ * @param {number} count how many lines
+ * @param {function(number, string, boolean): HTMLElement} numbered a line's gutter
+ */
+function fillPart(el, answer, count, numbered) {
+  const held = answer.result.lines.length;                           // what the page holds
   const part = { ...answer.result, lines: answer.result.lines.slice(0, count), note: null, cut: false };  // the first
-  fillLines(el.lastChild, { ok: true, result: part }, " ");          // drawn as lines are
+  fillLines(el.lastChild, { ok: true, result: part }, " ", numbered, true);  // drawn as lines are
   el.lastChild.append(more(el, held - count, answer));               // then the control
 }
 
@@ -254,7 +282,7 @@ function fill(el, answer) {
  */
 function more(el, left, answer) {
   const line = div("diff-page", `… ${left} more lines`);             // the Diff tab's role, pressable
-  line.setAttribute("role", "button");                               // read as a button
+  write(line, { role: "button", "aria-label": many(left, "more line") });  // read as a button, in words
   line.addEventListener("click", () => {                             // shows more
     shown.set(el.dataset.path, (shown.get(el.dataset.path) || step) + step);  // kept while listed
     fill(el, answer);                                                // drawn again, longer

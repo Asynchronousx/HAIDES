@@ -3,8 +3,8 @@ down the session until no more "x more" shows, it scrolls down further like ther
 some space between the real last session and the below separator line»), the bar's lists
 scrolled by the browser (the rows move by the browser's distance, the
 hint is drawn over the last line). On the fake app with the scene `whole` in headless Chrome, turns of the browser's
-own wheel over the session list, Files (its folders opened until it overflows) and Artifacts, at 1440×900 and at
-1280×800, and over the session list with Files and Artifacts collapsed in a 1440×640 window. For each list:
+own wheel over the session list, Files (its folders opened until it overflows), in low windows, 1440
+and 1280 wide, and over the session list with Files collapsed in a 1440×480 window. For each list:
 1. settled: after each turn, five samples over half a second read the same state, and `… n more` is shown exactly
    while a row's bottom is below the list's bottom edge, with the count of the rows whose bottom is below its top;
 2. tight at the end: the hint hidden, the last row's bottom within 1 px of the list's bottom edge; one more turn
@@ -15,8 +15,8 @@ own wheel over the session list, Files (its folders opened until it overflows) a
 The cases are those of before, with the hints at the top and the ends the balanced bar gives (each section the room
 its rows need while that fits an equal share, the person's word); «one notch, one row» became «one turn, the
 browser's 100 px», and the end's first row the browser's own place (`end_top`: the rows' height less the list's, the
-list now the room the hint's line was beside). A list the balance gives all it needs (Artifacts, its seven pages) is
-judged whole: no hint, no turn moves it, its last row on its bottom edge. No session is started.
+list now the room the hint's line was beside). A list the balance gives all it needs (the eight sessions in a
+high window) is judged whole: no hint, no turn moves it. No session is started.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_list_end.py [--shots DIR]
 """
@@ -25,7 +25,7 @@ import json                                                                  # v
 
 import pytest                                                                # the `browser` marker
 
-from tests.e2e.native_page import ARTIFACTS, CENTRE, FILES, READ, SESSIONS, read  # the bar's lists, natively
+from tests.e2e.native_page import CENTRE, FILES, READ, SESSIONS, read          # the bar's lists, natively
 from tests.e2e.pair_rig import run_pair, unfolded                            # the fake app, Chrome, the manager
 from tests.e2e.test_window import until                                      # a page condition
 
@@ -192,36 +192,35 @@ async def window(person, width: int, height: int) -> None:
 
 
 async def walks_1440(person, app) -> dict:
-    """1440×900: the session list as the remark found it (Files with its five lines), then Files with every folder
-    opened (it overflows), Artifacts; then the session list with the two others collapsed in a 1440×640 window."""
+    """1440×900: the session list, all it needs; 1440×640: the session list as the remark found it, then Files with
+    every folder opened, both cut; then the session list with Files collapsed in a 1440×480 window."""
     page, seen = person.page, {}                                             # the page; the walks
     await unfolded(person, GUIDE)                                            # the drawn window's size, the guide selected
-    await until(page, "!!document.querySelector('#artifacts .page') && !!document.querySelector('#files .tree-line')")
+    await until(page, "!!document.querySelector('#files .tree-line')")       # its tree
     await person.front()                                                     # in front: frames run
-    seen[SESSIONS] = await walk(person, SESSIONS)                            # the remark's case
+    seen["high"] = await walk(person, SESSIONS)                              # room for each of its rows
+    await window(person, 1440, 640); seen[SESSIONS] = await walk(person, SESSIONS)  # the remark's case
     await every_folder_open(person)                                          # Files says `… n more`
-    for sel in (FILES, ARTIFACTS):                                           # the two other lists of the bar
-        seen[sel] = await walk(person, sel)                                  # down, up, back
+    seen[FILES] = await walk(person, FILES)                                  # down, up, back
     await person.shot("list-end-1440")                                       # the window after the walks
-    for section in ("files", "artifacts"):                                   # both folded
-        await page.eval(COMMAND.format("collapse", f'{{section: "{section}", collapsed: true}}'))
-    await until(page, "window.__ade.state().view.collapsed.length === 2")    # as pushed
-    await window(person, 1440, 640)                                          # another height
+    await page.eval(COMMAND.format("collapse", '{section: "files", collapsed: true}'))  # Files folded
+    await until(page, "window.__ade.state().view.collapsed.length === 1")    # as pushed
+    await window(person, 1440, 480)                                          # another height
     seen["collapsed"] = await walk(person, SESSIONS)                         # the session list alone
     return seen                                                              # for the assertions
 
 
 async def walks_1280(person, app) -> dict:
-    """1280×800: the session list (Files with its five lines), then Files with every folder opened, Artifacts."""
+    """1280×800: the session list, all it needs; 1280×600: the session list, then Files with every folder opened."""
     page, seen = person.page, {}                                             # the page; the walks
     await unfolded(person, GUIDE)                                            # the guide selected
-    await until(page, "!!document.querySelector('#artifacts .page') && !!document.querySelector('#files .tree-line')")
+    await until(page, "!!document.querySelector('#files .tree-line')")       # its tree
     await window(person, 1280, 800)                                          # the smaller window
     await person.front()                                                     # in front: frames run
-    seen[SESSIONS] = await walk(person, SESSIONS)                            # the session list
+    seen["high"] = await walk(person, SESSIONS)                              # the session list, whole
+    await window(person, 1280, 600); seen[SESSIONS] = await walk(person, SESSIONS)  # and cut
     await every_folder_open(person)                                          # Files says `… n more`
-    for sel in (FILES, ARTIFACTS):                                           # the two other lists of the bar
-        seen[sel] = await walk(person, sel)                                  # down, up, back
+    seen[FILES] = await walk(person, FILES)                                  # down, up, back
     await person.shot("list-end-1280")                                       # the window after the walks
     return seen                                                              # for the assertions
 
@@ -233,24 +232,21 @@ def said(seen: dict) -> None:
 
 
 def test_every_list_of_the_bar_ends_tight_and_settles_at_1440(tmp_path, request):
-    """The session list (the remark's case), Files, Artifacts; the session list at another height."""
+    """The session list (the remark's case), Files; the session list at another height."""
     seen = run_pair(tmp_path, request, ("whole",), walks_1440)               # one run
     said(seen)                                                               # each list's height, before judging
-    # The top bar takes 36 px and leaves 4 under it where the margin was 24: the bar is 16 px lower than before.
-    fail = judge("sessions 1440x900", seen[SESSIONS], "… 3 more", end_top=114)  # 8 rows of 55 px in the rest, 326
-    fail += judge("files 1440x900", seen[FILES], "… 5 more")                 # 13 lines of 24 px in an equal share,
-                                                                             # 8 px less: the hint's top over line 9
-    fail += whole("artifacts 1440x900", seen[ARTIFACTS])                     # 7 lines of 24 px: all it needs
-    fail += judge("sessions collapsed 1440x640", seen["collapsed"], "… 2 more", end_top=70)  # 8 rows of 55 in 370
+    fail = whole("sessions 1440x900", seen["high"])                          # 8 rows of 55 px: all they need
+    fail += judge("sessions 1440x640", seen[SESSIONS], "… 3 more", end_top=123)  # 440 px; it ends 8 px over the window's edge
+    fail += judge("files 1440x640", seen[FILES], "… 5 more")                 # 13 lines of 24 px
+    fail += judge("sessions collapsed 1440x480", seen["collapsed"], "… 4 more", end_top=153)  # 440 px
     assert fail == [], "\n".join(fail)                                       # every case, every must-be-true, named
 
 
 def test_every_list_of_the_bar_ends_tight_and_settles_at_1280(tmp_path, request):
-    """The same three lists in the smaller window the look is also measured at."""
+    """The same two lists in the smaller window the look is also measured at."""
     seen = run_pair(tmp_path, request, ("whole",), walks_1280)               # one run
     said(seen)                                                               # each list's height, before judging
-    fail = judge("sessions 1280x800", seen[SESSIONS], "… 5 more")            # 8 rows of 55 px in 226: the hint's
-                                                                             # top (22 px high) at 204, over row 4
-    fail += judge("files 1280x800", seen[FILES], "… 7 more")                 # 13 lines of 24 px in an equal share
-    fail += whole("artifacts 1280x800", seen[ARTIFACTS])                     # the same seven, all they need
+    fail = whole("sessions 1280x800", seen["high"])                          # 8 rows of 55 px: all they need
+    fail += judge("sessions 1280x600", seen[SESSIONS], "… 4 more")           # the same
+    fail += judge("files 1280x600", seen[FILES], "… 6 more")                 # 13 lines of 24 px
     assert fail == [], "\n".join(fail)                                       # every case, every must-be-true, named

@@ -1,7 +1,7 @@
 """Whole pixels at any zoom (at the settings in use: «long lists step by 21
 and 22 px» at zoom 90). On the fake app with the scenes `whole` and `crowd` in headless Chrome, at zoom 90 with size 12
 in a window of 1920×1080 (the settings in use) and at zoom 110 and 125 with size 13 in a window of 1440×900: every row
-of the session list, of the Files tree and of the new-session panel's folder table, every head, the tab row, the key
+of the session list, of the Files tree and of New session's list of folders, every head, the tab row, the key
 menu, every control box and every field of the panel has a height that is a whole number of pixels (within 0.01),
 and consecutive rows of one list step by one same number; the top line, the Sessions head, the key menu and the rows
 of a session list that is not scrolled stand on a whole pixel, and so does the tab row under a top line of a whole
@@ -19,6 +19,7 @@ import json                                                                  # v
 import pytest                                                                # the `browser` marker, the scenes
 
 from tests.e2e.native_page import NOT_ABOVE                                  # a row not scrolled out above its list
+from tests.e2e.new_session_page import press_line                            # a real press on a value
 from tests.e2e.pair_rig import run_pair, unfolded                            # the fake app, Chrome, the manager
 from tests.e2e.test_window import until                                      # a page condition
 
@@ -38,8 +39,8 @@ WINDOW = {"sessions": "#sessions .row", "tree": "#files .tree-line", "heads": "#
           "tabs": "#tabs", "menu": "#keymenu", "controls": "#app .ctl:not(#keymenu .ctl)",
           "head": "#sessions > .section-head"}                               # the window's boxes (the key menu's
                                                                              # entries are its words, one line each)
-PANEL = {"folders": ".panel-new .folders .folder", "fields": ".panel-new .field-head, .panel-new .other-box, "
-         ".panel-new .folder-said, .panel-new .prompt-box", "acts": ".panel-new .ctl, .panel-new .act"}  # the panel's
+PANEL = {"folders": ".folder-names .folder-name", "fields": ".panel-new .new-line, .panel-new .other-box, "
+         ".panel-new .folder-said, .panel-new .choice-fold", "acts": ".panel-new .ctl, .new-low .act"}  # the panel's
 HEIGHTS = ("sessions", "tree", "heads", "tabs", "menu", "controls", "folders", "fields", "acts")  # whole heights
 LISTS = ("sessions", "tree", "folders")                                      # lists whose rows step alike
 TOPS = ("tabs", "head", "menu")                                              # boxes whose top is asked (the one
@@ -59,11 +60,12 @@ async def condition(person, w: int, h: int, size: int, zoom: int) -> dict:
     seen = await page.eval(f"{BOXES}({json.dumps(WINDOW)})")                 # the window's boxes
     seen["unscrolled"] = await page.eval(FIRST)                              # the session list's first row shown
     await page.eval("(document.dispatchEvent(new CustomEvent('ade:panel', {detail: 'new'})), 1)")  # `+`
-    await until(page, "!!document.querySelector('.panel-new .folders .folder')")  # open, its table filled
+    await until(page, "!!document.querySelector('.panel-new .choice-fold')"); await press_line(person, "in")  # its list
+    await until(page, "!!document.querySelector('.folder-names .folder-name')")  # filled
     await asyncio.sleep(0.4)                                                 # laid out
     await page.eval(FRAMES)                                                  # drawn
     seen.update(await page.eval(f"{BOXES}({json.dumps(PANEL)})"))            # the panel's boxes
-    await person.key("Escape")                                               # closed
+    await person.key("Escape"); await person.key("Escape")                   # its list, then the panel
     await until(page, "document.getElementById('panel').hidden")
     return seen                                                              # for the assertions
 

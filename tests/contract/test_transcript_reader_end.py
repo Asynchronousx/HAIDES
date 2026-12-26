@@ -1,16 +1,16 @@
 """A read of a transcript's end (the cover): the last bytes of a file, at most
-`model.transcript.END_READ_BYTES` (one real conversation was 292 MB), and the offset they begin at; the real reader on
-a file of the test's own folder, the fake on a large made-up file built from a repeated block. Every expected value is
-written out here.
+`model.claude.transcript.END_READ_BYTES` (one real conversation was 292 MB), and the offset they begin at; the real
+reader on a file of the test's own folder, the fake on a large made-up file built from a repeated block. Every expected
+value is written out here.
 """
 import asyncio                                                               # the reader's methods are coroutines
 from pathlib import Path                                                     # files
 
 import pytest                                                                # both sides
 
+from ade.adapters.claude.transcript_reader import TranscriptReader           # the real reader
 from ade.adapters.env import Env                                             # a made-up environment
-from ade.adapters.transcript_reader import TranscriptReader                  # the real reader
-from ade.model.transcript import END_READ_BYTES                              # the bound
+from ade.model.claude.transcript import END_READ_BYTES                       # the bound
 from tests.fakes.transcript_reader import FakeTranscriptReader               # the same contract, in memory
 
 S = "00000000-0000-4000-8000-0000000000e1"                                   # a made-up conversation

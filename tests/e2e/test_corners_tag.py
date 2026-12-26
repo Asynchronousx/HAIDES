@@ -10,6 +10,7 @@ import json                                                                  # e
 
 import pytest                                                                # the `browser` marker
 
+from tests.e2e.mark_page import marked                                        # the mark over a session
 from tests.e2e.pair_rig import run_pair, unfolded                            # the fake app, Chrome, the manager
 from tests.e2e.test_settings import click                                    # a real click
 from tests.e2e.test_window import until                                      # a page condition
@@ -35,8 +36,9 @@ async def corners_in(person, value: str) -> dict:
     page = person.page                                                       # the page
     await page.eval(f"{COMMAND}('corners', {{value: {value!r}}})")           # as the settings panel sends it
     await until(page, f"{RADIUS} === {('0px' if value == 'square' else '6px')!r}")  # the variable applied
-    await click(person, ".menu-settings")                                    # the settings panel
+    await click(person, ".tb-settings")                                    # the settings panel
     await until(page, "!!document.querySelector('.settings-swatch')")        # its swatches drawn
+    await marked(page)                                                       # again: a push may have taken it away
     seen = await page.eval(CORNERS)                                          # every corner
     await person.shot(f"corners-{value}")
     await person.key("Escape")                                               # closed
@@ -49,7 +51,7 @@ async def checks(person, _app) -> dict:
     page, seen = person.page, {}                                             # the page; what was found
     await unfolded(person, GUIDE)                                            # the guide's row: its strip
     await until(page, "!!document.querySelector('#strip .entry.on')")        # `main` shown
-    await page.eval(f"{COMMAND}('keys-switch', {{on: true}})")               # the remote typing mark
+    await marked(page)                                                       # the mark of a command from outside
     await until(page, "!!document.querySelector('#marks .mark-box')")        # drawn
     seen["square"] = await corners_in(person, "square")                      # as drawn
     seen["round"] = await corners_in(person, "round")                        # the person's

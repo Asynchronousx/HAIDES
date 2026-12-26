@@ -11,6 +11,7 @@ from ade.usecases.record import Recorder                                     # t
 from tests.fakes.clock import FakeClock                                      # instants
 from tests.fakes.env import FakeEnv                                          # a made-up home
 from tests.fakes.log import FakeLog                                          # events
+from tests.usecases.history_rig import claude                                # Claude Code over the case's reader
 from tests.usecases.resume_rig import (HID, LINKED, NEW, OLD, TWICE, folder_rig, line, listing,  # the folder's case
                                        resumed)
 from tests.usecases.rig import Rig, entry                                    # a plain rig
@@ -84,8 +85,8 @@ def test_nothing_is_written_and_nothing_resumed_by_a_listing_a_selection_or_an_o
     rig, before, outside = asyncio.run(case())
     assert rig.transcripts_reader.files == before                            # nothing written, nothing added
     assert resumed(rig) == []                                                # no resume line at all
-    assert outside == [{"ok": False, "error": "resumable: a person's command, refused at the control endpoint"},
-                       {"ok": False, "error": "resume: a person's command, refused at the control endpoint"}]
+    assert outside == [{"ok": False, "error": "resumable: only the person does this, in HAIDES's window"},
+                       {"ok": False, "error": "resume: only the person does this, in HAIDES's window"}]
 
 
 def test_a_missing_config_folder_is_said_never_drawn_as_none(tmp_path):
@@ -101,7 +102,7 @@ def test_a_missing_config_folder_is_said_never_drawn_as_none(tmp_path):
         """No link."""
         return path                                                          # as given
 
-    record = Recorder(None, Missing(), FakeEnv(tmp_path), FakeClock(), FakeLog())  # in memory
+    record = Recorder(None, claude(Missing()), FakeEnv(tmp_path), FakeClock(), FakeLog())  # in memory
     try:
         asyncio.run(record.resumable("/home/user/p", set(), as_given))       # one listing
     except FileNotFoundError as error:                                       # raised, so the table says it

@@ -30,13 +30,13 @@ async def named(rig, key: str, text: str) -> None:
 
 def hold(rig) -> asyncio.Event:
     """Every resume waits until the event is set (a labelled entry's wake passes its name too)."""
-    gate, resume = asyncio.Event(), rig.cli.resume                           # held; the fake's own
+    gate, resume = asyncio.Event(), rig.cli.run_resume                       # held; the fake's own
 
-    async def held(*args, **kwargs):
+    async def held(line):
         """Recorded once let go."""
         await gate.wait()                                                    # until the case lets it go
-        return await resume(*args, **kwargs)                                 # as the fake does
-    rig.cli.resume = held                                                    # this rig's `claude` only
+        return await resume(line)                                            # as the fake does
+    rig.cli.run_resume = held                                                # this rig's `claude` only
     return gate                                                              # set by the case
 
 

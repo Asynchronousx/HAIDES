@@ -1,95 +1,120 @@
-"""The second host's reader of who owns a connection's client end: the system's `lsof`, asked for the sockets of the
-client's own address and port, bounded in time and in bytes (`adapters/_process`).
+"""The second host's reader of who owns a connection's client end: the kernel's own list of TCP connections, read whole at
+each call by the C library's `sysctlbyname("net.inet.tcp.pcblist64")`. No process is started and no privilege asked:
+the kernel's published source gives the list to every account, the other accounts' connections included.
 
-The second host has no TCP table in a file. `lsof -nP -w -F pun -i TCP@<client>:<port>` lists every process that
-holds a socket with that address and port at either end: `p<pid>`, `u<uid>`, then `f<fd>` and `n<local>-><remote>`
-for each such socket. As on the first host, a connection is found by ALL FOUR values, exactly: the line whose local
-end is the client and whose remote end is the server. The server's accepted socket (the same two ends, reversed) and
-a listening socket (no `->`) are never taken.
+The list is a head (`struct xinpgen`), one row a connection (`struct xtcpcb64`), and a tail as long as the head, each
+beginning with its own length. The system's public headers declare them, packed by four, alike in the kernels published
+for its last four versions; what is read of a row is where each field lies in them. A connection is found as the first
+host's reader finds it: by ALL FOUR values, the client's end as the row's local one. Its account is the socket's
+(`so_uid`, the effective one of the process that made it); a row with no socket left (a closing connection) is skipped.
 
-Run by an account that is not the system's, `lsof` lists only that account's own processes: a client of another
-account is shown by no line, so it has no owner and the page's guard (`api.access.same_account`) refuses it. A fault
-(`lsof` missing, its bound passed, an answer other than «found» or «none found», an answer of 1 that carries a
-message on stderr, or more output than the byte bound) is an owner with no account and the reason, said in the log.
-The program is named by its full path: a person's `PATH` never chooses it.
+A list that the system does not give, that ends too early or that holds a row of another form names nobody: a later
+system may write it otherwise. Then, and only then, `lsof` is asked about that one connection (`macos/peer_lsof`). A list
+that was read and does not show the connection is the answer: nobody else is asked. Where neither way can say who it is,
+there is no account and the reason of each, so the page's guard (`api.access.same_account`) serves nobody rather than
+somebody it could not name.
 """
 from __future__ import annotations
 
-import ipaddress                                                             # the addresses' two kinds
+import asyncio                                                               # the read, off the event loop
+import ctypes                                                                # the one call of the C library
+import errno                                                                 # «it grew», «no such call»
+import ipaddress                                                             # addresses, compared as values
+import os                                                                    # the system's words for a number
+import struct                                                                # a row's fields
 
-from ade.adapters import _process                                            # one bounded run, always reaped
-from ade.adapters.peer import Owner, PeerReader, _address                    # the first host's reader; the answer
+from ade.adapters.macos import peer_lsof                                     # the other way, where this one cannot say
+from ade.adapters.peer import Owner, PeerReader, address_value               # the first host's reader; the answer; its rule
 
-EXECUTABLE = "/usr/sbin/lsof"                                                # the system's own, never the PATH's
-TIMEOUT_S, MAX_BYTES = 2.0, 64 * 1024                                        # one connection's few lines, at most
-FOUND, NONE_FOUND = 0, 1                                                     # `lsof`'s two answers that are not faults
-_Address = ipaddress.IPv4Address | ipaddress.IPv6Address                     # either family
-
-
-def argv(client_host: str, client_port: int) -> list[str]:
-    """`lsof`'s line for the sockets of `client_host:client_port`: no name looked up, no warning, fields only."""
-    host = f"[{client_host}]" if ":" in client_host else client_host         # an IPv6 address in brackets
-    return [EXECUTABLE, "-nP", "-w", "-F", "pun", "-i", f"TCP@{host}:{client_port}"]  # one argument each
+LIST = "net.inet.tcp.pcblist64"                                              # the list's name, in the log's line too
+_HEAD_BYTES, _SOCKET_BYTES = 24, 108                                         # `struct xinpgen`; `struct xsocket64`
+_PORTS, _FAMILY, _FOREIGN, _LOCAL, _SOCKET, _UID = 20, 96, 100, 116, 148, 252  # where each lies in a row
+_IPV4 = 0x1                                                                  # the family's bit: the last word is the address
+_TRIES, _ROOM = 3, 64 * 1024                                                 # it may grow while it is asked: about 120 rows
 
 
 class MacPeerReader(PeerReader):
-    """`PeerReader` that asks `lsof` instead of reading a table: `own` is the first host's (the effective uid). The
-    construction is the first host's; its tables are never read here."""
+    """`PeerReader` over the kernel's list of connections, and over `lsof` where that list cannot be read; `own` is the
+    first host's (the effective uid)."""
 
     async def owner(self, client_host: str, client_port: int, server_host: str, server_port: int) -> Owner:
         """The owner of the client's end of the connection from `client_host:client_port` to
-        `server_host:server_port`, as `lsof` lists it; no account when no line shows it."""
-        try:
-            wanted = (_address(client_host), client_port, _address(server_host), server_port)  # as values
-        except ValueError:                                                   # not an IP address: no line names it
-            return Owner()                                                   # unlisted
-        try:
-            ran = await _process.run(argv(client_host, client_port), None, None, TIMEOUT_S, MAX_BYTES)  # bounded
-        except OSError as error:                                             # missing, or not runnable
-            return Owner(error=f"{EXECUTABLE}: {error.strerror or type(error).__name__}")  # said in the log
-        if ran.code is None:                                                 # killed at the bound
-            return Owner(error=f"{EXECUTABLE}: no answer within {TIMEOUT_S} s")  # said in the log
-        if ran.cut:                                                          # more than the bound: maybe cut short
-            return Owner(error=f"{EXECUTABLE}: more than {MAX_BYTES} bytes")  # fail closed, said in the log
-        uid = owner_in(ran.stdout.decode("ascii", errors="replace"), wanted)  # the line of exactly these four values
-        if uid is not None:                                                  # found
-            return Owner(uid=uid)                                            # its account
-        if ran.code not in (FOUND, NONE_FOUND):                              # a fault, and nothing found
-            return Owner(error=f"{EXECUTABLE}: answered {ran.code}")         # said in the log
-        said = ran.stderr.decode("utf-8", errors="replace").strip()          # `lsof` exits 1 on faults as well
-        if ran.code == NONE_FOUND and said:                                  # a fault, not «none found»
-            return Owner(error=f"{EXECUTABLE}: answered 1: {said.splitlines()[0][:200]}")  # its first line
-        return Owner()                                                       # no line shows this connection
+        `server_host:server_port`, read off the loop (each read copies the kernel's list), or asked of `lsof` when that
+        list could not be read; with no account from either, `error` says why the list could not be read."""
+        ends = (client_host, client_port, server_host, server_port)          # the four values
+        read = await asyncio.to_thread(_read, *ends)                         # the kernel's list
+        if read.error is None:                                               # read: an account, or nobody
+            return read                                                      # and that is the answer
+        asked = await peer_lsof.owner(*ends)                                 # one program, bounded
+        if asked.uid is not None:                                            # it lists this connection
+            return asked                                                     # its account
+        return Owner(error="; ".join(why for why in (read.error, asked.error) if why))  # nobody, and each reason
 
 
-def owner_in(text: str, wanted: tuple[_Address, int, _Address, int]) -> int | None:
-    """The uid of the process whose socket's local end is the client and remote end the server, exactly, in `lsof`'s
-    field output `text`; None when there is none. A process with no `u` line, or lines of another form, give none."""
-    uid = None                                                               # the account of the process being read
-    for line in text.splitlines():                                           # one field a line
-        tag, value = line[:1], line[1:]                                      # its letter, then its value
-        if tag == "p":                                                       # a new process
-            uid = None                                                       # its account not read yet
-        elif tag == "u":                                                     # its account
-            uid = int(value) if value.isdigit() else None                    # a number, or none
-        elif tag == "n" and uid is not None and _ends(value) == wanted:      # this process holds the client's end
-            return uid                                                       # the account of the client's end
+def _read(client_host: str, client_port: int, server_host: str, server_port: int) -> Owner:
+    """The list read once and searched for exactly these four values."""
+    try:
+        client, server = address_value(client_host), address_value(server_host)  # as values, a mapped one as IPv4
+    except ValueError:                                                       # not an IP address: no row names it
+        return Owner()                                                       # unlisted
+    try:
+        return Owner(uid=owner_in(connections(), (client, client_port, server, server_port)))  # its account, or none
+    except (OSError, ValueError) as error:                                   # refused by the system; of another form
+        return Owner(error=f"{LIST}: {getattr(error, 'strerror', None) or error}")  # unreadable: said in the log
+
+
+def connections() -> bytes:
+    """The kernel's list, whole; `OSError` with the system's reason when it does not give it."""
+    ask = getattr(ctypes.CDLL(None, use_errno=True), "sysctlbyname", None)   # from the C library of this process
+    if ask is None:                                                          # a system without the call
+        raise OSError(errno.ENOSYS, os.strerror(errno.ENOSYS))               # said as any refusal of the system
+    ask.argtypes = (ctypes.c_char_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t), ctypes.c_void_p, ctypes.c_size_t)
+    code = 0                                                                 # the system's number for a failure
+    for _ in range(_TRIES):                                                  # bounded
+        size = ctypes.c_size_t(0)                                            # filled by the call
+        if ask(LIST.encode(), None, ctypes.byref(size), None, 0) == 0:       # how long it is now
+            rows = ctypes.create_string_buffer(size.value + _ROOM)           # with room for those that open meanwhile
+            size.value = len(rows)                                           # what may be written
+            if ask(LIST.encode(), rows, ctypes.byref(size), None, 0) == 0:   # the list itself
+                return ctypes.string_at(rows, size.value)                    # what was written, no more
+        code = ctypes.get_errno()                                            # why not
+        if code != errno.ENOMEM:                                             # refused, or not there
+            break                                                            # asking again would not change it
+    raise OSError(code, os.strerror(code))                                   # the last reason
+
+
+def owner_in(rows: bytes, wanted: tuple) -> int | None:
+    """The uid on the row of `rows` whose local end is the client and foreign end the server (`wanted`: client address
+    and port, server address and port), exactly; None when there is none. `ValueError` when the list ends before its
+    tail or a row is not of the known form: what such a row says is not believed."""
+    at = _length(rows, 0)                                                    # past the head
+    while (size := _length(rows, at)) > _HEAD_BYTES:                         # a row; the tail is as short as the head
+        held = _number(rows, at + _SOCKET) if size >= _UID + 4 else None     # the length of its socket's record
+        if held not in (_SOCKET_BYTES, 0):                                   # its own proof that the fields lie as known
+            raise ValueError("a row of another form")                        # no field of it is read
+        foreign_port, local_port = struct.unpack_from("!HH", rows, at + _PORTS)  # in network order
+        if held and (local_port, foreign_port) == (wanted[1], wanted[3]):    # a live socket, the same two ports
+            mapped = rows[at + _FAMILY] & _IPV4                              # an IPv4 address, whatever the socket's family
+            if (_end(rows, at + _LOCAL, mapped), _end(rows, at + _FOREIGN, mapped)) == (wanted[0], wanted[2]):
+                return _number(rows, at + _UID)                              # all four equal: the account of that end
+        at += size                                                           # the next row
     return None                                                              # not listed
 
 
-def _ends(name: str) -> tuple[_Address, int, _Address, int] | None:
-    """`<local>-><remote>` (an IPv6 address in brackets) as four values; None for a listening socket or another form."""
-    words = name.split()                                                     # an address, perhaps a state after it
-    local, arrow, remote = words[0].partition("->") if words else ("", "", "")  # the two ends, when there are two
-    if not arrow:                                                            # a listening socket, or nothing
-        return None                                                          # never the client's end
-    try:
-        return (*_end(local), *_end(remote))                                 # both ends as values
-    except ValueError:                                                       # a port that is not a number, say
-        return None                                                          # another form
+def _number(rows: bytes, at: int) -> int:
+    """The 32-bit number at `at`, in the host's byte order."""
+    return struct.unpack_from("=I", rows, at)[0]                             # one word
 
 
-def _end(text: str) -> tuple[_Address, int]:
-    """`<address>:<port>` as (address, port); `ValueError` for another form."""
-    host, _, port = text.rpartition(":")                                     # the port after the last colon
-    return _address(host.strip("[]")), int(port)                             # an IPv6 address without its brackets
+def _length(rows: bytes, at: int) -> int:
+    """The length that the head, a row or the tail at `at` gives for itself; `ValueError` when it is not all there."""
+    size = _number(rows, at) if at + 4 <= len(rows) else 0                   # its first word; 0: nothing is there
+    if size < _HEAD_BYTES or at + size > len(rows):                          # it would never advance, or it is cut
+        raise ValueError("the list ends before its tail")                    # not whole
+    return size                                                              # how far the next one is
+
+
+def _end(rows: bytes, at: int, ipv4: int) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
+    """The address of one end, sixteen bytes at `at`: the last four alone for IPv4, else IPv6 (a mapped one as IPv4)."""
+    raw = rows[at + 12:at + 16] if ipv4 else rows[at:at + 16]                # in network order, both
+    return address_value(str(ipaddress.ip_address(raw)))                     # one form, as the wanted ends

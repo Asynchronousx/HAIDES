@@ -9,7 +9,8 @@ apart and never waited for (`adapters/spawn`). Both are argument lists, never a 
 writes anything of ours, and each gets the process's own environment (`adapters/env` cleaned it at start).
 
 `exists` is the one look at a path outside the session's checkout: one `lstat`, which follows no final link and opens,
-reads and lists nothing. Linux only: the macOS half belongs to another stage.
+reads and lists nothing. It is the same on every host; `reveal` is the first host's (`adapters/hosted`). `for_window`
+says whether the app's own window has to show a path itself: not here, where the desktop brings its file manager forward.
 """
 from __future__ import annotations
 
@@ -49,6 +50,11 @@ class FileManager:
         except OSError as error:                                             # `xdg-open` missing too
             raise FileManagerError(f"no file manager could be started: {_OPENER}: {error.strerror}") from error
         return "folder"                                                      # its folder, nothing selected
+
+    def for_window(self, path: Path) -> str | None:
+        """`path` as the app's own window is to show it, on a host where a file manager comes forward only for the program
+        in front; None where `reveal` does it, whoever asks. Refused as `reveal` refuses it."""
+        return None                                                          # the desktop's call is enough
 
     def exists(self, path: Path) -> bool:
         """True when something is at `path` (a dangling link counts): one `lstat`, nothing else."""

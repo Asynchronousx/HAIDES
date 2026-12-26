@@ -9,7 +9,7 @@ import json                                                                  # t
 import pytest                                                                # tables of cases
 
 from ade import launcher                                                     # a second backend over the same store
-from ade.adapters.claude_cli import CliError, CliResult, CommandLine         # a list that fails
+from ade.model.command_line import CliError, CliResult, CommandLine          # a list that fails
 from ade.model.settings import SEEN_AFTER_S                                  # the bound under test
 from ade.model.view import select                                            # the selection
 from tests.usecases.rig import Rig, entry                                    # the real wiring over the fakes

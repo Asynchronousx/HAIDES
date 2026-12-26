@@ -28,7 +28,7 @@ def test_the_word_on_the_wire_is_in_neither_list():
 def test_each_value_given_else_the_last_choice(model, effort, settings, ran):
     """What is left out is taken from the last choice, value by value."""
     # Catches: a caller's value overruled by the person's, or a missing value filled with a made-up default.
-    assert start_choice(model, effort, settings) == ran                      # what the line will carry
+    assert start_choice(model, effort, settings, MODELS, EFFORTS) == ran     # what the line will carry
 
 
 @pytest.mark.parametrize("model, effort, settings, ran", [
@@ -41,7 +41,7 @@ def test_each_value_given_else_the_last_choice(model, effort, settings, ran):
 def test_auto_is_no_value_whatever_is_kept(model, effort, settings, ran):
     """`AUTO` gives None for its value, over a last choice too; the other value follows its own rule."""
     # Catches: «auto» handed on as a word (`--model auto`), or the last choice used where the person said auto.
-    assert start_choice(model, effort, settings) == ran                      # None: no flag
+    assert start_choice(model, effort, settings, MODELS, EFFORTS) == ran     # None: no flag
 
 
 @pytest.mark.parametrize("model, effort, settings, ran", [
@@ -54,7 +54,7 @@ def test_auto_is_no_value_whatever_is_kept(model, effort, settings, ran):
 def test_still_missing_is_no_value_and_no_refusal(model, effort, settings, ran):
     """A value left out with none kept is no value: the start runs with Claude Code's own default for it."""
     # Catches: a start refused for a missing choice (a folder and Enter must start a session).
-    assert start_choice(model, effort, settings) == ran                      # no error
+    assert start_choice(model, effort, settings, MODELS, EFFORTS) == ran     # no error
 
 
 @pytest.mark.parametrize("model, effort, named", [("claude-haiku", "low", "model"), ("haiku", "LOW", "effort"),
@@ -64,4 +64,23 @@ def test_a_value_outside_its_list_is_refused_naming_it(model, effort, named):
     """A value given that is neither `AUTO` nor of its list: refused, the list and the value said."""
     # Catches: a misspelt model handed to the launch line (Claude Code would then start with something else).
     with pytest.raises(ValueError, match=f"^the {named} must be one of "):    # named
-        start_choice(model, effort, LAST)                                    # even with a last choice
+        start_choice(model, effort, LAST, MODELS, EFFORTS)                   # even with a last choice
+
+
+@pytest.mark.parametrize("model, effort, ran", [
+    (None, None, (None, None)),                                              # the last choice was made for another CLI
+    ("small", None, ("small", None)),                                        # one of its own
+    ("auto", "auto", (None, None)),                                          # its own defaults
+])
+def test_the_last_choice_of_another_cli_is_none_here(model, effort, ran):
+    """A source with models of its own and no effort to choose: what the person last chose for another is left out."""
+    # Catches: `--model opus` handed to a CLI that has no such model, so that a start with nothing chosen fails.
+    assert start_choice(model, effort, LAST, ("small", "large"), ()) == ran  # never another CLI's word
+
+
+@pytest.mark.parametrize("model, effort, named", [("opus", None, "model"), (None, "high", "effort")])
+def test_a_choice_a_cli_does_not_offer_is_refused(model, effort, named):
+    """A value of Claude Code's, given for a source that has other models and no efforts."""
+    # Catches: a list checked against Claude Code's whatever the source is.
+    with pytest.raises(ValueError, match=f"^the {named} must be one of "):    # named
+        start_choice(model, effort, LAST, ("small", "large"), ())            # neither is offered there

@@ -4,9 +4,15 @@
 // comment line says what it would catch.
 const test = require('node:test');                                           // Node's own runner
 const assert = require('node:assert/strict');                               // exact comparisons
-const { FakeSession, fakeEvent } = require('./electron_fakes');              // Electron's stand-ins
+const path = require('node:path');                                           // a program's name in its path
+const { FakeApp, FakeSession, fakeEvent } = require('./electron_fakes');     // Electron's stand-ins
 const folder = require('../../folder');                                      // the bridge's channel
-const { GOOD, NAME, pages, rig, settle, text } = require('./main_rig');      // the start over fakes
+const main = require('../../main');                                          // the start, over the real folders' rule
+const menu = require('../../menu');                                          // the second host's
+const windowBridge = require('../../window_bridge');                         // how a page is told
+const { slashed } = require('./fakes');                                      // a path as a made-up disk writes it
+const { GOOD, NAME, PRODUCT, pages, rig, settle, text } = require('./main_rig');  // the start over fakes
+const paths = require('../../paths');                                        // the folders' rule itself
 
 test('the order: the folders, setPath of Electron\'s folders, the lock, then everything else', () => {
   // Catches: the lock asked first, so that Electron's lock files land in ~/.config/<name> (the backend's own folder).
@@ -18,6 +24,90 @@ test('the order: the folders, setPath of Electron\'s folders, the lock, then eve
     ['requestSingleInstanceLock'],                                           // then the lock
   ]);
   assert.ok(calls.findIndex(([name]) => name === 'spawn') > 5);              // then the backend, among the rest
+});
+
+test('the third host: the window\'s files in its own local data folder, before the lock', () => {
+  // Catches: a start there that makes another host's folders, or Electron's lock asked before its own folder is set.
+  const calls = [];                                                          // every call, in order
+  const app = new FakeApp({ calls, lock: false, switches: [] });             // a second launch: it ends at the lock
+  const recorded = { ...paths, makeFolders: (made) => calls.push(['makeFolders', made.app, made.shell]) };  // no disk
+  main.start({ app, env: { LOCALAPPDATA: 'C:\\made', HOME: '/home/made' }, host: 'windows', paths: recorded });
+  const own = 'C:\\made\\haides\\shell';                                       // the rule's answer there
+  assert.deepEqual(calls.slice(0, 2), [['makeFolders', 'C:\\made\\haides', own], ['setPath', 'userData', own]]);
+  assert.deepEqual(calls.slice(-2), [['requestSingleInstanceLock'], ['quit']]);  // then the lock
+});
+
+test('the third host: the app\'s own id is said before any window; the other two are asked for none', async () => {
+  // Catches: windows that the system's bar groups apart from the installed app's entry, and notices under another name.
+  for (const [host, wanted] of [['windows', [['setAppUserModelId', PRODUCT.appId]]], ['macos', []], [undefined, []]]) {
+    const { app, calls } = rig({ host });                                    // started
+    app.readyNow();                                                          // ready
+    await settle();                                                          // its window made
+    assert.deepEqual(calls.filter(([name]) => name === 'setAppUserModelId'), wanted, String(host));  // the product's
+    const at = (word) => calls.findIndex(([name]) => name === word);         // when
+    assert.ok(at('setAppUserModelId') < at('BrowserWindow'), String(host));  // before the first
+  }
+});
+
+test('the third host: a window that it takes for covered is drawn, said before the app is ready; no other host is told', () => {
+  // Catches: the first window after an install that stays empty (Windows 11, 26 December), a feature that the person's
+  // own start turned off and that comes back, or a word that Chromium reads too late.
+  const OFF = 'CalculateNativeWinOcclusion', name = 'disable-features';      // Chromium's own word for it
+  for (const [host, switches, wanted] of [['windows', [], [OFF]], ['windows', [`${name}=Other`], [`Other,${OFF}`]],
+    ['macos', [], []], [undefined, [], []]]) {
+    const { calls } = rig({ host, switches });                               // started, and not ready
+    assert.deepEqual(calls.filter(([one]) => one === 'appendSwitch').map(([, ...said]) => said),
+      wanted.map((value) => [name, value]), String(host));
+  }
+});
+
+test('a packaged backend stands in the app\'s own data folder, made before it; one from source where the shell does', () => {
+  // Catches: the folder the window was started from handed on (a stranger's, where one system looks for programs
+  // first), the installed folder (a removal there would find it in use), or a folder that a first start has not made.
+  for (const host of ['linux', 'macos', 'windows']) {                        // the same on each
+    const { calls, spawn } = rig({ host, packaged: true });                  // started from a package
+    assert.equal(spawn.calls[0].options.cwd, '/data/haides', host);          // `<data>/<slug>`, as the rig's rule has it
+    const made = calls.findIndex(([name, app]) => name === 'makeFolders' && app === '/data/haides');  // made
+    assert.ok(made >= 0 && made < calls.findIndex(([name]) => name === 'spawn'), host);  // before the child
+    const program = host === 'windows' ? `${PRODUCT.slug}.exe` : 'ade';      // as the packaging names it on each
+    assert.equal(path.basename(spawn.calls[0].file), program, host);         // that program, of the package's resources
+  }
+  assert.ok(!('cwd' in rig().spawn.calls[0].options));                       // from source: its words may be relative
+});
+
+test('the menu: the second host\'s own, once ready; none on the other two', async () => {
+  // Catches: Command with C doing nothing on a Mac, or a menu that takes Alt from the terminal elsewhere.
+  for (const [host, wanted] of [['macos', [NAME, 'File']], ['windows', null], [undefined, null]]) {
+    const { app, calls } = rig({ host });                                    // started
+    app.readyNow();                                                          // ready
+    await settle();                                                          // handled
+    const [[, set], ...more] = calls.filter(([name]) => name === 'menu');    // what the application was given
+    assert.deepEqual([set && set.entries.slice(0, 2).map((e) => e.label), more], [wanted, []], String(host));  // once
+  }
+});
+
+test('an entry of the app\'s own: the window comes in front, its page is told; a closed one is made again', async () => {
+  // Catches: «Settings…» that does nothing with the window in the dock, one that throws with no window at all, or one
+  // told to a page that is still loading.
+  const { app, calls, windows, child } = rig({ host: 'macos' });             // started on the second host
+  const chosen = (label) => calls.find(([name]) => name === 'menu')[1].entries.flatMap((e) => e.submenu)
+    .find((e) => e.label === label).click();                                 // as a person chooses it
+  app.readyNow();                                                            // ready: the menu is there already
+  await settle();                                                            // the window, on the launch page
+  chosen('Settings…');                                                       // before the first address
+  assert.equal(windows[0].webContents.sent, undefined);                      // nobody told
+  child.out(`ADDRESS ${GOOD}\n`);                                            // the backend's first line
+  await settle();                                                            // loaded
+  windows[0].minimized = true;                                               // in the dock
+  windows[0].asked.length = 0;                                               // from here on
+  chosen('Settings…');                                                       // now
+  assert.deepEqual(windows[0].asked, ['restore', 'show', 'focus']);          // in front
+  assert.deepEqual(windows[0].webContents.sent, [[windowBridge.MENU_CHANNEL, menu.SETTINGS]]);  // told, once
+  windows[0].destroy();                                                      // closed: the app stays in the dock
+  chosen('New Session…');                                                    // with no window
+  await settle();                                                            // handled
+  assert.equal(windows.length, 2);                                           // made again
+  assert.equal(windows[1].webContents.sent, undefined);                      // nothing asked of a page not there yet
 });
 
 test('every session Electron makes gets no spellchecker language, from before ready', () => {
@@ -71,7 +161,8 @@ test('the window takes the packaged icon when the resources hold one, and none f
     child.out(`ADDRESS ${GOOD}\n`);                                          // the first address
     app.readyNow();                                                          // ready
     await settle();                                                          // made
-    assert.equal(windows[0].options.icon, want);                             // the resources' icon, or none
+    const given = windows[0].options.icon;                                   // as this system writes it
+    assert.equal(given && slashed(given), want);                             // the resources' icon, or none
   }
 });
 
@@ -176,9 +267,22 @@ test('the folder dialog\'s handler comes with the window, for its origin; a quit
   const handler = handlers[folder.CHANNEL];                                  // installed
   const own = handler({ senderFrame: { url: 'http://127.0.0.1:41234/secret/' } }, '');  // the page asks
   assert.deepEqual(await handler({ senderFrame: { url: 'http://127.0.0.1:9/' } }, ''), { error: require('../../words').FOLDER_REFUSED });
-  assert.deepEqual(dialogs, [[windows[0], { defaultPath: '/home/made', properties: ['openDirectory'] }]]);  // its parent
+  assert.deepEqual(dialogs, [[windows[0], { defaultPath: '/home/made', properties: ['openDirectory', 'createDirectory'] }]]);
   app.emit('window-all-closed');                                             // the app quits meanwhile
   assert.deepEqual(await own, { path: null });                               // answered
+});
+
+test('the third host: the folder dialog opens at its own home, not at the one another program\'s HOME names', async () => {
+  // Catches: the home asked by the first host's rule there, where Git Bash sets HOME to a folder of its own form.
+  const { app, child, handlers, dialogs } = rig({ host: 'windows', env: { HOME: '/c/other',
+    USERPROFILE: 'C:\\Users\\made', ADE_SHELL_BACKEND: '["/made/up/backend"]' } });  // started
+  app.readyNow();                                                            // ready
+  child.out(`ADDRESS ${GOOD}\n`);                                            // the load
+  await settle();                                                            // made
+  handlers[folder.CHANNEL]({ senderFrame: { url: 'http://127.0.0.1:41234/secret/' } }, '');  // the page asks
+  await settle();                                                            // the dialog opens one step later
+  assert.equal(dialogs[0][1].defaultPath, 'C:\\Users\\made');                // the account's own
+  app.emit('window-all-closed');                                             // the end
 });
 
 test('a window that cannot be made: the message and a non-zero exit, no backend left', async () => {
@@ -216,6 +320,18 @@ test('started with the sandbox switched off: no backend, no page, the message (a
   app.emit('window-all-closed');                                             // as Electron says it
   await settle();                                                            // the end
   assert.deepEqual(app.exits, [1]);                                          // as every early end
+});
+
+test('started with the sandbox off on the other two hosts: refused too, in words that name no package of the first', async () => {
+  // Catches: a person of either told to install a deb, or an app that runs there with no sandbox.
+  for (const host of ['macos', 'windows']) {                                 // where only the person's switch does it
+    const { app, calls, stderr } = rig({ host, switches: ['no-sandbox'] });  // started so
+    app.readyNow();                                                          // ready
+    await settle();                                                          // the message
+    assert.ok(!calls.some(([name]) => name === 'spawn'), host);              // no backend
+    assert.match(stderr.join(''), /started with the browser's sandbox switched off/, host);  // what happened
+    assert.doesNotMatch(stderr.join(''), /\bdeb\b|\brpm\b/, host);           // nothing of the first host's
+  }
 });
 
 test('started with the sandbox on: the backend starts as before, nothing on standard error', () => {

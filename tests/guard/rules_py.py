@@ -12,25 +12,34 @@ from tests.guard.pywalk import PyFile, py_files                              # t
 MODULE_LINES, FUNCTION_LINES = 500, 50                                       # the budgets, as `wc -l` counts
 SIZE_ROOTS = ("ade", "extras", "tests/e2e", "tests/fakes", "tests/guard")    # the app, its extras, the tests' support
 LAYER = {"model": 0, "adapters": 1, "usecases": 2, "api": 3, "cli": 3}       # imports point to a lower number
-TOP = {"ade/launcher.py": "launcher", "ade/__main__.py": "__main__",       # above every layer; the shell's
-       "ade/shell_mode.py": "shell_mode"}                                    # mode's assembly
+TOP = {"ade/launcher.py": "launcher", "ade/__main__.py": "__main__",         # above every layer; the shell's
+       "ade/shell_mode.py": "shell_mode", "ade/serving.py": "serving"}       # mode's assembly; a backend's life
 PACKAGE, PACKAGE_HOME = "ade_layer", "ade/launcher.py"                       # the optional package; its one home in ade/
 PACKAGE_LINE = f'LAYER_PACKAGE = "{PACKAGE}"'                                # the constant, the one line that names it
 TEXT_SUFFIXES = frozenset({".py", ".js", ".mjs", ".css", ".html", ".json"})  # the app's source files
 MODEL_DENIED = frozenset({"os", "sys", "io", "shutil", "tempfile", "glob", "socket", "asyncio", "threading", "signal",
                           "logging", "subprocess", "select", "selectors", "fcntl", "termios"})  # I/O: never in a rule
 PURE_PATHS = frozenset({"pathlib.PurePosixPath", "pathlib.PurePath"})        # path arithmetic touches no disk
-PTY_HOMES = ("ade/adapters/pty_bridge.py",)                                  # the modules that write to a pty: one
-PTY_CALLS = frozenset({"os.write", "os.openpty", "os.forkpty"})              # the calls that belong there
+PTY_HOMES = {"ade/adapters/pty_bridge.py": frozenset({"os.write"}),          # the one module that writes to a pty
+             "ade/adapters/windows/pseudoconsole.py": frozenset({"os.write"}),  # and the third host's
+             "ade/adapters/posix/tty.py": frozenset({"pty", "os.openpty", "os.forkpty"})}  # the one that makes it
+PTY_NAMES = frozenset({"pty", "os.write", "os.openpty", "os.forkpty"})       # each belongs to its home, only
 SITES = {                                                                    # method → where it may be called
-    "feed_pty": ("ade/usecases/terminal.py::Terminal.send_input", "ade/usecases/terminal.py::Terminal.agent_keys",
-                 "ade/usecases/shell.py::Shells.type_in", "ade/usecases/shell_tab.py::TabShells.type_in"),  # the shells
+    "feed_pty": ("ade/usecases/terminal.py::Terminal.send_input",
+                 "ade/usecases/shell.py::Shells.type_in", "ade/usecases/shell_tab.py::TabShells.type_in",  # the shells
+                 "ade/usecases/held_view.py::HeldView.feed_pty",             # the pane's bytes for a held view, and
+                 "ade/usecases/held_view.py::HeldView._answer",              # what the backend answers for its terminal
+                 "ade/usecases/held_view.py::HeldView.type_line",            # an order, or a line for the lead,
+                 "ade/usecases/held_view.py::HeldView.press"),               # and what ends a turn there
+    "type_line": ("ade/usecases/typing_rule.py",),                           # a line of HAIDES's own, by its one rule
+    "press": ("ade/usecases/held_stop.py",),                                 # at a person's or a caller's stop only
     "send_input": ("ade/api/term_socket.py",),                               # the terminal socket's binary frames
-    "agent_keys": ("ade/usecases/commands/keys.py",),                        # the `keys` command
     "type_in": ("ade/api/shell_socket.py",),                                 # the shell socket's binary frames: a page's only
 }
-LITERAL_HOMES = {"claude": ("ade/adapters/claude_cli.py",), "git": ("ade/adapters/git_reader.py",),  # executable →
-                 "fc-list": ("ade/adapters/font_lister.py",), "dconf": ("ade/adapters/terminal_profiles.py",)}  # its homes
+LITERAL_HOMES = {"claude": ("ade/adapters/claude/cli.py",), "git": ("ade/adapters/git_reader.py",),  # executable →
+                 "fc-list": ("ade/adapters/font_lister.py",),
+                 "fc-match": ("ade/adapters/font_lister.py",), "dconf": ("ade/adapters/terminal_profiles.py",),
+                 "systemd-run": ("ade/adapters/outlive.py",)}                # its homes
 GIT_HOME = "ade/adapters/git_reader.py"                                      # the one module that runs git
 GIT_READ_ONLY = frozenset({"status", "diff", "rev-parse", "merge-base", "worktree list", "show"})  # git's reads only
 
@@ -107,30 +116,105 @@ def layer_package(root: Path) -> "list[str]":
     return out                                                               # empty when the core does not know it
 
 
+def hidden_functions(root: Path) -> "list[str]":
+    """A name that a function gives a value to and calls as well, while its module has a function of that name: the call
+    reaches the value. What runs on another system alone would say so there first."""
+    out = []                                                                 # violations
+    for f in py_files(root, "ade", "extras", "tests", "tools", "packaging"):  # the checks of the other systems too
+        functions = (ast.FunctionDef, ast.AsyncFunctionDef)                  # both kinds
+        own = {node.name for node in f.tree.body if isinstance(node, functions)}  # the module's own
+        for node in (node for node in ast.walk(f.tree) if isinstance(node, functions)):  # each function, nested too
+            inside = list(ast.walk(node))                                    # all of it
+            given = {n.id for n in inside if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}  # a value
+            called = {n.func.id for n in inside if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}  # a call
+            out += [f"{f.rel}::{node.name}: {name} hides the module's own function, and is called"  # both at once
+                    for name in sorted(own & given & called)]                # named
+    return out                                                               # empty when each call reaches a function
+
+
+def _with_another(node: ast.AST) -> bool:
+    """Whether a function shares its name on purpose: a property's setter, or one form of an overloaded function."""
+    names = {n.attr if isinstance(n, ast.Attribute) else getattr(n, "id", "") for n in node.decorator_list}  # above it
+    return bool(names & {"setter", "deleter", "overload"})                   # one thing with the first
+
+
+def defined_twice(root: Path) -> "list[str]":
+    """Two functions or classes of one name in one class or one module: the second takes the first's place, whoever
+    calls the first reaches the second, and of two tests of one name one never runs."""
+    out, kinds = [], (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)   # violations; what has a name of its own
+    for f in py_files(root, "ade", "extras", "tests", "tools", "packaging"):  # the checks too
+        for owner in (f.tree, *(node for node in ast.walk(f.tree) if isinstance(node, ast.ClassDef))):  # each scope
+            seen, scope = {}, f"{owner.name}." if isinstance(owner, ast.ClassDef) else ""  # name → its line
+            for node in (node for node in owner.body if isinstance(node, kinds) and not _with_another(node)):
+                if node.name in seen:                                        # a second one
+                    out.append(f"{f.rel}:{node.lineno}: {scope}{node.name} takes the place of the one in line "
+                               f"{seen[node.name]}")                         # both named
+                seen[node.name] = node.lineno                                # the last one counts
+    return out                                                               # empty when every name is one thing
+
+
+def _given(tree: ast.Module) -> "set[str]":
+    """The names that a module's own level gives to whoever imports from it: defined, set or imported there, also under
+    an `if` or a `try`; `*` stands for those that it takes from a module whole."""
+    names, todo = set(), list(tree.body)                                     # what is found; what is looked at
+    while todo:                                                              # until nothing is left
+        node = todo.pop()                                                    # one of them
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)                                             # its own names are not the module's
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            names |= {(alias.asname or alias.name).split(".")[0] for alias in node.names}  # handed on
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            names.add(node.id)                                               # set there
+        else:
+            todo += ast.iter_child_nodes(node)                               # what stands inside
+    return names
+
+
+def names_not_there(root: Path) -> "list[str]":
+    """A name imported from a module of ours that has none of that name: the file cannot be loaded, and where only a slow
+    run loads it, as with a browser test, nobody hears of it. The parts of old releases under `tests/fixtures` are left
+    out."""
+    out, files = [], [f for f in py_files(root, "ade", "extras", "tests", "tools", "packaging")  # violations; ours
+                      if not f.rel.startswith("tests/fixtures/")]
+    dotted = {f: f.rel.removeprefix("extras/").removesuffix(".py").removesuffix("/__init__").replace("/", ".") for f in files}
+    given = {dotted[f]: _given(f.tree) for f in files}                       # a module → the names it gives
+    within = {name.rsplit(".", n)[0] for name in given for n in range(name.count(".") + 1)}  # the packages and modules
+    for f in files:
+        for node in (n for n in ast.walk(f.tree) if isinstance(n, ast.ImportFrom)):
+            module = f._absolute(node)                                       # dots resolved
+            if module not in given or "*" in given[module]:                  # another's, or one that hands on a whole module
+                continue
+            out += [f"{f.rel}:{node.lineno}: {module} has no {alias.name}" for alias in node.names
+                    if alias.name != "*" and alias.name not in given[module] and f"{module}.{alias.name}" not in within]
+    return out                                                               # empty when every file can be loaded
+
+
 def pty_only_in_bridge(root: Path) -> "list[str]":
-    """`os.write` and `pty` appear only in `adapters/pty_bridge`."""
+    """`os.write` appears only in `adapters/pty_bridge` and the third host's `windows/pseudoconsole`, the module `pty`
+    and a new pty only in `adapters/posix/tty`: none does another's part."""
     out = []                                                                 # violations
     for f in py_files(root, "ade"):                                          # every module of the app
-        if f.rel in PTY_HOMES:                                               # its place
-            continue                                                         # allowed there
-        homes = ", ".join(PTY_HOMES)                                         # named in the message
-        out += [f"{f.rel}:{line}: imports pty: only {homes} may"             # the module `pty`
-                for module, line in f.imports() if module.split(".")[0] == "pty"]
-        out += [f"{f.rel}:{use.line}: calls {use.name}: only {homes} may"    # a write, or a new pty
-                for use in f.calls() if use.name in PTY_CALLS]
-    return out                                                               # empty when the pty stays in its module
+        denied = PTY_NAMES - PTY_HOMES.get(f.rel, frozenset())               # what belongs elsewhere
+        home = {name: " and ".join(rel for rel, names in PTY_HOMES.items() if name in names)  # named in the message
+                for name in PTY_NAMES}                                       # each with every home it has
+        out += [f"{f.rel}:{line}: imports pty: only {home['pty']} may"       # the module `pty`
+                for module, line in f.imports() if module.split(".")[0] == "pty" and "pty" in denied]
+        out += [f"{f.rel}:{use.line}: calls {use.name}: only {home[use.name]} may"  # a write, or a new pty
+                for use in f.calls() if use.name in denied]
+    return out                                                               # empty when each stays in its module
 
 
 def call_sites(root: Path, pending: "dict[str, str] | None" = None) -> "list[str]":
-    """`feed_pty` is called in `send_input`, `agent_keys` and the two shells' `type_in` (the drawer's, the Shell
-    tab's) only, `send_input` in `api/term_socket` only, `agent_keys` in `usecases/commands/keys` only and `type_in` in
-    `api/shell_socket` only (no command and no outside caller ever types into a shell), each exactly once; a site not
-    built yet is listed as pending."""
+    """`feed_pty` is called in `send_input`, the two shells' `type_in` (the drawer's, the Shell tab's) and a held
+    view's three (what the pane hands on, what the backend answers, what ends a turn) only, `send_input` in
+    `api/term_socket` only, `type_in` in `api/shell_socket` only (no
+    command and no outside caller ever types into a shell) and `press` in `usecases/held_stop` only, each exactly once;
+    a site not built yet is listed as pending."""
     pending = PENDING_SITES if pending is None else pending                  # the real list unless a test gives one
     found = {name: [] for name in SITES}                                     # method → the sites that call it
     for f in py_files(root, "ade"):                                          # every module of the app
         for use in f.calls():                                                # each call
-            if use.attr in SITES:                                            # one of the three pinned methods
+            if use.attr in SITES:                                            # one of the pinned methods
                 found[use.attr].append(f"{f.rel}::{use.scope}" if use.attr == "feed_pty" else f.rel)  # where
     out = []                                                                 # violations
     for name, allowed in SITES.items():                                      # each pinned method
@@ -147,7 +231,7 @@ def call_sites(root: Path, pending: "dict[str, str] | None" = None) -> "list[str
 
 
 def named_executables(root: Path) -> "list[str]":
-    """A string literal equal to `claude`, `git`, `fc-list` or `dconf` appears only in the adapter that runs it."""
+    """A string literal equal to `claude`, `git`, `fc-list`, `fc-match` or `dconf` appears only in the adapter that runs it."""
     out = []                                                                 # violations
     for f in py_files(root, "ade", "tools"):                                 # the app, and the tools kept beside it
         for text, line in f.strings():                                       # each literal that is not a docstring

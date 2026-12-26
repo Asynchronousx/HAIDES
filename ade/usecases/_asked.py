@@ -25,12 +25,12 @@ commit is still said.
 """
 from __future__ import annotations
 
-import posixpath                                                             # the folder above a top
 from dataclasses import dataclass                                            # an answer
-from typing import Mapping                                                   # the options
+from typing import Callable, Mapping                                         # whose paths these are; the options
 
 from ade.adapters.git_place import UNMARKED, GitPlaces, Place                # where a folder's repository is
 from ade.adapters.git_reader import GitReader, GitResult                     # git itself; what it prints
+from ade.model.path_form import LINUX, split                                 # the system; the folder above a top
 
 _UNSEEN, _UNDRAWN = "--ignore-submodules=dirty", "--submodule=short"         # whether it has changes; what they are
 UNOPENED: Mapping[str, tuple[str, ...]] = {                                  # each subcommand that would start a git in
@@ -57,23 +57,29 @@ class Asked:
     """Git, asked where it may be."""
 
     def __init__(self, git: GitReader, places: GitPlaces):
-        """The reader is kept here and nowhere else."""
+        """The reader is kept here and nowhere else; no other system's paths until `use_host`."""
         self._git, self._places = git, places                                # git; what is where on the disk
+        self._host: Callable[[], str] = lambda: LINUX                        # whose paths these are
+
+    def use_host(self, host: Callable[[], str]) -> None:
+        """Read the system whose paths these are through `host`, as the `Locator` it belongs to."""
+        self._host = host                                                    # asked at every run
 
     async def may(self, folder: str, home: str) -> Answer:
         """Whether git may be asked in `folder`, itself the top of a checkout, for a session whose own folder is
         `home`."""
-        place = await self._places.holding(folder, 1)                        # this folder alone, never one above it
+        host = self._host()                                                  # as named now
+        place = await self._places.holding(folder, host, 1)                  # this folder alone, never one above it
         if place is None:                                                    # no `.git` in it, or none git would take
             return Answer(None, False, None)                                 # nothing to ask
-        own = await self._places.holding(home)                               # the session's repository, as git finds it
+        own = await self._places.holding(home, host)                         # the session's repository, as git finds it
         ours = own is not None and place.mutual and place.common == own.common  # one directory, and named by it
         return Answer(place, ours, None if ours else place.closes)           # the first kind, or its own settings
 
     async def own(self, folder: str, subcommand: str, *args: str) -> GitResult:
         """Git in a session's own folder, or in the top it found from there: `Closed` where it would take a repository
         that has no `.git`."""
-        if await self._places.unmarked(folder):                              # as the disk is at this moment
+        if await self._places.unmarked(folder, self._host()):                # as the disk is at this moment
             raise Closed(UNMARKED)                                           # nothing was run
         return await self._git.run(folder, subcommand, *args)                # the person's yes covers it
 
@@ -85,7 +91,7 @@ class Asked:
         if answer.closed is not None:                                        # not known to be harmless
             raise Closed(answer.closed)                                      # nothing was run
         top = answer.place.top                                               # its links followed
-        above = posixpath.dirname(top)                                       # where git looks for no other repository
+        above = split(top, self._host())[0]                                  # where git looks for no other repository
         if answer.ours:                                                      # the session's own repository
             return await self._git.run_at(top, above, subcommand, *args)     # as the person set git up
         first = UNOPENED.get(subcommand, ())                                 # each submodule has its own settings

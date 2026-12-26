@@ -1,19 +1,20 @@
 """What `adapters.git_reader` takes out of a repository's hands on every call, whatever the folder: each option and each
 variable on its own, seen to matter (without it the made-up program is started) and seen to close (with it, it is not).
-Everything is made with the real git in the test's own folder; the program writes one word there (`made_repos.Trap`)."""
+Everything is made with the real git in the test's own folder; the program writes one word there (`made_repos.Trap`). It
+holds on every host, with the way `adapters/hosted` starts a program there."""
 import asyncio                                                               # the reader's coroutines
-import os                                                                    # a file's time
+import os                                                                    # what the hooks' folder is
 
 import pytest                                                                # parametrised cases
 
-from ade.adapters import _process, git_reader                                # the real run; its options, changed per test
+from ade.adapters import git_reader, hosted                                  # its options, changed per test; this host's run
 from ade.adapters.git_reader import GitReader                                # under test
 from tests.contract import made_repos as made                                # the made-up repositories
 
 STATUS = ("status", "--porcelain=v2", "-z", "--untracked-files=all")         # the app's two lines
 DIFF = ("diff", "--numstat", "-z", "--no-ext-diff", "--no-textconv", "HEAD", "--")
 OPTIONS = [                                                                  # (the option, since when git knows it)
-    ("core.fsmonitor=", (2, 16)), ("core.hooksPath=/dev/null", (2, 9)),
+    ("core.fsmonitor=", (2, 16)), (f"core.hooksPath={git_reader.NOWHERE}", (2, 9)),
     ("safe.bareRepository=explicit", (2, 38))]                               # git's release notes 2.38.0
 VARIABLES = [("GIT_NO_LAZY_FETCH", (2, 45)), ("GIT_ALLOW_PROTOCOL", (2, 5))]  # git's release notes 2.45.0
 KNOWN = made.version()                                                       # the git of this machine
@@ -35,7 +36,7 @@ def without(monkeypatch, option):
 
 def asked(folder, *line):
     """The app's reader, asked `line` in `folder`."""
-    return asyncio.run(GitReader().run(str(folder), *line))                  # one call
+    return asyncio.run(GitReader(hosted.run()).run(made.form(folder), *line))  # one call
 
 
 @pytest.mark.parametrize("option", [option for option, since in OPTIONS if KNOWN >= since])
@@ -60,12 +61,17 @@ def test_each_option_closes_what_it_is_there_for(option, repo, monkeypatch):
     assert not trap.sprung()                                                 # nothing was started
 
 
+def test_hooks_are_looked_for_where_nothing_can_be():
+    """A whole path, there on this host, that is no folder."""
+    # Catches: `/dev/null` given to git on a host where that is a folder which anybody may make.
+    assert os.path.isabs(git_reader.NOWHERE) and os.path.exists(git_reader.NOWHERE)  # one place, whatever the folder
+    assert not os.path.isdir(git_reader.NOWHERE)                             # and nothing under it
 def test_no_option_is_itself_a_program(repo, tmp_path, monkeypatch):
     """What stands on every line is a value to each git. Before 2.36 any word given for the monitor was a command, `false`
     too: git looked for a program of that name."""
     # Catches: a value that a newer git reads as «no» and an older one starts.
     folder, trap = repo                                                      # an ordinary one
-    for word in {option.split("=")[1] for option, _ in OPTIONS} - {"", "/dev/null"} | {"false"}:  # each value, and that
+    for word in {option.split("=")[1] for option, _ in OPTIONS} - {"", git_reader.NOWHERE} | {"false"}:  # each value, and that
         trap.script(tmp_path / "first" / word)                               # a program of its name
     monkeypatch.setenv("PATH", f"{tmp_path / 'first'}{os.pathsep}{os.environ['PATH']}")  # found before any other
     asked(folder, *STATUS), asked(folder, *DIFF)                             # as the app asks
@@ -94,15 +100,14 @@ def test_the_two_variables_are_the_readers_own(repo, monkeypatch):
     folder, trap = repo                                                      # an ordinary one
     made.lacking(folder, trap, "HEAD^{tree}")                                # one object short
     monkeypatch.setenv("GIT_NO_LAZY_FETCH", "0"), monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "file:ssh")  # both open
-    given, real = [], _process.run                                           # what the run was started with; the run
+    given = []                                                               # what the run was started with
 
     async def run(argv, cwd, env, timeout_s, max_bytes):
-        """The same, looked at."""
+        """The host's own run, looked at."""
         given.append(env)                                                    # its environment
-        return await real(argv, cwd, env, timeout_s, max_bytes)              # as it is
+        return await hosted.run()(argv, cwd, env, timeout_s, max_bytes)      # as it is
 
-    monkeypatch.setattr(_process, "run", run)                                # in its place
-    asked(folder, *STATUS)                                                   # as the app asks
+    asyncio.run(GitReader(run).run(made.form(folder), *STATUS))              # as the app asks
     assert not trap.sprung()                                                 # nothing was started
     assert (given[0]["GIT_NO_LAZY_FETCH"], given[0]["GIT_ALLOW_PROTOCOL"]) == ("1", "")  # ours
     assert given[0]["GIT_CONFIG_GLOBAL"].endswith("empty.conf") and "PATH" in given[0]  # and what was inherited
@@ -134,7 +139,7 @@ def test_the_folder_says_which_repository_answers_never_the_environment(name, va
     folder, other = two                                                      # asked in the first
     answers = lambda: [(ran.code, ran.stdout) for ran in (asked(folder, *line) for line in (WHERE, STATUS, DIFF))]
     truth = answers()                                                        # without it
-    monkeypatch.setenv(name, value.format(other))                            # the app has it
+    monkeypatch.setenv(name, value.format(made.form(other)))                 # the app has it
     with monkeypatch.context() as open_:                                     # as if nothing were held back
         open_.setattr(git_reader, "POINTING", frozenset())                   # nothing is
         assert answers() != truth                                            # it matters
@@ -155,8 +160,8 @@ def test_a_persons_settings_are_followed_and_never_say_where_a_repository_is(how
     # Catches: settings given through the environment dropped with the rest, or a repository looked for where they say.
     folder, other = two                                                      # asked in the first
     where = asked(folder, *WHERE)                                            # without them
-    said = {"core.worktree": str(other), "core.bare": "true", "safe.bareRepository": "all",  # of a place
-            "core.excludesFile": str(tmp_path / "ignored")}                  # and of what is not to be shown
+    said = {"core.worktree": made.form(other), "core.bare": "true", "safe.bareRepository": "all",  # of a place
+            "core.excludesFile": made.form(tmp_path / "ignored")}            # and of what is not to be shown
     made.put(tmp_path / "ignored", "b.txt\n")                                # the file that is new
     if how == "the file":                                                    # the person's own
         for key, value in said.items():                                      # each
@@ -185,9 +190,9 @@ def test_a_folder_asked_as_a_top_never_answers_for_one_above_it(tmp_path, monkey
     upwards = asked(inner, *STATUS)                                          # `run`: git looks above
     assert upwards.code == 0 and trap.sprung()                               # and answers for the outer one
     os.utime(outer / "a.txt", (2, 2))                                        # looked at anew
-    reader = GitReader()                                                     # as the app has it
-    here = asyncio.run(reader.run_at(str(inner), str(outer), *STATUS))       # this folder alone
+    reader = GitReader(hosted.run())                                         # as the app has it
+    here = asyncio.run(reader.run_at(made.form(inner), made.form(outer), *STATUS))  # this folder alone
     assert here.code == 128 and "not a git repository" in here.stderr and not trap.sprung()  # none, said
     one = made.plain(tmp_path / "one")                                       # a real top
-    top = asyncio.run(reader.run_at(str(one), str(tmp_path), *STATUS))       # and none above it
+    top = asyncio.run(reader.run_at(made.form(one), made.form(tmp_path), *STATUS))  # and none above it
     assert top.code == 0 and b" a.txt\x00" in top.stdout                     # answers as ever

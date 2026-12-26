@@ -1,36 +1,38 @@
 // The key menu in `#keymenu` (chosen on pictures):
 // a cell at its left that this module keeps empty (its arrow went; the update line's), the keys of
-// the moment centred, each key bright and its word dim (`look.keyWord`), a bullet between two — `n new session • ↵ open
-// • f session alone • ? help`, with
-// `e file alone` after `↵ open` while a file is open, `w waiting` before `? help` while a row needs you
+// the moment centred, each key bright and its word dim (`look.keyWord`), 28 px between two and no sign (in a
+// bar keys stand apart by space alone) — `n new session`, `↵ open`, `f session alone`, `? help`, with
+// `e file alone` after `↵ open` while a file is open, then, while that file has two views and the keys, its own key and
+// what it shows (`ctrl+shift+v show as text`, `js/file_views`), `w waiting` before `? help` while a row needs you
 // (`state.need_you`), and `r restart to update` before `? help` while the selected row's process runs an older Claude
-// Code than the installed one (below) — and at its right end the shell control, then the `settings` button (the shell
-// control drawn as `settings` is, its icon then its word, never lit; a press runs what the shell's
-// chord runs, through `run`, and moves no focus itself; its hint names the chord, read from the key map at each
-// draw), and last a small arrow in a control's 24 px box, as the list's chevron, that hides the menu or keeps it shown
-// in one press: Lucide's `chevron-down` or `chevron-up`, centred in its box (a font's glyph sat at the font's own
-// heights). It
-// follows the person's setting `key_menu`, never the peek: pointing down while it is `shown` (a press sends `setting
-// key_menu hidden`), up while it is `hidden` (the menu then seen only in the lower edge's peek; a press sends `setting
-// key_menu shown`): the setting stays the one switch, never the view's wing `menu`, which a fold empties. Every entry
-// and bullet takes the menu's own `dim`, each key the text colour; no bar. The other keys of the map (`d`, `tab`, `o`,
-// `ctrl+q`, …) keep working by their keys and are listed by the help panel. One line above the keys says the last
+// Code than the installed one (below) — and at its right end the shell control, its icon then its word, never lit (a
+// press runs what the shell's chord runs, through `run`, and moves no focus itself; its hint names the chord, read from
+// the key map at each draw). Settings stands in the top bar (`js/topbar`); the menu is shown or hidden for good by
+// `quick_commands` there. Every entry
+// takes the menu's own `dim`, each key the text colour; no bar. The other keys of the map (`d`, `tab`, `o`,
+// `ctrl+q`, …) keep working by their keys and are listed by the help panel. One line in the keys' place says the last
 // thing the page must tell the person (an answer that refused, a part not built yet, once each a settings file the
-// start could not use); it takes no room while silent.
+// start could not use); it takes no room of the session's.
+// The entries themselves are `js/menu_entries`'; the menu opened by the reserved chord is `js/quick_bar`'s.
 // Every entry is a control that runs what its key runs («No new key»): `js/main` hands
 // this module the key map's one function (`keys.run`) at mount, so that no import cycle is made; a press on an entry
 // never takes the focus. The menu follows the focus, the page's own state (`js/keys_here`): with the focus in the
 // terminal it shows
-// only what works there, `ctrl+q sessions` and `help` (no key drawn: `?` is the session's there), with
-// `restart to update` between them (no key drawn) on the same terms as in the list; anywhere else the keys above; with the focus in the shell's drawer, `ctrl+q sessions`, the shell's chord to hide it, and
-// `help`. It draws again from the store when the focus moves. While the list's edit mode is on (heard
-// as `ade:edit`), the list's entries are the mode's only: `↵ rename • d hide • p pin • esc done`.
+// only what works there, `ctrl+q quick commands` and `help` (no key drawn: `?` is the session's there), with
+// `restart to update` between them (no key drawn) on the same terms as in the list; anywhere else the keys above; with
+// the focus in the shell's drawer, `ctrl+q quick commands`, the shell's chord to hide it, and
+// `help`. A field, a menu, a list opened over the page or a panel that has the focus keeps the keys from the list: the
+// menu then shows the few that work in it (`KEEPERS`: `↵ open`, `esc close`, `help` in the filter's line, `↵ save`, `esc
+// cancel` in a rename; on a line's number the file's own key too), and a press on one is that key pressed there. The
+// Diff tab's filter shows what the terminal does. It draws again from the store when the focus moves. While the list's
+// edit mode is on (heard as `ade:edit`), the list's entries are the mode's only: `↵ rename`, `d hide`, `p pin`, `esc
+// done`.
 // `restart to update` is drawn only while the selected row's `behind` (the backend's words) is not empty, its `actions`
 // hold `restart`, the edit mode is off and the agent view's row is not lit (no session is acted on then); with no chord
 // for `restart` in the key map it is drawn with no key and works by a press. It runs `restart` through `run`, as `r`
 // does (pressed twice: `js/keys` brings the keys to the list first when they are the session's and the list is shown);
 // while a `restart` is pending for that row (`js/twice`, heard as `ade:twice`) its word reads `again to restart`.
-// The menu hidden by the person's setting `key_menu` (`js/layout` writes `hidden`): a message is never
+// The menu hidden by the person's setting `quick_commands` (`js/layout` writes `hidden`): a message is never
 // lost. Each non-empty `say` puts `data-said` on the region for five seconds from that `say` (a new message starts the
 // time again, an empty one ends it at once), wherever the window is; `centre.css` draws the message line alone, out of
 // the flow, while the region is hidden, carries it, is not peeked and the window is not the session alone. It is the
@@ -40,55 +42,41 @@
 // A message said by `sayHeld` has no five seconds: it stays until the next key press, the next pointer press anywhere
 // in the window (one listener of the window, in the capture phase: the press that led to it came before it), or the
 // next `say` of anyone, an empty one too (a link shown in its folder: the file manager takes the focus, and a timed
-// message would be gone at the return).
-import { sendCommand } from "./api.js";                              // the arrow's one command: the setting
-import { keyWord, control, icon, span } from "./look.js";            // the look's small builders
+// message would be gone at the return). The press that brings the window back to the front does not count: whoever comes
+// back from the browser to a sign-in would lose its answer by the very press that shows it.
+// All of it has the look of the line that stands after a session was hidden (`js/hidden_said`; the owner on 26 December:
+// «from now on, we should follow this style»): the words in their hue on a faint ground of it, over the whole line
+// (`centre.css`). Yellow is what is refused, warns or asks (`say`); the green of «ready», after the family's check, what the
+// person did and worked (`done`); the palette's red, that of a leading hound's eyes, after the trash, what is gone for
+// good (`gone`); the text's colour what is only so (`news`). It comes up from the window's lower edge and goes back as
+// every message does (`js/message_moves`): gone for the page at once, whatever still moves.
+import * as fileViews from "./file_views.js";                       // the open file's other view, while it has the keys
+import { align } from "./head_caps.js";                              // the shell's icon on its word's capitals
+import { control, icon } from "./look.js";                           // the look's small builders
 import { where } from "./keys_here.js";                              // where the keys go now
+import { chordOf, kept, keptEntries, listEntries, runs, shellEntries, terminalEntries, updateEntry,
+  viewEntry } from "./menu_entries.js";                              // the keys that apply, as controls
+import { comes, goes } from "./message_moves.js";                    // how a message comes and goes
+import * as quick from "./quick_bar.js";                             // the menu opened by the reserved chord
 import { changed } from "./same.js";                                 // what was drawn last
 import { getState } from "./store.js";                               // the last pushed state, for a focus that moved
-import { pressed } from "./twice.js";                                // a pending first press: the entry's words
-import { lit as viewLit } from "./view_row.js";                      // the agent view's row lit: no session acted on
+import { tell } from "./told.js";                                    // the line a screen reader hears
 
-const ENTRIES = ["page:new", "page:type", "centre", "fold", "page:waiting", "restart", "page:help"];  // the list's
-const RESTART = "restart";                                           // the entry drawn only for an older program
-const UPDATE = { word: "restart to update", again: "again to restart" };  // its word; while a press is pending
-const WORDS = {                                                      // a value of the key map → its word in the menu
-  "page:new": "new session", "page:type": "open",
-  centre: "file alone",                                              // only while a file is open
-  fold: "session alone", "page:waiting": "waiting",                  // `w` only while a row needs you
-  unfold: "sessions", "page:help": "help",                           // the terminal's two, and help
-  shell: "hide shell",                                               // the shell's drawer, from inside it
-};
-const HINTS = {                                                      // a control's hint: what it does
-  "page:new": "A new session", "page:type": "Type in the session, or open it",
-  centre: "Show the open file alone, or the session beside it",
-  fold: "The session alone, or back to what it hid", unfold: "Bring the list back",
-  "page:help": "Help: every key and what it does",                   // also its name (`look.control`)
-  "page:waiting": "Go to the next session that needs you, the longest wait first",
-  shell: "Hide the shell, the keys back to the session",             // from inside the drawer
-};
-const KEYS = { up: "↑", down: "↓", enter: "↵", tab: "tab", esc: "esc" };  // how a chord's key is drawn
-const MODE = [["page:type", "rename", "Rename the selected session in place"],  // the edit mode's entries
-  ["hide", "hide", "Hide the selected session (pressed twice)"], ["pin", "pin", "Pin or unpin the selected session"],
-  ["page:back", "done", "Leave the edit mode"]];
 const SHELL_HINT = "Show or hide the shell";                        // the shell control's hint; its chord added
-const ARROW = {                                                      // the setting `key_menu` → the arrow's face
-  shown: { face: "down", icon: "chevron-down", hint: "Hide the key menu", sends: "hidden" },  // a press hides it
-  hidden: { face: "up", icon: "chevron-up", hint: "Keep the key menu shown", sends: "shown" },  // seen in the peek
-};
 const SAID_MS = 5000;                                                // a message's five seconds as the line alone
+const BACK_MS = 500;                                                 // a press so soon after the window came back is its own
 const SAID = "data-said";                                            // the region's attribute for that time (centre.css)
+const OVER = "data-over";                                            // and for a message in place of the keys
 let editing = false;                                                 // the list's edit mode is on (`ade:edit`)
 let items = null;                                                    // the centred keys
 let said = null;                                                     // the last message
 let region = null;                                                   // `#keymenu`, which carries `data-said`
 let saidTimer = null;                                                // the running five seconds, or null
 let held = false;                                                    // the line's message waits for a press (`sayHeld`)
+let back = -Infinity;                                                // when the window came to the front last
 let act = () => {};                                                  // runs a value of the key map, as its key does
-let shell = null;                                                    // the shell control, before «settings»
-let arrow = null;                                                    // the arrow after «settings»
-let menuValue = "shown";                                             // the setting `key_menu` as last drawn
-const told = new Set();                                              // the settings' problems said on this page
+let shell = null;                                                    // the shell control, at the right end
+let told = new Set();                                                // the settings' problems said on this page
 
 /**
  * Build this module's part of the page inside its region, once.
@@ -97,33 +85,31 @@ const told = new Set();                                              // the sett
  */
 export function mount(el, run = act) {
   act = run;                                                         // the key map's one path
+  runs(run);                                                         // each entry's too
   region = el;                                                       // for the message's five seconds
   said = document.createElement("div");                              // the message line
-  said.className = "said";                                           // above the keys, only when it says something
+  said.className = "said";                                           // in the keys' place, only when it says something
   const left = document.createElement("div");                        // the left end, kept empty: the keys stay
   left.className = "menu-left";                                      // centred in the menu's three columns
   items = document.createElement("div");                             // the keys
   items.className = "menu-keys";                                     // centred
   const right = document.createElement("div");                       // the right end
-  right.className = "menu-right";                                    // the shell control, the settings button
+  right.className = "menu-right";                                    // the shell control
   shell = control(face("square-terminal", "shell"), SHELL_HINT, () => act("shell"));  // what the shell's chord runs
-  shell.classList.add("menu-shell");                                 // before «settings», in the menu's one tone
+  shell.classList.add("menu-shell");                                 // in the menu's one tone
   shell.addEventListener("mousedown", (event) => event.preventDefault());  // a press never takes the focus
-  const settings = control(face("sliders-horizontal", "settings"), "Settings", () => document.dispatchEvent(new CustomEvent(
-    "ade:panel", { detail: "settings" })));                          // the settings panel, routed by `js/main`
-  settings.classList.add("menu-settings");                           // before the arrow
-  arrow = control(icon(ARROW.shown.icon), ARROW.shown.hint, pressArrow);  // the setting, flipped
-  arrow.dataset.face = ARROW.shown.face;                             // the chevron drawn in it
-  arrow.classList.add("menu-arrow");                                 // at the right end
-  arrow.addEventListener("mousedown", (event) => event.preventDefault());  // a press never takes the focus
-  right.append(shell, settings, arrow);                              // placed
+  right.append(shell);                                               // placed
+  new ResizeObserver(() => align(shell.firstChild, right)).observe(right);  // the icons on the words' capitals
   el.append(said, left, items, right);                               // in the region
   window.addEventListener("keydown", cleared, true);                 // the capture phase: before `js/keys`
   window.addEventListener("pointerdown", released, true);            // a pointer press: a held message goes
+  window.addEventListener("focus", () => { back = performance.now(); });  // from another window
   for (const kind of ["focusin", "focusout"]) {                      // the focus moved: the menu follows it
     document.addEventListener(kind, () => { if (getState()) render(getState()); });  // from the last push
   }
   document.addEventListener("ade:edit", (event) => { editing = event.detail; if (getState()) render(getState()); });
+  document.addEventListener("ade:listed", () => { if (getState()) render(getState()); });  // a list of New session's, or none
+  document.addEventListener("ade:quick", () => { if (getState()) render(getState()); });  // opened, or gone
   document.addEventListener("ade:twice", () => { if (getState()) render(getState()); });  // the entry's pending word
 }
 
@@ -133,15 +119,19 @@ export function mount(el, run = act) {
  */
 export function render(state) {
   sayProblems(state);                                                // a settings file the start could not use
-  drawArrow(state.settings.values.key_menu);                         // before the keys' own early return
+  if (quick.leaving()) return;                                       // on its way out: its keys stay as they are
   const waiting = state.need_you > 0;                                // someone needs you: `w` applies
-  const terminal = where();                                          // where the keys go now (js/keys_here)
-  const update = updateEntry(state);                                 // `restart to update`'s word and hint, or null
-  if (!changed("keymenu", { keys: state.keys, file: state.view.file !== null, waiting, terminal, editing, update })) {
-    return;                                                          // the same keys as drawn
-  }
-  const entries = terminal === "term" ? terminalEntries(state.keys, update)  // the session's
-    : terminal === "shell" ? shellEntries(state.keys) : listEntries(state, waiting, update);  // the shell's; the list's
+  const terminal = typedInDiff() ? "term" : where();                 // where the keys go now (js/keys_here)
+  const own = kept();                                                // the keys of a field, a menu or a panel, or null
+  const facts = fileViews.withKeys();                                // the open file, with two views and the keys
+  const view = facts && fileViews.words(facts.two_views, facts.path).toLowerCase();  // what its key shows, or null
+  const update = updateEntry(state, editing);                        // `restart to update`'s word and hint, or null
+  if (!changed("keymenu", { keys: state.keys, file: state.view.file !== null, waiting, terminal, own, editing,
+    update, view })) return;                                         // the same keys as drawn
+  const entries = own ? keptEntries(own, viewEntry(state.keys, view))  // a field's, a menu's; a line's number
+    : terminal === "term" ? terminalEntries(state.keys, update)      // the session's
+      : terminal === "shell" ? shellEntries(state.keys) : listEntries(state, waiting, update, view,
+        editing);                                                    // the list's
   items.replaceChildren(...entries);                                 // whole
   const chord = chordWord(state.keys, "shell");                      // the chord that does what the control does
   const hint = chord ? `${SHELL_HINT}, as ${chord} does` : SHELL_HINT;  // with none mapped, the words alone
@@ -150,31 +140,8 @@ export function render(state) {
 }
 
 /**
- * The arrow's chevron and hint for the setting `key_menu` as pushed (an unknown value reads as `shown`); the DOM is
- * written only when it changed.
- * @param {string} value `shown` or `hidden`
- */
-function drawArrow(value) {
-  menuValue = value === "hidden" ? "hidden" : "shown";               // the two values of the setting
-  const { face, hint } = ARROW[menuValue];                           // its face, its words
-  if (arrow.dataset.face === face) return;                           // drawn already
-  arrow.dataset.face = face;                                         // the chevron drawn from now on
-  arrow.replaceChildren(icon(ARROW[menuValue].icon));                // pointing down or up
-  arrow.title = hint;                                                // its hint
-  arrow.setAttribute("aria-label", hint);                            // and its name
-}
-
-/**
- * A press on the arrow: the setting `key_menu` flipped, as the settings panel's row sends it; a refusal is said.
- */
-function pressArrow() {
-  sendCommand("setting", { name: "key_menu", value: ARROW[menuValue].sends })  // the person's setting
-    .then((answer) => { if (!answer.ok) say(refused("setting", answer.error)); });  // a refusal, in words
-}
-
-/**
  * An icon and its word side by side, as a control of the right end shows them.
- * @param {string} name a key of `look.ICONS` (Lucide's name)
+ * @param {string} name a key of `look.ICONS`
  * @param {string} word the word after it
  * @returns {HTMLElement} the face of the control
  */
@@ -186,114 +153,105 @@ function face(name, word) {
 }
 
 /**
- * The entries with the focus in the shell's drawer: the reserved chord's, the shell's own chord, help with no key.
- * @param {object} keys `state.keys`
- * @returns {HTMLElement[]} the menu, left to right
+ * Whether the Diff tab's filter has the focus: its field keeps every key but a chord, Tab and Esc (`js/diff_filter`),
+ * as the terminal does.
+ * @returns {boolean} true: the terminal's entries are drawn
  */
-function shellEntries(keys) {
-  return bulleted([entry("unfold", drawn(chordFor(keys, "unfold")), WORDS.unfold),  // `ctrl+q sessions`
-    entry("shell", drawn(chordFor(keys, "shell")), WORDS.shell),     // `ctrl+` hide shell`
-    entry("page:help", "", WORDS["page:help"])]);                    // `help`
+function typedInDiff() {
+  return Boolean(document.activeElement && document.activeElement.closest(".diff-filter"));  // read as `where` reads it
 }
 
 /**
- * The entries with the focus in the terminal: the reserved chord's, `restart to update` with no key while it applies,
- * and help with no key (`?` and `r` are the session's).
- * @param {object} keys `state.keys`
- * @param {?{word: string, hint: string}} update the entry's word and hint, or null
- * @returns {HTMLElement[]} the menu, left to right
- */
-function terminalEntries(keys, update) {
-  const restart = update ? [entry(RESTART, "", update.word, update.hint)] : [];  // `restart to update`, no key
-  return bulleted([entry("unfold", drawn(chordFor(keys, "unfold")), WORDS.unfold),  // `ctrl+q sessions`
-    ...restart, entry("page:help", "", WORDS["page:help"])]);        // `help`
-}
-
-/**
- * The words and hint of `restart to update` for the selected row, or null when it is not drawn: its `behind` empty,
- * no `restart` among its `actions`, the edit mode on, or the agent view's row lit. While a `restart` is pending for that
- * row its word reads `again to restart`.
- * @param {object} state `model/state.State`
- * @returns {?{word: string, hint: string}} what the entry reads, or null
- */
-function updateEntry(state) {
-  const row = state.rows.find((r) => r.key === state.view.selected);  // the selected row, as pushed
-  if (!row || !row.behind || !row.actions.includes(RESTART) || editing || viewLit(state)) return null;  // not drawn
-  const held = pressed();                                            // a first press, if any
-  const again = Boolean(held) && held.value === RESTART && held.row === row.key;  // pending for this row
-  return { word: again ? UPDATE.again : UPDATE.word,                 // its word now
-    hint: `This session ${row.behind}. Restart it to update (pressed twice).` };  // the backend's words in it
-}
-
-/**
- * The entries anywhere else: the keys of the moment that are mapped and apply, in `ENTRIES`' order;
- * `restart to update` while it applies, with its key when the map has one and with none otherwise.
- * @param {object} state `model/state.State`
- * @param {boolean} waiting someone needs you
- * @param {?{word: string, hint: string}} update the entry's word and hint, or null
- * @returns {HTMLElement[]} the menu, left to right
- */
-function listEntries(state, waiting, update) {
-  if (editing) return bulleted(MODE.filter(([v]) => chordFor(state.keys, v))  // the edit mode's own
-    .map(([v, word, hint]) => entry(v, drawn(chordFor(state.keys, v)), word, hint)));
-  const shown = ENTRIES.filter((v) => (v === RESTART ? Boolean(update) : chordFor(state.keys, v))  // mapped; or
-    && (v !== "centre" || state.view.file !== null)                  // `file alone` beside a file
-    && (v !== "page:waiting" || waiting));                           // `w` while someone needs you
-  return bulleted(shown.map((v) => (v === RESTART ? entry(v, chordWord(state.keys, v), update.word, update.hint)  // `r`
-    : entry(v, drawn(chordFor(state.keys, v)), WORDS[v]))));         // `n new session`
-}
-
-/**
- * The entries with a bullet between two, in the menu's one tone.
- * @param {HTMLElement[]} entries left to right
- * @returns {HTMLElement[]} the menu, left to right
- */
-function bulleted(entries) {
-  return entries.flatMap((el, i) => (i ? [span("bullet", "•"), el] : [el]));  // `•` before all but the first
-}
-
-/**
- * One entry: a control that runs `value` as its key does, its press kept from the focus; its key bright, its word dim.
- * @param {string} value a value of the key map
- * @param {string} key the chord as drawn, or "" (help in the terminal: the word alone)
- * @param {string} word what it does
- * @param {string} [hint] its hint, else the value's own
- * @returns {HTMLElement} the entry
- */
-function entry(value, key, word, hint = HINTS[value]) {
-  const text = key ? `${key} ${word}` : word;                        // what it reads
-  const el = control(key ? keyWord(key, word) : word, hint || text, () => act(value));  // what its key does
-  el.classList.add("key");                                           // a key of the menu
-  el.addEventListener("mousedown", (event) => event.preventDefault());  // a press never takes the focus
-  return el;                                                         // placed by `render`
-}
-
-/**
- * Say once, in the message line, each problem of a settings file the start could not use.
+ * Say once, in the message line, each problem of a file of the app's; again when it was well meanwhile.
  * @param {object} state `model/state.State`
  */
 function sayProblems(state) {
   const fresh = state.settings.problems.filter((p) => !told.has(p.message));  // not said yet on this page
-  fresh.forEach((p) => told.add(p.message));                         // once each
-  if (fresh.length) say(fresh.map((p) => p.message).join(" · "));    // after the start, in the message line
+  told = new Set(state.settings.problems.map((p) => p.message));     // once each, while it lasts
+  if (fresh.length) say(fresh.map((p) => p.message).join("; "));    // after the start, in the message line
 }
 
 /**
- * Show one message on the line above the keys for five seconds from now, or until the next key press; while the menu
- * is hidden by the setting it is drawn alone for that time (`data-said` on the region, drawn by `centre.css`).
+ * Show one message in the place of the keys for five seconds from now, or until the next key press; while the menu
+ * is hidden by the setting it is drawn alone for that time (`data-said` on the region, drawn by `centre.css`). A screen
+ * reader is told it too (`js/told`).
  * @param {string} text what the person should read
  */
 export function say(text) {
   if (!said) return;                                                 // not mounted yet: nothing to write in
+  const stood = region.hasAttribute(SAID);                           // one stands there
+  const stays = stood && text && (region.hasAttribute(OVER) || text === said.textContent);  // new words for a held row,
+                                                                     // or the same ones: in its place
+  if (stood && !stays) goes(line(), "bottom");                       // the one before
   held = false;                                                      // a held message ends with any `say`
   said.textContent = text;                                           // replaced whole
+  said.className = "said";                                           // yellow, as what is refused or asks (centre.css)
   clearTimeout(saidTimer);                                           // a new message starts the time again
   saidTimer = text ? setTimeout(unsaid, SAID_MS) : null;             // five seconds from the `say`; none for silence
   region.toggleAttribute(SAID, !!text);                              // on for a message, off at once for silence
+  region.removeAttribute(OVER);                                      // the keys are back, whoever speaks
+  if (text && !stays && !peeked()) comes(line(), "bottom");
+  tell(text);                                                        // and heard
 }
 
 /**
- * Show one message on the line above the keys with no time: it stays until the next key press, the next pointer press
+ * What is drawn of a message: the whole foot while the menu is closed, its own line over the keys while it stands.
+ * @returns {HTMLElement} what comes and goes
+ */
+function line() {
+  return region.hidden && !peeked() ? region : said;                 // centre.css
+}
+
+/**
+ * Whether the pointer at the lower edge shows the menu: a message is a line in it then, and comes with it.
+ * @returns {boolean} true while it is shown so
+ */
+function peeked() {
+  return region.classList.contains("peek");                          // js/peek
+}
+
+/**
+ * Show good news there: as `say`, in the text's colour, for it warns of nothing.
+ * @param {string} text what was done
+ */
+export function news(text) {
+  say(text);                                                         // for as long, and heard
+  if (said) said.classList.add("news");                              // centre.css
+}
+
+/**
+ * Say there that what the person did worked: the family's check, then the words, in the green of «ready».
+ * @param {string} text what was done
+ * @param {boolean} [stays] with no time, as `sayHeld`: the person may be in another window
+ */
+export function done(text, stays = false) {
+  (stays ? sayHeld : say)(text);                                     // as every message, and heard
+  signed("done", "check");
+}
+
+/**
+ * Say there that something is gone for good: the trash, then the words, in the palette's red. What comes back is not
+ * said here but beside its «undo» (`js/hidden_said`).
+ * @param {string} text what is gone
+ */
+export function gone(text) {
+  say(text);                                                         // as every message, and heard
+  signed("gone", "trash");
+}
+
+/**
+ * Give the message that was just written its hue and its sign.
+ * @param {string} tone the hue's class (centre.css)
+ * @param {string} name the sign, a key of `look.ICONS`
+ */
+function signed(tone, name) {
+  if (!said) return;                                                 // not mounted yet
+  said.classList.add(tone);
+  said.prepend(icon(name));                                          // in the look that is chosen (`js/look`)
+}
+
+/**
+ * Show one message in the place of the keys with no time: it stays until the next key press, the next pointer press
  * in the window, or the next `say` (an empty one too); while the menu is hidden it is drawn alone as long.
  * @param {string} text what the person should read
  */
@@ -305,11 +263,29 @@ export function sayHeld(text) {
 }
 
 /**
- * A pointer press anywhere in the window, heard before the page acts on it: a held message goes at once; a timed one
- * keeps its time.
+ * Show one message in place of the keys, with no time (as `sayHeld`): the menu keeps its height to the pixel, so the
+ * terminal keeps its size; while the menu is hidden it is drawn alone, as every message.
+ * @param {string} text what the person should read
+ */
+export function sayOver(text) {
+  sayHeld(text);                                                     // until a press, or the next `say`
+  if (region) region.toggleAttribute(OVER, held);                    // the keys not drawn meanwhile (centre.css)
+}
+
+/**
+ * Take a message away once what it was about is over; another one said meanwhile stays.
+ * @param {string} text the message, as it was said
+ */
+export function unsay(text) {
+  if (said && said.textContent === text) say("");                    // it stands there still
+}
+
+/**
+ * A pointer press anywhere in the window, heard before the page acts on it: a held message goes at once, but for the
+ * press that brought the window back; a timed one keeps its time.
  */
 function released() {
-  if (held) say("");                                                 // silence ends it
+  if (held && performance.now() - back > BACK_MS) say("");           // silence ends it
 }
 
 /**
@@ -317,6 +293,7 @@ function released() {
  */
 function unsaid() {
   saidTimer = null;                                                  // spent
+  goes(line(), "bottom");                                            // the way it came
   region.removeAttribute(SAID);                                      // centre.css draws nothing of it now
   said.textContent = "";                                             // the words go, the menu shown or hidden
 }
@@ -348,27 +325,5 @@ export function refused(word, error, name = word) {
  * @returns {string} for the eye
  */
 export function chordWord(keys, value) {
-  const chord = chordFor(keys, value);                               // the first chord that runs it
-  return chord ? drawn(chord) : "";                                  // drawn, or nothing
-}
-
-/**
- * The first chord of the key map that runs `value` (`n` before `+`), or undefined.
- * @param {object} keys `state.keys`: chord → value
- * @param {string} value a command's name or `page:<action>`
- * @returns {string|undefined} the chord
- */
-function chordFor(keys, value) {
-  return Object.keys(keys).find((chord) => keys[chord] === value);   // in the map's order
-}
-
-/**
- * A chord as the menu draws it: `ctrl+q`, `↵`, `?`.
- * @param {string} chord the key map's name
- * @returns {string} for the eye
- */
-function drawn(chord) {
-  const parts = chord.split("+");                                    // modifiers, then the key
-  const key = parts.pop() || "+";                                    // `+` itself splits into empty parts
-  return [...parts.filter((p) => p), KEYS[key] || key].join("+");    // e.g. `ctrl+q`
+  return chordOf(keys, value);                                       // as its entries draw it
 }

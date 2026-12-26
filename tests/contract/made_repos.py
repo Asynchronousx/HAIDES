@@ -3,11 +3,16 @@
 Some name a program of their own, as a folder nobody vouched for may. That program is a `Trap`: it writes one word in a
 file of the test's own folder and nothing else, so that a test sees whether it was started. `alone` keeps the person's
 own git settings out: they are neither read nor needed, and what is in them never decides a test.
+
+It holds on every host: a path in a text git reads is written with `/`, a line ends in one character.
 """
 import os                                                                    # a file's time, git's environment
 import re                                                                    # the version git prints
 import subprocess                                                            # the tests' own git
 from pathlib import Path                                                     # the made-up folders
+
+from ade.adapters import hosted                                              # this host's name
+from ade.model.path_form import inner                                        # a path in the app's form
 
 ELSEWHERE = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_CEILING_DIRECTORIES")  # they point
 NAMES = {f"GIT_{who}_{what}": value for who in ("AUTHOR", "COMMITTER")       # who commits here
@@ -22,14 +27,25 @@ def version() -> "tuple[int, int]":
     return tuple(int(n) for n in re.search(r"(\d+)\.(\d+)", said).groups())  # its first two numbers
 
 
+def form(path: Path | str) -> str:
+    """A path of a test as the app writes it."""
+    return inner(str(path), hosted.name())                                   # with `/`, on every host
+
+
 def put(path: Path, text: str) -> None:
     """The file `path` made with `text`, letter for letter."""
-    path.write_bytes(text.encode("utf-8"))                                   # whatever it said before
+    path.unlink(missing_ok=True)                                             # the third host writes over no hidden one, as
+    path.write_bytes(text.encode("utf-8"))                                   # git leaves a `.git`; no line end turned
+
+
+def link(there: Path | str, path: Path) -> None:
+    """`path` made a link to `there`."""
+    os.symlink(there, path, target_is_directory=os.path.isdir(there))        # the third host asks which kind
 
 
 def dropped(path: Path) -> None:
-    """A file of git's removed."""
-    path.unlink()                                                            # gone
+    """A file of git's removed; it makes some read-only, which the third host keeps."""
+    path.chmod(0o644), path.unlink()                                         # gone
 
 
 def alone(monkeypatch, folder: Path) -> None:
@@ -155,6 +171,12 @@ def half(folder: Path, shut: bool = False) -> None:
     folder.mkdir(exist_ok=True), (folder / ".git" / "refs").mkdir(parents=True)  # what a listing shows of one
     put(folder / ".git" / "HEAD", "ref: refs/heads/main\n")                  # the first thing git looks at
     (folder / ".git" / "objects").mkdir(0o600) if shut else put(folder / ".git" / "objects", "")  # what it cannot enter
+
+
+def takes(folder: Path) -> bool:
+    """Whether this host's git takes the `.git` in `folder` for a repository's: its own word. The third host's asks only
+    whether `objects` and `refs` are there, so it takes a `half` one."""
+    return tried(folder, "rev-parse", "--absolute-git-dir").stdout.strip() == f"{form(folder)}/.git"  # it starts nothing
 
 
 def linked(main: Path, folder: Path) -> Path:

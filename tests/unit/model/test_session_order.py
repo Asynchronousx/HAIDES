@@ -6,6 +6,7 @@ gives it the start it first saw (`Row.first_started_at`). Every expected order i
 import dataclasses                                                           # a row as the use case judges it
 
 from ade.model import session                                                # under test
+from ade.model.claude.entry import row_from_entry                            # a row, from an entry
 
 
 def bg(key: str, started: int, state: str = "done", status: "str | None" = "idle", waiting_for: "str | None" = None,
@@ -14,13 +15,13 @@ def bg(key: str, started: int, state: str = "done", status: "str | None" = "idle
     entry = {"pid": pid, "id": key, "cwd": "/home/user/project-1", "kind": "background", "startedAt": started,
              "sessionId": f"00000000-0000-4000-8000-{int(key, 16):012x}", "name": f"made-up {key}",
              "status": status, "state": state, "waitingFor": waiting_for}  # the fixture's field order
-    return session.row_from_entry({k: v for k, v in entry.items() if v is not None})  # left-out fields absent
+    return row_from_entry({k: v for k, v in entry.items() if v is not None})  # left-out fields absent
 
 
 def interactive(started: int) -> session.Row:
     """An interactive row (no id, no state), started at `started` ms."""
-    return session.row_from_entry({"pid": 5151, "cwd": "/home/user/project-2", "kind": "interactive",
-                                   "startedAt": started, "sessionId": "00000000-0000-4000-8000-0000000000b1"})
+    return row_from_entry({"pid": 5151, "cwd": "/home/user/project-2", "kind": "interactive",
+                           "startedAt": started, "sessionId": "00000000-0000-4000-8000-0000000000b1"})
 
 
 ELSEWHERE = "sid:00000000-0000-4000-8000-0000000000b1"                      # the interactive row's key

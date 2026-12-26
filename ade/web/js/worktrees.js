@@ -2,7 +2,7 @@
 // other checkouts the session worked in, opened by a left press on the head's icon (the branch's, or `folders` where
 // there is no branch: `fromIcon`), the pushed list when there is one, else the list read then. While the branch's
 // name is hidden the list ends with one row «show the branch's name» (not a folder), which shows it again. One
-// row a folder: its folder as the person reads it (cut in its middle when long), its branch or short commit (none for
+// row a folder: its folder as the person reads it (cut in its middle when long), its branch (cut so too) or short commit (none for
 // a checkout worked in), and a dim word on the session's own, which comes first, and on each checkout worked in; the
 // row chosen is inverse, as a list's chosen row is, and starts on the folder shown.
 // Its keys are the strip list's (`js/strip_more`), whole: while it is open the focus is in the list; Esc closes it
@@ -15,10 +15,14 @@
 // one with one worktree. A read that answers no row, or is refused, still opens the list while the name is hidden: the
 // name's row alone, so that a failed read never leaves the name hidden for good. A right press on the branch is not
 // this module's: it shows or hides the name (`js/files`).
+// A screen reader is given a list of choices and the one its keys are on. While the list is open a push draws it again
+// only when it differs (`changed`): a row built again is read again.
+import { listed, point, write } from "./aria.js";                    // what a reader is told
 import { sendCommand } from "./api.js";                              // the one way out
 import { refused, say } from "./keymenu.js";                         // a refused read, said once
 import { span } from "./look.js";                                    // the look's small builders
-import { fitMiddle } from "./middle_cut.js";                         // a long folder cut in its middle
+import { fitBranch, fitMiddle } from "./middle_cut.js";              // a long folder or branch cut in its middle
+import { changed } from "./same.js";                                 // what was drawn last
 import { makeList } from "./scroll.js";                              // no native scroll bar
 
 const parts = { box: null, list: null, pick: null };                // built once; what a pick does
@@ -42,6 +46,7 @@ export function mount(region, pick) {
   parts.box.hidden = true;                                           // until the folder is clicked
   const body = document.createElement("div");                        // the rows and their `… n more`
   body.className = "wt-rows";                                        // at most eight rows high
+  write(parts.box, { role: "listbox", "aria-label": "Worktrees and folders" });  // choices, to a reader
   parts.box.append(body);                                            // in the box
   region.append(parts.box);                                          // inside the Files region
   parts.list = makeList(body);                                       // scrolls by the wheel
@@ -72,7 +77,7 @@ export function render(worktrees, session) {
   if (!state.open) return;                                           // nothing drawn while closed
   if ((!state.rows.length && !state.nameRow) || (state.rows.length < 2 && !state.read)) return close();  // nothing now
   state.cursor = Math.min(state.cursor, total() - 1);                // a row may have gone
-  draw();                                                            // drawn again
+  if (changed("worktrees", drawn())) draw();                         // drawn again, when it differs
 }
 
 /**
@@ -158,12 +163,28 @@ export function close() {
 }
 
 /**
- * The open list's rows, drawn anew (a handful of rows), each folder fitted to its line once placed.
+ * Every input of the open list's rows, its width too (a folder is cut to it).
+ * @returns {Array} plain values
+ */
+function drawn() {
+  return [state.rows, state.nameRow, state.cursor, state.word, state.worked, parts.box.clientWidth];  // as drawn
+}
+
+/**
+ * The open list's rows, drawn anew (a handful of rows), each folder fitted to its line once placed; which one the keys
+ * are on, told a reader.
  */
 function draw() {
   const rows = state.rows.map((item, index) => row(item, index));    // in the backend's order
-  parts.list.setRows(state.nameRow ? [...rows, nameRow(rows.length)] : rows);  // placed; `… n more` under eight
-  rows.forEach((el, index) => fitMiddle(el.firstChild, "", state.rows[index].shown, ""));  // `~/…/name`
+  const all = state.nameRow ? [...rows, nameRow(rows.length)] : rows;  // the name's row last
+  changed("worktrees", drawn());                                     // kept, for the next push
+  listed(all, "on");                                                 // each its place, the choice
+  point(parts.box, all[state.cursor]);                               // the keys are on it
+  parts.list.setRows(all);                                           // placed; `… n more` under eight
+  rows.forEach((el, index) => {                                      // the branch first: the folder has what it leaves
+    fitBranch(el.children[1], state.rows[index].branch || "", "");   // `feat…nd-1`
+    fitMiddle(el.firstChild, "", state.rows[index].shown, "");       // `~/…/name`
+  });
 }
 
 /**
@@ -174,7 +195,6 @@ function draw() {
 function nameRow(index) {
   const el = document.createElement("div");                          // one line, no folder
   el.className = `wt-name${index === state.cursor ? " on" : ""}`;    // the choice, inverse
-  el.setAttribute("role", "button");                                 // read as a button
   el.textContent = SHOW_NAME;                                        // what a pick does
   return el;                                                         // placed by the list
 }
@@ -188,14 +208,16 @@ function nameRow(index) {
 function row(item, index) {
   const el = document.createElement("div");                          // one line
   el.className = `wt-row${index === state.cursor ? " on" : ""}`;     // the choice, inverse
-  el.setAttribute("role", "button");                                 // read as a button
   el.dataset.folder = item.folder;                                   // read by the harness
   const folder = span("wt-folder");                                  // fitted once placed (`draw`)
   folder.title = item.shown;                                         // whole on hover
-  el.append(folder, span("wt-branch", item.branch));                 // the folder, the branch
+  const branch = span("wt-branch", item.branch);                     // fitted then too
+  branch.title = item.branch || "";                                  // whole on hover
+  el.append(folder, branch);                                         // the folder, the branch
   if (item.own) el.append(span("dim", state.word));                  // the session's own, said in a word
   if (item.worked) el.append(span("dim", state.worked));             // a checkout worked in, said in a word
-  return el;                                                         // placed by the list
+  const words = [item.shown, item.branch, item.own ? state.word : "", item.worked ? state.worked : ""];  // apart
+  return write(el, { "aria-label": words.filter(Boolean).join(", ") });  // placed by the list
 }
 
 /**
@@ -227,7 +249,7 @@ function choose(index) {
  * @param {KeyboardEvent} event the key
  */
 function onKey(event) {
-  if (!state.open) return;                                           // the page's keys as always
+  if (!state.open) return void (state.down = null);                  // the page's keys as always; no press opens it now
   const chord = event.ctrlKey || event.altKey || event.metaKey;      // zoom, the reserved chord, the browser's
   if (chord) return close();                                         // closed; the chord acts as anywhere else
   event.preventDefault();                                            // nothing typed, nothing scrolled

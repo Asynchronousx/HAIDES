@@ -7,7 +7,7 @@ No session is started.
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_settings.py [--shots DIR]
 """
 import asyncio                                                               # the browser and the app's process
-import re                                                                    # the switch's end, an hour and minutes
+import os                                                                    # the app's environment
 import signal                                                                # the fake app's end
 import sys                                                                   # this interpreter
 from pathlib import Path                                                     # the repository, the evidence
@@ -24,10 +24,12 @@ VAR = "getComputedStyle(document.documentElement).getPropertyValue({!r}).trim()"
 TEXTS = "[...document.querySelectorAll({!r})].filter((e) => e.offsetParent).map((e) => e.innerText.trim())"
 
 
-async def scene_app(*scenes: str) -> "tuple[asyncio.subprocess.Process, str]":
-    """Start `python -m tests.fakes.app --scene …` and read the address it prints."""
+async def scene_app(*scenes: str, tmp: "Path | None" = None) -> "tuple[asyncio.subprocess.Process, str]":
+    """Start `python -m tests.fakes.app --scene …` and read the address it prints; with `tmp`, the app's own folder is
+    made there (what a scene's stand-in records is read from it)."""
     args = [arg for scene in scenes for arg in ("--scene", scene)]           # in the order given
-    app = await asyncio.create_subprocess_exec(sys.executable, "-m", "tests.fakes.app", *args, cwd=str(REPO),
+    env = None if tmp is None else {**os.environ, "TMPDIR": str(tmp)}        # this process's own, or its folder's place
+    app = await asyncio.create_subprocess_exec(sys.executable, "-m", "tests.fakes.app", *args, cwd=str(REPO), env=env,
                                                stdout=asyncio.subprocess.PIPE)  # the scenes' fakes
     line = (await asyncio.wait_for(app.stdout.readline(), 20)).decode()      # `ADDRESS http://127.0.0.1:<port>/<code>`
     assert line.startswith("ADDRESS http://127.0.0.1:"), line                # loopback, with a one-time code
@@ -43,7 +45,7 @@ async def root(page) -> dict:
 async def palettes(person, seen: dict) -> None:
     """Open the panel from the key menu; click each built-in palette and read the root after each."""
     page = person.page                                                       # page 1
-    await click(person, ".menu-settings")                                    # the key menu's button
+    await click(person, ".tb-settings")                                    # the key menu's button
     await unfold(person, "Theme", "Font")                                    # their lists, closed at opening
     seen["rows"] = await until(page, TEXTS.format(".settings-themes .settings-name"))  # the palettes listed
     seen["title"] = await page.eval("document.getElementById('pane-title').innerText")  # over the panel
@@ -63,8 +65,8 @@ async def imports(person, seen: dict) -> None:
     the file's palette chosen after (a light one: the kind changes and the panel says so)."""
     page = person.page                                                       # page 1
     await unfold(person, "More")                                             # the import is inside «More»
-    await into_view(page, ".settings-import")                                # in the panel's view
-    await click(person, ".settings-import")                                  # `+ import a palette…`
+    await into_view(page, ".settings-box-more .settings-import")             # in the panel's view
+    await click(person, ".settings-box-more .settings-import")               # `Import a palette…`
     seen["profiles"] = await until(page, TEXTS.format(".settings-pick"))     # the profiles, one click each
     await into_view(page, ".settings-path .settings-input")                  # in the panel's view
     await click(person, ".settings-path .settings-input")                    # the path's field
@@ -101,13 +103,6 @@ async def font_size_corners(person, seen: dict) -> None:
     await click(person, ".settings-line .settings-btn", "round")             # rounded
     seen["radius"] = await until(page, f"({VAR.format('--radius')} === '6px') && "
                                        "getComputedStyle(document.getElementById('pane')).borderTopLeftRadius")
-    await into_view(page, ".settings-line", "Remote typing")                 # inside «More», in view
-    await asyncio.sleep(0.6)                                                 # the scroll settles before the click
-    seen["keys-row"] = await page.eval("[...document.querySelectorAll('.settings-line')].find((l) => l.innerText.startsWith('Remote typing')).innerText")  # off (in «More»)
-    await click(person, ".settings-line .settings-btn", "switch on")         # the switch's command
-    seen["keys-on"] = await until(page, "(t => t.includes('switch off') && t)("  # the pushed switch, drawn
-                                        "[...document.querySelectorAll('.settings-line')].find((l) => l.innerText.startsWith('Remote typing')).innerText)")
-    seen["marks"] = await until(page, "document.getElementById('marks').innerText")  # and said in the tab row
     await person.shot("settings-04-font-size-corners")
     await person.key("Escape")                                               # `esc close`
     seen["closed"] = await until(page, "document.getElementById('panel').hidden && "
@@ -160,9 +155,6 @@ def test_the_settings_panel(tmp_path, request):
     assert seen["kind-note"] == "sessions started before this change keep their dark theme until they are restarted"
     assert seen["font"] == '"Source Code Pro", monospace' and seen["size"] == "14 px"  # family and size
     assert seen["radius"] == "6px"                                           # every box takes --radius
-    assert seen["keys-row"].replace("\n", " ") == "Remote typing off switch on"  # the switch, off
-    assert re.fullmatch(r"Remote typing on until \d\d:\d\d switch off", seen["keys-on"].replace("\n", " "))  # on, with its end
-    assert re.fullmatch(r"remote typing on until \d\d:\d\d", seen["marks"].replace("\n", " "))  # the mark of who may type
     assert seen["closed"] is True                                            # Esc closed the panel
     assert seen["reloaded"] == {"--ground": "#f6f4ee", "--text": "#26221c", "--font": '"Source Code Pro", monospace',
                                 "--size": "14px", "--radius": "6px"}         # kept: the backend pushed them again

@@ -111,6 +111,22 @@ def test_binary_and_unreadable_files_are_named_not_counted():
     assert panel["label"] == "3 files · uncommitted, against HEAD on main" and counts.added == 0
 
 
+def test_a_file_whose_text_is_elsewhere_is_listed_and_not_fetched_for_its_numbers():
+    # Catches: each file a cloud service keeps for the person fetched by itself, one after the other, because the
+    # checkout it lies in has changed somewhere.
+    rig = DiffRig()                                                          # a checkout
+    rig.repository(untracked(b"later.txt"), untracked(b"here.txt"))          # two files git does not track
+    rig.fs.elsewhere.add(rig.fs.add_file("later.txt", "1\n2\n")), rig.fs.add_file("here.txt", "1\n")  # one is away
+    panel, _counts = read(rig)                                               # the tab, then a refresh of it
+    assert panel["second"] == [file_state("later.txt", "untracked"), file_state("here.txt", "untracked", 1)]  # both
+    assert rig.fs.fetched == []                                              # nobody asked for it
+    rig.git.answer(*STATUS, "--", ":(literal)later.txt", stdout=status(untracked(b"later.txt")))  # asked of that one
+    shown = asyncio.run(rig.changes.file_diff(rig.session(), "later.txt"))   # its lines, once somebody does
+    assert [line["text"] for line in shown["lines"]] == ["1", "2"] and rig.fs.fetched == [f"{ROOT}/later.txt"]  # fetched once
+    panel, _counts = read(rig)                                               # the next refresh
+    assert panel["second"][0] == file_state("later.txt", "untracked", 2)     # counted: it is here now
+
+
 def test_untracked_line_counts_stop_at_the_tab_cap(monkeypatch):
     # Catches: untracked files read whole however many and however large (the tab's total cap not kept).
     monkeypatch.setattr("ade.usecases.changes.DIFF_TAB_MAX_BYTES", 10)       # a tiny cap for the test

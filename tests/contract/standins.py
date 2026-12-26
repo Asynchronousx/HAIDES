@@ -5,7 +5,7 @@ Each stand-in appends one JSON line per call to its record (argv, working direct
 behaves as its rule says: sleep, print, fail with a code. A rule is chosen by the first argument, else the default.
 """
 import json                                                                  # the spec and the record
-import os                                                                    # a process, probed by signal 0
+import os                                                                    # whether a process is still there
 import sys                                                                   # this interpreter, for the shebang
 import time                                                                  # bounded waits
 from pathlib import Path                                                     # files
@@ -24,7 +24,7 @@ if rule.get("start_mark"):
         f.write("start %d %f\\n" % (os.getpid(), time.monotonic()))
 if rule.get("holder_pid_file"):
     import subprocess
-    holder = subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(60)"])
+    holder = subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(60)"], start_new_session=True)
     with open(rule["holder_pid_file"], "w", encoding="utf-8") as f:
         f.write(str(holder.pid))
 time.sleep(rule.get("sleep", 0))
@@ -42,8 +42,8 @@ def standin(folder: Path, name: str, *, record: Path | None = None, rules: dict 
             env_names: tuple[str, ...] = (), **default) -> Path:
     """Write the stand-in `folder/name`. `default` and each rule may hold `stdout`, `stdout_hex` (raw bytes),
     `stderr`, `code`, `sleep`, `start_mark` (a file that gets a `start`/`end` line with the instant, to measure
-    overlap) and `holder_pid_file` (a background child that keeps the output pipes open for a minute; its pid is
-    written there, for the test to end it)."""
+    overlap) and `holder_pid_file` (a background child in a session of its own that keeps the output pipes open for a
+    minute; its pid is written there, for the test to end it)."""
     folder.mkdir(parents=True, exist_ok=True)                                # the PATH's one folder
     spec = {"record": str(record) if record else "", "rules": rules or {}, "default": default,
             "env_names": list(env_names)}                                    # everything the script needs
@@ -71,11 +71,12 @@ def wait_until(condition, timeout_s: float = 10.0) -> bool:
 
 
 def gone(pid: int) -> bool:
-    """True when no process has `pid` any more (it ended and was reaped)."""
+    """True when no process has `pid` any more (it ended and was reaped). Asked by signal 0, which sends nothing and
+    which every POSIX system answers for a process that has ended and is not reaped yet too."""
     try:
-        os.kill(pid, 0)                                                      # no signal: succeeds while the process (or zombie) does
+        os.kill(pid, 0)                                                      # reaches a process, or a zombie
     except ProcessLookupError:                                               # no such process
         return True                                                          # gone
-    except PermissionError:                                                  # another user's: there
-        return False                                                         # still there
+    except PermissionError:                                                  # another account's process has the number
+        return False                                                         # there
     return False                                                             # still there, perhaps a zombie

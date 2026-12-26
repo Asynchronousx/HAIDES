@@ -7,6 +7,7 @@ import pytest                                                                # t
 
 from ade.model.changes import Counts, FileEntry, Status                      # what git reported
 from ade.model.paths import OutsideRoot                                      # a path above the session's folder
+from tests.usecases.changes_rig import HASH                                  # the commit of its git
 from tests.usecases.tree_rig import ROOT, TreeRig, make_row, run             # the rig
 
 SUB = f"{ROOT}/sub"                                                          # where the session was started
@@ -40,6 +41,7 @@ def test_a_session_below_the_top_lists_its_own_folder():
     lib = run(body())
     files = rig.pushes.files()                                               # as pushed
     assert files["root"] == SUB and files["notes"] == []                     # its folder, nothing to say
+    assert [files["top"], files["base"]] == ["/home/user/project-1", "sub"]  # its checkout, its place in it
     assert nodes(files["listings"][""]) == [["lib", "lib", "sub/lib", "modified"],
                                             ["a.py", "a.py", "sub/a.py", "modified"]]  # sub's, nothing above it
     assert nodes(lib) == [["b.py", "lib/b.py", "sub/lib/b.py", None], ["gone.py", "lib/gone.py", "sub/lib/gone.py",
@@ -67,3 +69,6 @@ def test_the_branch_and_its_ahead_count_are_pushed():
     rig.git.ahead = 2                                                        # two commits ahead of its upstream
     run(rig.tree.follow(row))
     assert (rig.pushes.files()["branch"], rig.pushes.files()["ahead"]) == ("main", 2)
+    rig.git.head, rig.git.ahead = b"(detached)", None                        # a commit checked out: it is named
+    run(rig.tree.follow(row))
+    assert rig.pushes.files()["branch"] == HASH.decode()[:7]

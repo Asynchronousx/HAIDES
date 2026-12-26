@@ -6,7 +6,8 @@ own) and the pointer is a hand; a press and its release there send `open-link` o
 session; a wheel turn over it still reaches the session; a candidate the backend does not confirm takes no underline
 and its press is the session's; a path written from one folder down (`in.md`, held only as `made-up/in.md` by the
 scene `link_reveal`, added to the run for its one file) is underlined and opened by a click. No session is started,
-no window is opened (the fake browser keeps the address).
+no window is opened (the fake browser keeps the address). The message line says that a browser was asked, after each of
+the three presses, since it may come up behind the window.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_link_click.py [--shots DIR]
 """
@@ -14,8 +15,10 @@ import json                                                                  # e
 
 import pytest                                                                # the `browser` marker
 
+from tests.e2e.cdp import CTRL, SHIFT                                        # the other two presses
+from tests.e2e.clip_page import SAID                                         # the message line
 from tests.e2e.pair_rig import run_pair                                      # the fake app, Chrome
-from tests.e2e.pane_page import settle                                       # a pause
+from tests.e2e.pane_page import command, settle                              # a page's command; a pause
 from tests.e2e.test_edit_mode import SENT, TAKE                              # every command and its arguments
 from tests.e2e.test_quiet_colours import ROLE                                # a role variable as the page draws it
 from tests.e2e.test_wheel_session import MOUSE_ASKED, RECORD, attached       # the row attached, the mouse asked
@@ -65,6 +68,23 @@ async def on_screen(person) -> None:
     await person.wait_screen(lambda s: f"{MISSING} {NESTED}" in s, 10.0)     # on the screen
 
 
+async def said_of(person) -> dict:
+    """What the message line says after a plain, a Ctrl and a Shift press on the address, then after a browser's failure."""
+    page, out = person.page, {}                                              # the page; by press
+    clear = "document.querySelector('#keymenu .said')?.textContent && (document.querySelector('#keymenu .said').textContent = '', 1)"
+    fails = """(() => { const f = window.fetch; window.fetch = async (url, o) => String(o && o.body).includes('"open-link"')
+      ? Response.json({ok: true, result: {opened: null, target: '', problem: {kind: 'browser', message: 'made up: no browser', raw: null}}})
+      : f(url, o); })()"""                                                   # the backend's answer without a browser
+    for name, held in (("plain", 0), ("ctrl", CTRL), ("shift", SHIFT), ("failed", 0)):  # each
+        await page.eval(clear)                                               # nothing of the press before
+        if name == "failed":                                                 # the last one
+            await page.eval(fails)                                           # none could be started
+        _grid, at = await rest_on(person, URL); await until(page, SEGS, 5.0)  # underlined
+        await (await person.front()).mouse(at[2], at[3], modifiers=held); await settle(0.6)  # pressed
+        out[name] = await page.eval(SAID)                                    # as drawn
+    return out                                                               # for the assertions
+
+
 async def checks(person, _app) -> dict:
     """The underline, the click, the wheel, an unconfirmed path; then the same underline without the GPU."""
     page, seen = person.page, {}                                             # the page; what was found
@@ -93,7 +113,7 @@ async def checks(person, _app) -> dict:
         "(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = "
         "function (type, ...rest) { return type === 'webgl2' ? null : g.call(this, type, ...rest); }; })()")})
     await page.send("Page.reload")                                           # xterm's own renderer
-    await until(page, "document.documentElement.dataset.state === 'ready'", 30)
+    await until(page, "document.documentElement?.dataset.state === 'ready'", 30)
     await on_screen(person)
     seen["gl_after"] = await page.eval(GL)
     grid, at = await rest_on(person, URL)
@@ -106,6 +126,8 @@ async def checks(person, _app) -> dict:
     await (await person.front()).mouse(at[2], at[3])                         # pressed and released on it, last
     seen["nested_file"] = await until(page, FILE, 5.0)                       # once the pane opened it
     seen["nested_sent"] = [a for a in await page.eval(TAKE) if a[0] in LINKS]  # the click's one command
+    seen["nested_said"] = await page.eval(SAID)                              # the pane shows it: no word
+    await command(page, "close-file"); seen["said"] = await said_of(person)  # the address again, each press
     return seen
 
 
@@ -128,3 +150,8 @@ def test_a_plain_click_opens_a_confirmed_link_and_never_reaches_the_session(tmp_
     # session's folder) left without an underline, or a click on it that opens nothing, opens twice, or another file.
     assert seen["nested_placed"] is True
     assert seen["nested_sent"] == [["open-link", {"text": NESTED}]] and seen["nested_file"] == "made-up/in.md"
+    # Catches: a press on an address that looks dead while the browser comes up behind the window; a browser said where
+    # none was started, or for a file that the pane shows.
+    opened = "opened in your browser"                                        # the words
+    assert seen["said"] == {"plain": opened, "ctrl": opened, "shift": opened, "failed": "made up: no browser"}
+    assert seen["nested_said"] == ""                                         # a file: seen, not said

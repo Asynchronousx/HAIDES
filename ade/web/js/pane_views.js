@@ -1,13 +1,13 @@
-// The pane's views: the kinds of `state.terminal.kind` that run one of Claude Code's own screens over the selection
+// The pane's views: the kinds of `state.terminal.kind` that run one of a CLI's own screens over the selection
 // instead of a session (the backend's `model.driving.VIEWS`, pinned to it by a test), and the name the tab line gives
-// each in the Session tab's place. While one runs the list draws no row selected (the selection itself is unchanged);
-// a press on any row, or a key move, ends it and opens that row; a login ended so is said once in the message line.
-// Nothing is sent from here.
-import { say } from "./keymenu.js";                                  // the message line
+// each in the Session tab's place: a login is named by whose it is, as the backend's note beside it begins. While one
+// runs the list draws no row selected (the selection itself is unchanged); a press on any row, or a key move, ends it
+// and opens that row; a login ended so is said once in the message line. Nothing is sent from here.
+import { left } from "./login_leave.js";                             // a login that was left: its words
+import { getState } from "./store.js";                               // the note beside the pane, as pushed
 
 export const VIEW_KINDS = Object.freeze(["agents", "login"]);        // `PtyKind.AGENTS`, `PtyKind.LOGIN`
-const NAMES = Object.freeze({ agents: "Claude Code's agent view", login: "Claude Code login" });  // the tab line's words
-const CANCELLED = "the login was cancelled";                         // a login a row's press or a key move ended
+const AGENTS = "Claude Code's agent view";                           // the one CLI that has one
 
 /**
  * The view the pane runs now, or null (no pty, a session, a launch).
@@ -25,7 +25,8 @@ export function viewOf(state) {
  * @returns {string|null} its name, or null
  */
 export function viewName(kind) {
-  return kind ? NAMES[kind] || null : null;                          // as worded
+  if (kind !== "login") return kind === "agents" ? AGENTS : null;    // as worded
+  return ((getState() || {}).terminal?.note || "login").split(" · ")[0];  // `Codex login`, without the way out of it
 }
 
 /**
@@ -44,6 +45,6 @@ export function loginRuns(state) {
  * @returns {object} the answer, unchanged
  */
 export function afterSelect(ran, answer) {
-  if (ran && answer.ok) say(CANCELLED);                              // once, in the message line
+  if (ran && answer.ok) left();                                      // once, in the message line
   return answer;                                                     // to the caller
 }

@@ -18,12 +18,16 @@
 // the one for the candidate still under the pointer, the same text at the same place, which a click would still open:
 // its overlay stays, laid again; any other overlay goes, and the candidate now under the pointer begins its rest.
 import { sendCommand } from "./api.js";                              // the one way out
+import { write } from "./aria.js";                                   // what a reader is told
+import { fileManager } from "./host.js";                             // what the system calls it
 import { say, sayHeld } from "./keymenu.js";                         // the page's message line; one held to a press
+import { came } from "./link_open.js";                               // what a followed link came to
 import { candidates } from "./links.js";                             // the candidates of a line
+import { reveal } from "./reveal.js";                                // the one way to the file manager
 import { cell, lineAt, onScreenChange, size } from "./terminal.js";  // where cells are; a row's whole line
 
 const REST_MS = 150;                                                 // the pointer rests this long before asking
-const SHOWN_OUT = "outside this session's folder · shown in the file manager";  // an outside path's click, said
+const SHOWN_OUT = "outside this session's folder: shown in ";       // an outside path's click, said; then where
 const known = new Map();                                             // `row \n text` → `{kind}` confirmed, or null
 const s = { host: null, layer: null, timer: 0, pending: null, shown: null, at: null, point: null };  // the region,
 // the overlay, the candidate resting (its key) and the one drawn, the one under the pointer and the pointer's place
@@ -143,6 +147,7 @@ function show(hit) {
   }
   s.layer.replaceChildren(...parts);                                 // drawn
   s.layer.title = hit.text;                                          // what a click opens
+  write(s.layer, { role: "link", "aria-label": hit.text, "aria-description": "" });  // and what a reader is told
   s.layer.hidden = false;                                            // shown
   s.shown = hit;                                                     // the one drawn
 }
@@ -171,20 +176,21 @@ function onClick(event) {
   const { kind, text } = s.shown;                                    // what the backend confirmed it as
   const folder = kind === "outside" || (kind === "file" && (event.ctrlKey || event.metaKey));  // shown in its folder
   const out = kind === "outside";                                    // the path leads out of the checkout
-  if (folder) sendCommand("reveal-link", { text }).then((answer) => told(answer, out));  // checked and shown
+  if (folder) reveal((more) => sendCommand("reveal-link", { text, ...more })).then((answer) => told(answer, out));  // shown
   else sendCommand("open-link", { text }).then((answer) => told(answer, false));  // checked and opened by the backend
 }
 
 /**
- * What came back from `open-link` or `reveal-link`, on the message line: a refusal or a problem, else the line cleared;
+ * What came back from `open-link` or `reveal-link`, on the message line: a refusal, a problem or an opened browser
+ * (`js/link_open.came`), else the line cleared;
  * then, for an outside path shown with no problem, what the click did, held until the next press (`keymenu.sayHeld`).
  * @param {{ok: boolean, result: object, error: string}} answer the backend's answer
  * @param {boolean} out the path was an `outside` one
  */
 function told(answer, out) {
   const problem = answer.ok ? answer.result.problem : null;          // a browser or a file manager not started
-  say(answer.ok ? (problem ? problem.message : "") : answer.error);  // said, or the line cleared
-  if (out && answer.ok && !problem) sayHeld(SHOWN_OUT);              // shown in its folder: said why, no timer
+  say(answer.ok ? came(answer.result) : answer.error);               // said, or the line cleared
+  if (out && answer.ok && !problem) sayHeld(SHOWN_OUT + fileManager());  // shown in its folder: said why, no timer
 }
 
 /**

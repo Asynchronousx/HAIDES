@@ -7,9 +7,10 @@ import json                                                                  # w
 
 import pytest                                                                # parametrised cases
 
-from ade.adapters import claude_cli as cli_module                            # its bound, patched per test
-from ade.adapters.claude_cli import ClaudeCli, CommandLine                   # under test; a line and its folder
+from ade.adapters.claude import cli as cli_module                            # its bound, patched per test
+from ade.adapters.claude.cli import ClaudeCli                                # under test
 from ade.adapters.env import Env                                             # a made-up environment
+from ade.model.command_line import CommandLine                               # a line and its folder
 from tests.contract.standins import calls, gone, standin                     # stand-in programs
 
 MADE_UP = "made-up@example.org"                                              # an address of no one
@@ -77,3 +78,15 @@ def test_the_login_line_is_auth_login_in_its_folder_and_refuses_no_folder(world)
     with pytest.raises(ValueError):                                          # «the current folder» is no folder
         world["cli"].login_argv("")
     assert calls(world["record"]) == []                                      # nothing was run
+
+
+@pytest.mark.parametrize("code, said", [(0, ""), (1, "made-up: nobody was signed in\n")])
+def test_the_sign_out_is_auth_logout_run_for_this_folder_and_its_end_is_told(world, code, said):
+    # Catches: a sign-out of another account than the one whose folder it is, one that waits for a key nobody can press,
+    # an invented flag, or a refusal taken for done.
+    claude(world, code=code, stderr=said)                                    # it ends by itself, either way
+    ran = asyncio.run(world["cli"].logout(world["home"]))                    # as the second press runs it
+    assert ran.code == code
+    call, = calls(world["record"])                                           # one run, and no other
+    assert (call["argv"], call["cwd"], call["env"]) == (["auth", "logout"], world["home"],
+                                                        {"CLAUDE_CONFIG_DIR": world["config"]})

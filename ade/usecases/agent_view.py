@@ -1,11 +1,11 @@
 """Claude Code's agent view opened in the pane, from the new-session panel's last row: the list of every background
 session, which Claude Code draws itself (today reached by starting a session with no prompt and pressing ← in it).
 
-The line is `claude agents --settings <a start's> [--model <m>] [--effort <e>]` (`ClaudeCli.agents_argv`), in the folder
-of the press, resolved as a start's folder is: given absolute, then its links followed. The settings are a start's own
-(`model.settings.LAUNCH_SETTINGS` by the palette's kind), so that the view draws in the app's theme and what it
-dispatches edits in place; the model and the effort, each left out when not given, are the defaults of the sessions it
-dispatches. The pane runs it as a pty of its own kind (`PtyKind.AGENTS`, `Terminal.open_view`): the person's keys reach
+The line is `claude agents --settings <a start's> [--model <m>] [--effort <e>]` (the source's `agent_view_line`), in the
+folder of the press, resolved as a start's folder is: given absolute, then its links followed. The settings are a
+start's own (by the palette's kind), so that the view draws in the app's theme and what it dispatches edits in place;
+the model and the effort, each left out when not given, are the defaults of the sessions it dispatches. The pane runs it
+as a pty of its own kind (`PtyKind.AGENTS`, `Terminal.open_view`): the person's keys reach
 it, an outside caller's never, and the app types nothing into it. A live launch in the pane refuses it. The app's
 record claims what the view dispatches or resumes (`Recorder.claim_view`): while the pane runs the view, and for
 `model.own.CLAIM_S` after, every background row new since the moment the view OPENED (its baseline is the last whole
@@ -21,27 +21,28 @@ Functions over the command table's collaborators (`Deps`), given by name; no sta
 """
 from __future__ import annotations
 
-from ade.adapters.claude_cli import ClaudeCli                                # the view's line
 from ade.adapters.clock import Clock                                         # the turn after a push
+from ade.model.acted import folder_path                                      # a start's folder: absolute, resolved
 from ade.model.agents_place import AgentsPlace                               # the view's place in the list
 from ade.model.driving import PtyKind                                        # the pane's kind for the view
 from ade.model.session import Row                                            # a session
-from ade.model.settings import LAUNCH_SETTINGS                               # a start's inline settings
+from ade.model.source import Start                                           # what the view's sessions start with
 from ade.model.state import State                                            # the pushed tree
 from ade.model.view import set_agents                                        # the place's one transition
-from ade.usecases.lifecycle import Lifecycle, folder_path                    # a start's folder: absolute, resolved
+from ade.usecases.lifecycle import Lifecycle                                 # starts and resumes
 from ade.usecases.record import Recorder                                     # the claim of what the view dispatches
 from ade.usecases.sessions import Sessions                                   # the selected row as listed
 from ade.usecases.settings import SettingsService                            # the palette's kind
+from ade.usecases.sources import Sources                                     # who draws the view
 from ade.usecases.terminal import Terminal                                   # the pane
 from ade.usecases.view import ViewHub                                        # the selection
 
-NOTE = "Claude Code's agent view"                                            # the pane's note beside it
+NOTE = "{cli}'s agent view"                                                  # the pane's note beside it
 HELD = "a session is starting in the pane"                                   # a live launch holds the pane
 
 
-async def open_agent_view(folder: str, model: str | None, effort: str | None, *, terminal: Terminal, cli: ClaudeCli,
-                          lifecycle: Lifecycle, settings: SettingsService, sessions: Sessions,
+async def open_agent_view(folder: str, model: str | None, effort: str | None, *, terminal: Terminal,
+                          sources: Sources, lifecycle: Lifecycle, settings: SettingsService, sessions: Sessions,
                           hub: ViewHub) -> dict[str, object]:
     """Open the agent view in the pane, in `folder` (absolute, else `ValueError`; its links followed by
     `Lifecycle.resolve_path`), with a start's settings and `model` and `effort` when given (None: no flag); answered
@@ -51,9 +52,11 @@ async def open_agent_view(folder: str, model: str | None, effort: str | None, *,
     nothing with no record), withdrawn when the view does not open, and its end's choice given to the pane
     (`Terminal.end_view_with`). Once open, its place is set (one `apply`, the layout saved); a refusal or a failure
     leaves the place as it was. The collaborators are the command table's (`Deps`)."""
-    cwd = await lifecycle.resolve_path(folder_path(folder))                  # absolute, then as the list spells it
-    line = cli.agents_argv(cwd, LAUNCH_SETTINGS[settings.palette().kind], model, effort)  # a start's settings; checked
-    place = AgentsPlace(cwd, model, effort)                                  # its row's place, checked before the pty
+    cwd = await lifecycle.resolve_path(folder_path(folder, hub.host))        # absolute, then as the list spells it
+    source = sources.offering("agent_view")                                  # the one the panel starts sessions on
+    start = Start(cwd, settings.palette().kind, model=model, effort=effort)  # a start's palette; no prompt
+    line = source.agent_view_line(start)                                     # the model and the effort checked
+    place = AgentsPlace(cwd, model, effort, hub.host)                        # its row's place, checked before the pty
     record = sessions.record                                                 # the app's own sessions, or None
     if record is not None and not record.baseline_known():                   # no whole read since the start
         await sessions.poll_once()                                           # one now, before the view's pty
@@ -61,7 +64,8 @@ async def open_agent_view(folder: str, model: str | None, effort: str | None, *,
     if record is not None:                                                   # the app keeps its own sessions
         record.claim_view(lambda: opening or terminal.kind is PtyKind.AGENTS)  # from the list as it is at the open
     try:
-        opened = await terminal.open_view(line, PtyKind.AGENTS, NOTE, row)   # in the pane, its own kind, over it
+        opened = await terminal.open_view(line, PtyKind.AGENTS, NOTE.format(cli=source.source.label), row,
+                                          source.environment())              # in the pane, over it
     except OSError as error:                                                 # the folder cannot be opened
         _withdraw(record)                                                    # no view: no claim
         await terminal.attach(row, explicit=False)                           # given back by the attach rule

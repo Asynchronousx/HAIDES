@@ -49,6 +49,23 @@ def test_a_path_inside_opens_in_the_file_pane():
     assert browser.opened == []                                              # nothing else opened
 
 
+def test_a_tools_line_opens_the_file_between_its_brackets():
+    """`Update(src/app.py)` on the screen opens `src/app.py`, with a position or cut off by a space too; a file whose
+    own name holds brackets opens as itself."""
+    # Catches: the line a session prints for each file it touches opening nothing, or the wrong one of two files.
+    rig, row = TreeRig(), make_row()
+    for path in ("src/app.py", "a(b).py", "b"):                              # `b`: what a wrong reading would find
+        rig.fs.add_file(path, "a\n")
+    rig.select(row)
+    links, browser = links_over(rig, row)
+    for text, path in (("Update(src/app.py)", "src/app.py"), ("Read(src/app.py:12)", "src/app.py"),
+                       ("Read(src/app.py", "src/app.py"), ("a(b).py", "a(b).py"), ("Read(a(b).py:3)", "a(b).py")):
+        assert run(links.would_open(text)) == {"kind": "file", "target": path}, text  # underlined
+        assert run(links.open_clicked(text)) == {"opened": "file", "target": path, "problem": None}, text  # opened
+        assert rig.hub.view.file == path                                     # in the file pane
+    assert browser.opened == []                                              # nothing else opened
+
+
 def test_an_absolute_path_inside_that_changed_opens_its_diff():
     """An absolute path inside the checkout, listed by the Diff tab, opens in `diff` mode (the rule of
     `open-file`). Would catch: a changed file shown as plain text from a link."""

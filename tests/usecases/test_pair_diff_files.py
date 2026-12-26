@@ -88,7 +88,8 @@ def test_a_link_opens_the_same_modes_and_refuses_what_is_not_there(tmp_path):
         return changed, mode, plain, backend.hub.state()["panels"]["file"], missing
     changed, mode, plain, panel, missing = asyncio.run(body())
     assert changed["result"] == {"opened": "file", "target": "billing/config/loader.py", "problem": None} and mode == "diff"
-    assert plain["result"]["target"] == "README.md" and panel == {"path": "README.md", "mode": "text", "note": None, "file_kind": "text"}
+    assert plain["result"]["target"] == "README.md" and panel == {"path": "README.md", "mode": "text", "note": None, "file_kind": "text",
+                                                                    "two_views": "markdown"}  # and formatted
     assert missing == {"ok": False, "error": "not opened: billing/nope.py: No such file or directory"}
 
 

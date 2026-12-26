@@ -20,7 +20,7 @@ from typing import Callable                                                  # t
 
 from ade.adapters.clock import Clock, Timer                                  # the waiting attach; the bound
 from ade.adapters.log import Log                                             # events, never bytes
-from ade.adapters.pty_bridge import Pty                                      # the pty told a size
+from ade.adapters.pty_bridge import Pty                                      # the pty told a size, or what stands for it
 from ade.usecases.pages import Pages                                         # who owns the size, the size held
 
 WAITED, NONE = "waited", "none"                                              # `terminal.join`: an attach waited, or none

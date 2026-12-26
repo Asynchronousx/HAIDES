@@ -6,21 +6,24 @@ thread (it blocks on its one request).
 """
 import asyncio                                                               # the in-process server
 import json                                                                  # what the client prints
+import os                                                                    # this process's environment
 import socket                                                                # a port nothing listens on
 import subprocess                                                            # a process that has ended
 import sys                                                                   # this interpreter
+import urllib.error                                                          # as the one request fails
 
 import pytest                                                                # the typed errors
 
 from ade import __main__ as entry                                            # `ade` and `python -m ade`
 from ade import launcher                                                     # must not be started by the client
+from ade.adapters import boxed, hosted                                       # a sandbox's sign; the reader
 from ade.adapters.control_file import ControlFile                            # the real file, for `ade` alone
-from ade.adapters import hosted                                              # the reader the host gives
-from ade.adapters.env import Env                                             # the made-up environment's type
+from ade.adapters.env import CALLER_VARIABLE, Env                            # the made-up environment's reader
 from ade.cli import ade as cli                                               # under test
 from ade.model.command import Arg, Kind, Spec                                # a command only one backend has
 from ade.usecases.commands.table import Caller, Via                          # what the table was given
 from tests.api.control_served import served_with_control                     # the page and the endpoint, one port
+from tests.desktop_rig import REPO                                           # the repository's root
 from tests.fakes.control_file import FakeControlFile                         # a control file in memory
 from tests.fakes.env import FakeEnv                                          # a made-up caller
 
@@ -118,28 +121,61 @@ def test_stale_control_file_reported(tmp_path, capsys, monkeypatch):
             cli.find_backend(control)
 
 
+def test_inside_a_sandbox_the_client_says_how_to_reach_the_backend(tmp_path, capsys, monkeypatch):
+    # Catches: a session whose CLI runs its commands in a sandbox (its processes hidden, its network forbidden) told
+    # that HAIDES is gone, which is not true and leaves it nothing to do.
+    def forbidden(*_):                                                       # as Codex 0.180's sandbox does
+        raise urllib.error.URLError(PermissionError(1, "Operation not permitted"))
+    monkeypatch.setattr(cli, "send", never)                                  # nothing may be sent
+    monkeypatch.setattr(cli, "_open", forbidden)
+    for pid in (dead_pid(), None):                                           # its process hidden, or seen
+        control = FakeControlFile(pid=pid)
+        control.write("http://127.0.0.1:4321", TOKEN)
+        assert cli.main(["lead"], FakeEnv(tmp_path), control) == cli.EXIT_NO_BACKEND
+        said = capsys.readouterr().err                                       # the cause, and what to do
+        assert "runs in a sandbox" in said and "(Operation not permitted)" in said and "outside the sandbox" in said
+        assert "gone" not in said and "does not answer" not in said and TOKEN not in said
+
+
+@pytest.mark.parametrize("own", [True, False])
+def test_where_a_sandbox_cannot_be_told_from_an_end_both_are_said(tmp_path, monkeypatch, own):
+    # Catches: «gone» for sure from inside a box that merely hides it, and a sandbox named where there is none.
+    spaces = tmp_path / "pid"                                                # any file: not the first's number
+    spaces.touch()
+    monkeypatch.setattr(boxed, "_OWN_PIDS", str(spaces if own else tmp_path / "none"))  # no such file: another system
+    gone = FakeControlFile(pid=dead_pid())                                   # its process is not seen
+    gone.write(f"http://127.0.0.1:{closed_port()}", TOKEN)                   # and its port refuses, as any closed one
+    for control, kind in ((gone, cli.StaleBackend), (FakeControlFile(), cli.NoBackend)):  # a file, or none
+        with pytest.raises(kind) as told:
+            cli.find_backend(control)
+        assert ("or this command runs in a sandbox" in str(told.value)) is own
+
+
 def test_strings_converted_by_the_commands_spec(tmp_path, capsys):
     # Catches: strings sent where the table wants an integer, a boolean or a list of key names (the table is strict:
     # each such call would be refused), a positional argument given to the wrong name, or a value the client
     # cannot convert rewritten instead of sent for the table to refuse.
     def run(env, control, backend):
         """The command lines, as a calling session types them."""
+        async def handler(args, caller):                                     # nothing to do
+            return None
+        backend.table.register(Spec("made-up-keys", Kind.OPEN, (Arg("session", "session"), Arg("text", "str", False),
+                                                                Arg("keys", "names", False)), "made up"), handler)
         seen = recording(backend)                                            # what the table gets
         codes = [cli.main(argv, env, control) for argv in (
-            ["widths", "300", "--file", "600"], ["wing", "bar", "false"], ["keys", "00000001", "hi", "up,enter"],
-            ["keys", "00000001", "--keys", "esc", "--keys", "tab enter"], ["start", "relative/x", "--select=true"],
+            ["widths", "300", "--file", "600"], ["wing", "bar", "false"], ["made-up-keys", "00000001", "hi", "up,enter"],
+            ["made-up-keys", "00000001", "--keys", "esc", "--keys", "tab enter"], ["start", "relative/x", "--select=true"],
             ["size", "fourteen"])]                                           # each through the endpoint
         return codes, [(name, args) for name, args, _caller in seen if name != "commands"]
     codes, sent = asyncio.run(with_backend(tmp_path, run))                   # served, then asked
     assert sent == [("widths", {"bar": 300, "file": 600}), ("wing", {"wing": "bar", "shown": False}),
-                    ("keys", {"session": "00000001", "text": "hi", "keys": ["up", "enter"]}),
-                    ("keys", {"session": "00000001", "keys": ["esc", "tab", "enter"]}),
+                    ("made-up-keys", {"session": "00000001", "text": "hi", "keys": ["up", "enter"]}),
+                    ("made-up-keys", {"session": "00000001", "keys": ["esc", "tab", "enter"]}),
                     ("start", {"folder": "relative/x", "select": True}), ("size", {"px": "fourteen"})]
-    assert codes == [0, 0, 1, 1, 1, 1]                                       # ran, ran, refused four times
+    assert codes == [0, 0, 0, 0, 1, 1]                                       # four ran, two were refused
     printed = answers(capsys.readouterr().out)                               # one JSON answer per call
-    assert len(printed) == 6 and [a["ok"] for a in printed] == [True, True, False, False, False, False]
+    assert len(printed) == 6 and [a["ok"] for a in printed] == [True] * 4 + [False] * 2
     assert printed[-1] == {"ok": False, "error": "size: argument 'px' must be an integer, not 'fourteen'"}
-    assert printed[2] == {"ok": False, "error": "the keys switch is off"}    # the rule's words, as answered
 
 
 def test_usage_problems_are_answered_without_sending_the_command(tmp_path, capsys):
@@ -156,6 +192,9 @@ def test_usage_problems_are_answered_without_sending_the_command(tmp_path, capsy
     assert '"error": "tab: too many arguments: \'extra\'"' in out and '"error": "widths: --bar needs a value"' in out
 
 
+ID = "00000000-0000-4000-8000-000000000002"                                   # a listed session's
+
+
 def test_the_caller_is_the_calling_session(tmp_path):
     # Catches: a caller sent without its session id (the window would say «a script» for a session), or the
     # environment of the backend read instead of the client's.
@@ -163,9 +202,8 @@ def test_the_caller_is_the_calling_session(tmp_path):
         """`ade state` from inside a listed session."""
         seen = recording(backend)                                            # what the table gets
         return cli.main(["state"], env, control), seen
-    code, seen = asyncio.run(with_backend(tmp_path, run, "00000000-0000-4000-8000-000000000002"))
-    assert code == 0 and seen == [("state", {}, Caller(Via.CONTROL, "00000000-0000-4000-8000-000000000002",
-                                                       "made-up text 2"))]   # named by its row
+    code, seen = asyncio.run(with_backend(tmp_path, run, ID))
+    assert code == 0 and seen == [("state", {}, Caller(Via.CONTROL, ID, "made-up text 2", {CALLER_VARIABLE: ID}, key="00000002"))]  # named by its row
     code, seen = asyncio.run(with_backend(tmp_path, run))                    # no session id: a script
     assert seen == [("state", {}, Caller(Via.CONTROL, None, "a script"))]
 
@@ -183,7 +221,7 @@ def test_commands_listed_as_the_backend_answers_and_used_to_convert(tmp_path, ca
         ran = cli.main(["made-up-command", "5"], env, control)               # converted by its spec
         return listed, listing, ran, json.loads(capsys.readouterr().out), backend.table.listing()
     listed, listing, ran, answer, table = asyncio.run(with_backend(tmp_path, run))
-    assert listed == 0 and listing == {"ok": True, "result": table} and len(table) == 82  # 81 and the made-up one
+    assert listed == 0 and listing == {"ok": True, "result": table} and len(table) == 116  # 115 and the made-up one
     assert ran == 0 and answer == {"ok": True, "result": {"count": 5}}       # an integer, as its spec says
 
 
@@ -196,12 +234,22 @@ def test_print_answer_and_exit_codes(capsys):
     assert json.loads(capsys.readouterr().out) == {"ok": False, "error": "made-up refusal"}
 
 
+def test_an_answer_is_utf_8_whatever_code_the_system_gives_a_pipe():
+    # Catches: a client that answers «refused: 'charmap' codec can't encode …» to every session of a system whose pipes
+    # have an older code, as soon as an answer holds a `↵`, an emoji or a name in other letters.
+    code = "import sys; from ade.cli import ade; sys.exit(ade.print_answer({'ok': True, 'result': '\\u21b5 \\u00e8'}))"
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252"}                       # as Python opens a pipe there
+    ran = subprocess.run([sys.executable, "-c", code], cwd=REPO, env=env, capture_output=True, timeout=30)  # its bytes
+    assert (ran.returncode, ran.stderr) == (0, b"")                          # printed
+    assert json.loads(ran.stdout.decode("utf-8")) == {"ok": True, "result": "\u21b5 \u00e8"}  # read as JSON is read
+
+
 def made_up_home(tmp_path, monkeypatch) -> Env:
     """The console script's environment under the test's folder; no calling session."""
     for name, folder in (("HOME", "home"), ("XDG_RUNTIME_DIR", "run"), ("XDG_DATA_HOME", "data")):
         monkeypatch.setenv(name, str(tmp_path / folder))                     # nothing of the person's
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)              # a script
-    return hosted.env()                                                      # reads them, as the host does
+    return hosted.env()                                                      # reads them, as this host's app does
 
 
 def test_ade_alone_asks_a_running_backend_for_a_window(tmp_path, monkeypatch, capsys):
@@ -230,7 +278,7 @@ def test_ade_alone_starts_the_backend_when_none_runs_or_its_file_is_stale(tmp_pa
     monkeypatch.setattr(launcher, "run", lambda backend: started.append(backend) or 0)  # … and served
     assert entry.main([]) == 0 and started == ["made-up backend"]            # none runs: started
     ControlFile(env).write("http://127.0.0.1:4321", TOKEN)                   # a file of this process …
-    path = env.app_dirs().runtime / "control.json"                            # … made stale by hand
+    path = env.app_dirs().runtime / "control.json"                           # … made stale by hand
     held = json.loads(path.read_text(encoding="utf-8"))                      # as written
     path.write_text(json.dumps({**held, "pid": dead_pid()}), encoding="utf-8")  # its process gone
     assert entry.main([]) == 0 and started == ["made-up backend"] * 2        # started again

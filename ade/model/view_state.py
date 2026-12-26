@@ -4,7 +4,7 @@ and their one function are a job of their own.
 """
 from __future__ import annotations
 
-from typing import TypedDict                                                 # JSON shapes
+from typing import NotRequired, TypedDict                                    # a part added later; JSON shapes
 
 from ade.model.paths import folder_name                                      # a folder's name, as a row writes it
 from ade.model.view import View, unfolded_paths                              # the shared view; its Diff tab's folds
@@ -50,6 +50,14 @@ class ViewState(TypedDict):
     last: str | None                                                         # the row last selected (the start card's)
     agents: AgentsState | None                                               # the agent view's row; null: none
     only_folder: str | None                                                  # the filter's folder (`~/…`); null: all
+    only_working: bool                                                       # the filter's «Working»
+    only_leading: bool                                                       # the filter's «Leading»
+    hidden_sources: list[str]                                                # the accounts left out of the list, by
+                                                                             # their ids ("" the first one's), sorted
+    cli_row: bool                                                            # the row of the CLIs' signs, open or not
+    cli_order: NotRequired[list[str]]                                        # the headings as a hand put them
+                                                                             # (`model/by_cli`), the signs too; absent
+                                                                             # until one was moved
 
 
 def view_state(view: View) -> ViewState:
@@ -63,7 +71,10 @@ def view_state(view: View) -> ViewState:
                      branch_shown=view.branch_shown, widths=WidthsState(bar=view.widths.bar, file=view.widths.file, shell=view.widths.shell),
                      centre=view.centre, unfolded=unfolded_paths(view), filter=view.filter, shell=view.shell,  # C; SH
                      last=view.last, agents=_agents(view),                   # kept while nothing is selected; the row
-                     only_folder=view.only_folder)                           # the filter's folder
+                     only_folder=view.only_folder, only_working=view.only_working,  # what the filter shows alone
+                     only_leading=view.only_leading,
+                     hidden_sources=list(view.hidden_sources), cli_row=view.cli_row,  # the accounts left out
+                     **({"cli_order": list(view.cli_order)} if view.cli_order else {}))  # the headings' order
 
 
 def _agents(view: View) -> AgentsState | None:

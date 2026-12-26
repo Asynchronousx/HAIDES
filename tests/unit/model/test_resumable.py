@@ -4,8 +4,9 @@ written out here; nothing is read from disk.
 """
 import json                                                                  # transcript lines
 
+from ade.model.claude.reading import opening                                 # what a transcript's start says
 from ade.model.record import HIDDEN, LOST, Entry                             # the app's entries
-from ade.model.resumable import (RESUMABLE_SHOWN, Opening, listed, note_words, opening, resume_list,  # under test
+from ade.model.resumable import (RESUMABLE_SHOWN, Opening, listed, note_words, resume_list,  # under test
                                  same_folder, to_read)
 
 HOMES = ("/home/user", "/var/home/user")                                     # the home, as given and resolved

@@ -3,16 +3,17 @@ at 1440×900: the row `00000002` selected, `Makefile` open beside it, the quiet 
 drawn end, not a 120 ms change), the keys in the list. The accent counted by name (`look_a_page.ACCENT`).
 
 E1. The pointer on the middle of `#handle-file`: the accent's names are those with the pointer away (BASE's) plus
-    exactly one, `file-edge`; only the file pane's LEFT border is the accent, the other three are `line`.
+    exactly one, `file-edge`; the file pane has one line, its LEFT border, as the left bar has one toward the centre;
+    that is the accent. The line under the file's head stands as high as the one under the tabs.
 E2. Pressed in the handle's middle and moved 40 px left, read while held: the same one name; released and away: gone;
     the file wider by 40.
 E3. The grab zone: the pointer on the file's left border (left + 0.5) and at left + 4 is on the handle and lights the
     edge; at left + 8 it is on neither; a press at left + 2 moved 40 px left widens the file by 40. Nothing of the
     file's head or body lies under the zone.
 E4. The session switcher opened over the zone is what the pointer finds there.
-E5. «Coloured labels»: the pointer on the handle lights nothing; the zone is the same.
-E6. At rest the boxes of the handle and the file are BASE's (the handle 16 px wide); with the file alone and with the
-    file as a peek, nothing at the file's left edge is the handle.
+E5. At rest the boxes of the handle and the file are BASE's (the handle 16 px wide); with the file alone and with the
+    file as a peek, nothing at the file's left edge is the handle. Alone, in the centre's place, the file has no line at
+    any side, as the centre has none; as a peek it has the one toward the centre.
 
 Every check is read in one run and judged at the end (`verdicts`): the failure names each check that does not hold,
 so one run on BASE shows which are new (RED there) and which guard what BASE already did (GREEN there).
@@ -38,19 +39,21 @@ ROW, FILE = "00000002", "Makefile"                                           # C
 AWAY_AT = (720, 450)                                                         # the pointer away: the terminal's middle
 AWAY = ["bar-mark", "open-row-marker", "row-dot", "row-marker", "strip-mark"]  # the names with the pointer away,
                                                                              # read once on BASE (b6a30ca), sorted
-BOXES = {"handle-file": [938, 40, 16, 800], "filepane": [954, 40, 462, 800]}  # [left, top, width, height] at rest,
+BOXES = {"handle-file": [938, 40, 16, 824], "filepane": [954, 40, 462, 824]}  # [left, top, width, height] at rest,
                                                                              # read on BASE: the handle 16 px wide
 HANDLE = "document.getElementById('handle-file')"                            # the file's handle
 WIDTH = "Math.round(document.getElementById('filepane').getBoundingClientRect().width)"  # the file's width as drawn
 RECT = "(id => (r => [r.left, r.top, r.width, r.height])(document.getElementById(id).getBoundingClientRect()))"
 AT = """((x, y) => { const e = document.elementFromPoint(x, y);
   return e ? (e.id || e.tagName.toLowerCase() + '.' + [...e.classList].join('.')) : null; })"""  # what a point is on
+NARROW = 1200                                                                # a window that leaves the pane less than the box
 IN_SWITCHER = "((x, y) => (e => !!e && !!e.closest('.switcher'))(document.elementFromPoint(x, y)))"  # the box's
 EDGE = """(() => { const probe = document.createElement('i'), s = getComputedStyle(document.getElementById('filepane'));
   const tone = (v) => { probe.style.color = `var(--${v})`; document.body.append(probe);
     const c = getComputedStyle(probe).color; probe.remove(); return c; };
   const accent = tone('accent'), line = tone('line'), name = (c) => c === accent ? 'accent' : c === line ? 'line' : c;
-  return [s.borderTopColor, s.borderRightColor, s.borderBottomColor, s.borderLeftColor].map(name); })()"""
+  return ['Top', 'Right', 'Bottom', 'Left'].map((side) => parseFloat(s[`border${side}Width`]) ? name(s[`border${side}Color`]) : 'none'); })()"""
+UNDER = "['#tabs', '#filepane .file-head'].map((s) => document.querySelector(s).getBoundingClientRect().bottom)"  # the two heads' lines
 CONTENT = """(() => { const p = document.getElementById('filepane').getBoundingClientRect().left;
   const head = document.querySelector('#filepane .file-head').firstElementChild.getBoundingClientRect().left;
   const line = document.querySelector('#filepane .dline'), w = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
@@ -105,6 +108,7 @@ async def rest_and_hover(person, seen: dict) -> None:
     seen["away"], seen["edge-away"] = await lit(page)                        # at rest
     seen["boxes"] = {i: await page.eval(f"{RECT}({i!r})") for i in ("handle-file", "filepane")}  # as drawn
     seen["content"] = await page.eval(CONTENT)                               # the head's and the body's first things
+    seen["under"] = await page.eval(UNDER)                                   # how high the two heads' lines stand
     await point(person, HANDLE); seen["hover"], seen["edge-hover"] = await lit(page)  # on the handle
     await person.shot("file-edge-hover")                                     # for a person to judge
 
@@ -141,6 +145,8 @@ async def zone(person, seen: dict) -> None:
 async def switcher_over(person, seen: dict) -> None:
     """E4: the switcher opened by its chord from the terminal; what lies at the zone under its box."""
     page = person.page                                                       # page 1
+    wide, high = await page.eval("[innerWidth, innerHeight]")
+    await page.viewport(NARROW, high); await frames(page)                    # the pane narrower than the box
     left = (await page.eval(f"{RECT}('filepane')"))[0]                       # the file's left edge now
     await page.eval(TO_TERM); await until(page, f"{IN}('#term')")            # the keys in the terminal
     await chord(page); await until(page, f"{IN}('.switcher')")               # the box holds them
@@ -151,20 +157,8 @@ async def switcher_over(person, seen: dict) -> None:
     seen["switcher"] = [bx < left and left + 6 < bx + bw] + [
         await page.eval(f"{IN_SWITCHER}({left + dx}, {y})") for dx in (0.5, 4)]  # over the zone; found there
     await person.key("Escape"); await until(page, f"{IN}('#term')")         # closed, the keys back
+    await page.viewport(wide, high); await frames(page)                      # as it was
     await page.eval(TO_LIST); await until(page, f"{IN}('#sessions')")        # the keys in the list
-
-
-async def coloured(person, seen: dict) -> None:
-    """E5: «Coloured labels», the pointer away then on the handle; what lies at the zone."""
-    page = person.page                                                       # page 1
-    await command(page, "colours", {"value": "coloured"})                    # the look
-    await until(page, "window.__ade.state().settings.values.colours === 'coloured'")
-    await move(page, *AWAY_AT); seen["coloured-away"] = await count(page)    # at rest
-    await point(person, HANDLE); seen["coloured-hover"] = await count(page)  # on the handle
-    seen["coloured-zone"] = await edge_points(page)                          # the zone in this look
-    await move(page, *AWAY_AT)                                               # away
-    await command(page, "colours", {"value": "quiet"})                       # back
-    await until(page, "window.__ade.state().settings.values.colours === 'quiet'")
 
 
 async def no_handle(person, seen: dict) -> None:
@@ -173,6 +167,7 @@ async def no_handle(person, seen: dict) -> None:
     await click(person, "#filepane .file-alone")                             # the file alone
     await until(page, "getComputedStyle(document.getElementById('pane')).display === 'none'")  # in the centre's place
     seen["alone"] = await edge_points(page)                                  # at its left edge
+    seen["edge-alone"] = await page.eval(EDGE)                               # its lines there
     await click(person, "#filepane .file-alone")                             # the session back
     await until(page, "getComputedStyle(document.getElementById('pane')).display !== 'none' && "
                       "!document.getElementById('handle-file').hidden")      # beside it again
@@ -181,6 +176,7 @@ async def no_handle(person, seen: dict) -> None:
     await move(page, *AWAY_AT); await move(page, 1439, 450)                  # rest at the right edge
     await peeked(page, "right"); await settled(page, "right")                # shown, its slide ended
     seen["peek"] = await edge_points(page)                                   # at its left edge
+    seen["edge-peek"] = await page.eval(EDGE)                                # its lines there
     await person.shot("file-edge-peek")                                      # for a person to judge
 
 
@@ -192,19 +188,18 @@ async def checks(person, _app) -> dict:
     await drag_middle(person, seen)                                          # E2
     await zone(person, seen)                                                 # E3
     await switcher_over(person, seen)                                        # E4
-    await coloured(person, seen)                                             # E5
-    await no_handle(person, seen)                                            # E6
+    await no_handle(person, seen)                                            # E5
     return seen                                                              # for the verdicts
 
 
 def verdicts(seen: dict) -> dict:
     """Each check by name: True when it holds."""
     lit_names = sorted([*AWAY, "file-edge"])                                 # away, plus the file's edge
-    left_only = ["line", "line", "line", "accent"]                           # top, right, bottom, left
+    left_only, at_rest = ["none"] * 3 + ["accent"], ["none"] * 3 + ["line"]  # top, right, bottom, left
     return {
         # Catches: the file's handle lighting nothing under the pointer, or lighting more than the file's edge.
         "lit-on-handle": seen["hover"] == lit_names,
-        # Catches: the whole frame lit (four borders mean «the keys are here»), or a side other than the left.
+        # Catches: a box all round the file, or a side other than the left lit.
         "left-border-only": seen["edge-hover"] == left_only,
         # Catches: the edge going out while the handle is dragged.
         "lit-while-dragged": seen["held"] == [lit_names, left_only],
@@ -213,10 +208,10 @@ def verdicts(seen: dict) -> dict:
         "zone-inside": seen["at+4"] == ["handle-file", "accent"],
         # Catches: a press on the line or just inside it doing nothing.
         "zone-press-drags": seen["zone-wider"] == 40,
-        # Catches: the zone missing in «Coloured labels».
-        "zone-coloured": seen["coloured-zone"] == ["handle-file", "handle-file"],
         # Catches: something new lit at rest, or BASE's names changed.
-        "away-as-base": seen["away"] == AWAY and seen["edge-away"] == ["line"] * 4,
+        "away-as-base": seen["away"] == AWAY and seen["edge-away"] == at_rest,
+        # Catches: the two lines under the heads a pixel apart, as with a line over the file's head.
+        "heads-in-line": seen["under"][0] == seen["under"][1],
         # Catches: the edge staying lit after the drag, or a drag that no longer widens the file.
         "released-gone": seen["released"] == AWAY and seen["drag-wider"] == 40,
         # Catches: the zone reaching over the file's content (a press meant for the file grabs the handle).
@@ -224,13 +219,13 @@ def verdicts(seen: dict) -> dict:
         "content-clear": min(seen["content"]) >= 6,
         # Catches: the zone covering the switcher (a stacking above the menus' layer).
         "switcher-above": seen["switcher"] == [True, True, True],
-        # Catches: the quiet look's touch kept in «Coloured labels».
-        "coloured-nothing": seen["coloured-hover"] == seen["coloured-away"],
         # Catches: the handle's own box grown by the zone, or the file moved.
         "boxes-as-base": seen["boxes"] == BOXES,
         # Catches: a zone drawn without its handle (the file alone, a peek).
         "no-handle-alone": "handle-file" not in seen["alone"],
         "no-handle-peek": "handle-file" not in seen["peek"],
+        # Catches: a second line beside the bar's own with the file in the centre's place; a peek with no edge.
+        "no-line-alone": seen["edge-alone"] == ["none"] * 4, "line-peek": seen["edge-peek"] == at_rest,
     }
 
 

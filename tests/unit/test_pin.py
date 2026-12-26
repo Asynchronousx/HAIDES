@@ -8,9 +8,10 @@ from dataclasses import replace                                              # a
 import pytest                                                                # cases
 
 from ade.model import record                                                 # the record's rules
+from ade.model.claude.entry import row_from_entry                            # a row, from an entry
 from ade.model.pin import next_pin, pinned_first, refusal                   # under test
 from ade.model.record import HIDDEN, LOST, OPEN, Entry, Record               # the record
-from ade.model.session import Row, order_rows, row_from_entry                # what a read gives; the order
+from ade.model.session import Row, order_rows                                # what a read gives; the order
 
 T, NOW = 1794508000000, 1_800_000_000.0                                      # a made-up start (ms); the wall clock
 

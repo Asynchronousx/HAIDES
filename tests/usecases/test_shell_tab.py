@@ -5,7 +5,7 @@ On the fakes: the program is the fake environment's made-up path and is never ru
 import asyncio                                                               # one loop per test
 
 from ade import launcher                                                     # the app's start and stop
-from ade.adapters.claude_cli import CliError, CliResult, CommandLine         # a list that cannot be read
+from ade.model.command_line import CliError, CliResult, CommandLine          # a list that cannot be read
 from ade.model.shell_state import NO_SHELL_WORDS                             # the words where none runs
 from ade.usecases.commands.table import PAGE_CALLER, Caller, Via             # who asks
 from tests.fakes.env import SHELL_PROGRAM                                    # the fake environment's program
@@ -225,8 +225,9 @@ def test_a_refusal_is_its_sessions_note_and_the_tab_is_still_shown(tmp_path):
     notes, count = asyncio.run(body())                                       # one run
     assert notes["page"] == (True, "shell", "shell: no page is open: a shell starts from a window")
     assert notes["gone"] == "shell: the folder /home/user/made-up-gone is gone: no shell started"
-    assert notes["program"] == ("shell: /usr/bin/made-up-shell could not start: [Errno 2] No such file or directory",
-                                False)
+    said, running = notes["program"]
+    assert said.startswith("shell: /usr/bin/made-up-shell could not start in ") and "it was not found. " in said
+    assert running is False
     assert notes["bound"] == "shell: 12 shells run in Shell tabs already: `exit` in one, or hide its session, to free one"
     assert count == 12                                                       # the bound
 

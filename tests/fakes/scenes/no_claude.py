@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from pathlib import Path                                                     # the app's folder
 
-from ade.adapters.claude_cli import CliError, CliResult, CommandLine         # a run that could not start, as raised
+from ade.model.command_line import CliError, CliResult, CommandLine          # a run that could not start, as raised
 
 
 def _cannot_start(*args: str) -> CliError:

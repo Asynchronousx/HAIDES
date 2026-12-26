@@ -1,4 +1,4 @@
-"""A page the claude.ai artifacts connector published, in the Artifacts list: headless Chrome on the fake app with
+"""A page the claude.ai artifacts connector published, in the menu of the session's pages: headless Chrome on the fake app with
 the scene `worked_folders`, whose row `00000002` has a `frame-link` page, the recorded connector publish and a
 connector read of another page. Both published pages are lines, in order, the read one is not; a press on the
 connector's line hands its link to the browser.
@@ -11,20 +11,17 @@ from pathlib import Path                                                     # t
 
 import pytest                                                                # the `browser` marker
 
+from tests.e2e.pages_menu import URLS, open_pages, pages_drawn, press_page   # the pages over the session
 from tests.e2e.person import AutoPerson                                      # headless Chrome on the page
 from tests.e2e.test_files import opened_address                             # what the fake browser was handed
-from tests.e2e.test_window import until                                      # a page condition
-from tests.e2e.test_worktree_switch import click, opened, scene_app          # the scene; a real click; row 2 open
+from tests.e2e.test_worktree_switch import opened, scene_app                 # the scene; row 2 open
 from tests.fakes.scenes.worked_folders import FRAME, PUBLISHED               # the two pages' links
 
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
-HEAD = ("(() => { const h = document.querySelector('#artifacts .section-head'); return h && h.offsetParent ? "
-        "h.innerText.replace(/\\s+/g, ' ').trim() : null; })()")             # label and count
-URLS = "[...document.querySelectorAll('#artifacts .page')].map((e) => e.dataset.url)"  # the lines' links, in order
 
 
 def test_a_connector_page_is_listed_and_opens(tmp_path, request):
-    # Catches: a page the connector published missing from Artifacts (the line read `frame-link` only), a page the
+    # Catches: a page the connector published missing from the menu (the line read `frame-link` only), a page the
     # session only read listed, or a press on the connector's line that does not hand its link to the browser.
     shots = request.config.getoption("--shots")                              # a person's folder, or the test's
     evidence = Path(shots).resolve() if shots else tmp_path / "evidence"     # where the screenshots land
@@ -36,11 +33,11 @@ def test_a_connector_page_is_listed_and_opens(tmp_path, request):
             await person.start()                                             # Chrome, then the page on the code
             assert await person.wait_ready()                                 # the first state drawn
             await opened(person)                                             # row 00000002 selected, its Files drawn
-            seen = {"head": await until(person.page, f"(() => {{ const h = {HEAD}; return h && h.startsWith("
-                                                     "'ARTIFACTS 2') && h; })()")}  # both pages counted
-            seen["urls"] = await person.page.eval(URLS)                      # in order
+            await pages_drawn(person.page, 2)                                # both pages counted
+            await open_pages(person)                                         # the menu
+            seen = {"urls": await person.page.eval(URLS)}                    # in order
             await person.shot("connector-page")
-            await click(person, f'#artifacts .page[data-url="{PUBLISHED}"]')  # the connector's line
+            await press_page(person, seen["urls"].index(PUBLISHED))          # the connector's line
             seen["opened"] = await opened_address(app)                       # what the browser was handed
             return seen
         finally:
@@ -48,6 +45,5 @@ def test_a_connector_page_is_listed_and_opens(tmp_path, request):
             app.send_signal(signal.SIGTERM)                                  # the fake app ends
             assert await asyncio.wait_for(app.wait(), 10) == 0               # cleanly
     seen = asyncio.run(body())
-    assert seen["head"] == "ARTIFACTS 2 · this session"                      # the count
     assert seen["urls"] == [FRAME, PUBLISHED]                                # the frame's page, then the publish's; no read
     assert seen["opened"] == PUBLISHED                                       # the browser, and nothing else

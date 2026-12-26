@@ -1,4 +1,4 @@
-"""Whether a session runs an older Claude Code than the one installed: the words the key menu's `restart to update`
+"""Whether a session runs an older program than the one installed: the words the key menu's `restart to update`
 entry stands on. Pure: two program paths in (as the disk wrote them, or None), the words out; no disk, no process.
 
 A program's version is the last component of its path (Claude Code installs each version as a file named by it,
@@ -35,10 +35,11 @@ def version_of(program: str | None) -> tuple[int, ...] | None:
     return numbers + (0,) * (PARTS - len(numbers))                           # padded: the same length both sides
 
 
-def behind(running: str | None, installed: str | None) -> str:
-    """`runs Claude Code <a>; <b> is installed` when both paths name a version and the running one is lower by
-    numbers (2.1.99 is lower than 2.1.100); else the empty text. Each version is written as its path writes it."""
+def behind(running: str | None, installed: str | None, label: str) -> str:
+    """`runs <label> <a>; <b> is installed` (`label`: the CLI's name) when both paths name a version and the running one
+    is lower by numbers (2.1.99 is lower than 2.1.100); else the empty text. Each version is written as its path writes
+    it."""
     old, new = version_of(running), version_of(installed)                    # each side's numbers, or None
     if old is None or new is None or not old < new:                         # unreadable, absent, equal or newer
         return ""                                                            # said nothing of
-    return f"runs Claude Code {_named(running)}; {_named(installed)} is installed"  # the words, as both are written
+    return f"runs {label} {_named(running)}; {_named(installed)} is installed"  # the words, as both are written

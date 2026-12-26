@@ -14,7 +14,7 @@ from tests.fakes.pty_bridge import FakePty                                   # a
 from tests.usecases.rig import entry                                         # a row in a folder never made
 from tests.usecases.shell_rig import KEYS, ShellRig                          # the rig with its shells
 
-OUTSIDE = Caller(Via.CONTROL, "made-up-caller")                              # an outside caller
+OUTSIDE = Caller(Via.CONTROL, None, "made-up-caller")                 # a script of the person\'s
 
 
 def test_a_shell_is_the_persons_program_as_a_login_shell_in_the_sessions_folder(tmp_path):
@@ -90,7 +90,7 @@ def test_a_start_of_the_app_with_the_drawer_kept_starts_no_shell(tmp_path):
         return len(rig.shell_ptys()), shown, part
     count, shown, part = asyncio.run(body())                                 # one run
     assert count == 0 and shown is True                                      # none started; the drawer kept
-    assert part["running"] is False and part["words"] == "no shell here · ↵ or a click starts one"  # said
+    assert part["running"] is False and part["words"] == "no shell here: ↵ or a click starts one"  # said
 
 
 def test_with_no_page_open_no_shell_starts(tmp_path):
@@ -156,6 +156,6 @@ def test_a_program_that_cannot_start_or_ends_at_once_is_said_in_words(tmp_path):
         opened = [p for p in rig.ptys if isinstance(p, _Refused)]            # the one that could not start
         return str(refused.value), rig.hub.state()["shell"]["note"], rig.hub.view.shell, len(rig.shell_ptys()), opened
     refused, note, shown, count, opened = asyncio.run(body())                # one run
-    assert refused.startswith(f"shell: {SHELL_PROGRAM} could not start: [Errno 2] No such file or directory")
+    assert refused.startswith(f"shell: {SHELL_PROGRAM} could not start in ") and "it was not found. " in refused
     assert len(opened) == 1                                                  # no other program tried down the chain
     assert note == "shell: made-up-shell ended at once (exit code 1)" and shown is False and count == 1

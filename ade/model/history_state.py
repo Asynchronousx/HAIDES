@@ -5,19 +5,22 @@ it, and the filter's results. Pure: built from values; `model/state` imports the
 from __future__ import annotations
 
 from pathlib import PurePosixPath                                            # a folder's name, lexically
-from typing import TypedDict                                                 # JSON shapes
+from typing import NotRequired, TypedDict                                    # JSON shapes
 
 from ade.model.record import Entry                                           # a hidden entry
 from ade.model.session import waited_words                                   # a span of time, in words
+from ade.model.session_name import shown_name                                # what a session is called
+from ade.model.source import source_of                                       # whose session it was
 
 
 class HiddenState(TypedDict):
     """A hidden session, as the history (and the filter's `history` part) draws it: `name · folder · since`."""
     session_id: str                                                          # the conversation: what `restore` takes
-    name: str                                                                # its label, else Claude Code's name, else its folder's
+    name: str                                                                # what it was called (`model/session_name`)
     folder: str                                                              # its folder's name
     since: str                                                               # how long ago it was hidden: `2h ago`, `just now`
     prompt: str | None                                                       # its first prompt's opening words (the history's)
+    source: NotRequired[str]                                                 # whose it was, as a row's
 
 
 class FolderOffer(TypedDict):
@@ -34,15 +37,18 @@ class FolderChosen(TypedDict):
 
 
 class SearchState(TypedDict):
-    """The filter's results: put at every publish of the list and at every `filter` and `filter-folder`."""
+    """The filter's results: put at every publish of the list and at every `filter`, `filter-folder`,
+    `filter-working` and `filter-leading`."""
     text: str | None                                                         # the view's filter: None closed, "" open
     keys: list[str]                                                          # the drawn rows that match, in the list's order
     hidden: list[HiddenState]                                                # the hidden entries that match, last hidden first
     count: str                                                               # `n of m` while open; "" closed
-    folders: list[FolderOffer]                                               # the offer: six at most; none, none drawn
-    folders_more: int                                                        # the folders beyond the six
+    folders: list[FolderOffer]                                               # the folders: six at most; none, none drawn
+    folders_more: int                                                        # the folders beyond those
     folders_rest: list[FolderOffer]                                          # those folders, in order, sixty at most
     folder: FolderChosen | None                                              # the folder chosen; None: every folder
+    working: int                                                             # the rows «Working» offers; 0: no line
+    leading: int                                                             # the rows «Leading» offers; 0: no line
 
 
 def since_words(seconds: float) -> str:
@@ -56,11 +62,12 @@ def hidden_state(entry: Entry, now: float, prompt: str | None = None) -> HiddenS
     """A hidden entry as drawn at `now` (the wall clock: the model reads none), with its first prompt's words or None."""
     folder = PurePosixPath(entry.cwd).name or entry.cwd                      # as a row's second line names it
     since = since_words(now - (entry.hidden_at if entry.hidden_at is not None else now))  # since it was hidden
-    return HiddenState(session_id=entry.session_id, name=entry.label or entry.name or folder, folder=folder,
-                       since=since, prompt=prompt)                           # drawn as it is
+    whose = source_of(entry.session_id)                                      # its name says it (`model.merge.past`)
+    return HiddenState(session_id=entry.session_id, name=shown_name(entry), folder=folder,  # as the list called it
+                       since=since, prompt=prompt, **({"source": whose} if whose else {}))  # drawn as it is
 
 
 def empty_search() -> SearchState:
     """The results while the filter's line is closed: nothing."""
-    return SearchState(text=None, keys=[], hidden=[], count="", folders=[], folders_more=0, folder=None,
-                       folders_rest=[])  # nothing
+    return SearchState(text=None, keys=[], hidden=[], count="", folders=[], folders_more=0,
+                       folder=None, folders_rest=[], working=0, leading=0)             # nothing

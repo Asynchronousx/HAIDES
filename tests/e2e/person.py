@@ -16,7 +16,7 @@ from pathlib import Path                                                     # t
 from tests.e2e.cdp import Chrome, Target                                     # the browser
 from tests.e2e.dialogs import decide, dialog_open, prompt_kinds              # rules c, d, e
 
-READY = "document.documentElement.dataset.state === 'ready'"                 # `js/main` sets it on the first state
+READY = "document.documentElement?.dataset.state === 'ready'"                 # `js/main` sets it on the first state
 
 
 class AutoPerson:

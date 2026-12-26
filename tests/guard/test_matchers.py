@@ -8,16 +8,25 @@ from pathlib import Path                                                     # t
 import pytest                                                                # parametrised cases
 
 from tests.guard import rules_outside, rules_page, rules_py                  # the rules under test
+from tests.guard import rules_claude                                         # the rules on Claude Code's own names
+from tests.guard import rules_clis                                           # the rule on the CLIs a file describes
+from tests.guard import rules_sheets                                         # the rules on the look's values
 from tests.guard import rules_git                                            # the rule on where git is asked
 from tests.guard import rules_tags                                           # the rule on build tags
 
 LONG = "\n".join(f"    x{i} = {i}" for i in range(51))                       # 51 statements: a function too long
 ADDRESS = ("function extensionAddress(module) {\n  if (!" + rules_page.ADDRESS_FORM + ".test(module)) throw new "
-           "TypeError('no');\n  return module;\n}")                        # js/main's one test, as the rule wants it
+           "TypeError('no');\n  return module;\n}")                          # js/main's one test, as the rule wants it
 JS_LONG = "\n".join(f"  const x{i} = {i};" for i in range(51))               # the same in JavaScript
 CASES = [                                                                    # (rule, path, planted text, fragment of the message)
     (rules_py.py_sizes, "ade/model/big.py", "x = 1\n" * 501, "501 lines"),
     (rules_py.py_sizes, "ade/model/long.py", f"def f():\n{LONG}\n", "::f: 52 lines"),
+    (rules_py.hidden_functions, "tests/native/story.py", "def said():\n    pass\n\n\nasync def used():\n    said = 1\n"
+     "    await said()\n", "::used: said hides"),                             # as it stood in the story of one system
+    (rules_py.defined_twice, "ade/usecases/x.py", "class Life:\n    def begins(self, folder):\n        pass\n\n"
+     "    def begins(self):\n        pass\n", "Life.begins takes the place of the one in line 2"),  # its caller got the other
+    (rules_py.defined_twice, "tests/unit/test_x.py", "def test_a():\n    pass\n\n\ndef test_a():\n    pass\n",
+     "test_a takes the place"),                                              # one of the two never ran
     (rules_py.layers, "ade/model/up.py", "from ade.adapters import clock\n", "imports point one way"),
     (rules_py.layers, "ade/usecases/up.py", "import ade.api.server\n", "imports point one way"),
     (rules_py.layers, "ade/api/side.py", "from ade.cli import ade\n", "imports point one way"),
@@ -28,13 +37,17 @@ CASES = [                                                                    # (
     (rules_py.pty_only_in_bridge, "ade/usecases/x.py", "import os\nos.write(3, b'x')\n", "calls os.write"),
     (rules_py.pty_only_in_bridge, "ade/adapters/x.py", "from os import write\nwrite(3, b'x')\n", "calls os.write"),
     (rules_py.pty_only_in_bridge, "ade/adapters/x.py", "import pty\n", "imports pty"),
+    (rules_py.pty_only_in_bridge, "ade/adapters/x.py", "import os\nos.openpty()\n", "calls os.openpty"),
+    (rules_py.pty_only_in_bridge, "ade/adapters/posix/tty.py", "import os\nos.write(3, b'x')\n", "calls os.write"),  # makes
+    (rules_py.pty_only_in_bridge, "ade/adapters/windows/pty_bridge.py", "import os\nos.write(3, b'x')\n", "calls os.write"),
+    (rules_py.pty_only_in_bridge, "ade/adapters/pty_bridge.py", "import pty\n", "imports pty"),  # one; writes to one
     (rules_py.call_sites, "ade/usecases/sessions.py", "def f(p):\n    p.feed_pty(b'x')\n", "feed_pty is called at"),
     (rules_py.call_sites, "ade/usecases/view.py", "def f(t):\n    t.send_input(1, b'x')\n", "send_input is called at"),
-    (rules_py.call_sites, "ade/api/server.py", "def f(t):\n    t.agent_keys('s', b'x')\n", "agent_keys is called at"),
     (rules_py.named_executables, "ade/usecases/x.py", "ARGV = ['claude', 'agents']\n", "'claude' belongs to"),
     (rules_py.named_executables, "ade/usecases/x.py", "ARGV = ['git', 'status']\n", "'git' belongs to"),
     (rules_py.named_executables, "ade/adapters/x.py", "ARGV = ['fc-list']\n", "'fc-list' belongs to"),
     (rules_py.named_executables, "ade/adapters/x.py", "ARGV = ['dconf', 'dump']\n", "'dconf' belongs to"),
+    (rules_py.named_executables, "ade/adapters/x.py", "ARGV = ['systemd-run', 'x']\n", "'systemd-run' belongs to"),
     (rules_py.git_allow_list, "ade/adapters/git_reader.py", "ALLOWED = ('status', 'push')\n", "'push' is not in"),
     (rules_py.git_allow_list, "ade/adapters/git_reader.py", "OTHER = ()\n", "ALLOWED is not assigned"),
     (rules_git.git_asked, "ade/usecases/x.py", "from ade.adapters.git_reader import GitReader as G\n", "imports the git reader"),
@@ -65,13 +78,13 @@ CASES = [                                                                    # (
     (rules_outside.outside_calls, "ade/usecases/x.py", "def f(self):\n    self._path.touch()\n", "calls self._path.touch"),
     (rules_outside.outside_calls, "ade/usecases/x.py", "from pathlib import Path\nPath('x').touch()\n", "calls ?.touch"),
     (rules_outside.outside_calls, "ade/usecases/x.py", "from ade.api.server import WEB_DIR\nWEB_DIR.write_text('x')\n",
-     "calls ade.api.server.WEB_DIR.write_text"),                              # a path imported from the app
+     "calls ade.api.server.WEB_DIR.write_text"),                             # a path imported from the app
     (rules_outside.outside_calls, "ade/usecases/x.py", "from ade.api.server import WEB_DIR\nWEB_DIR.mkdir()\n",
      "calls ade.api.server.WEB_DIR.mkdir"),
     (rules_outside.outside_calls, "ade/usecases/x.py", "from ade.adapters.log import LOG_FILE\nLOG_FILE.unlink()\n",
      "calls ade.adapters.log.LOG_FILE.unlink"),
     (rules_outside.outside_calls, "ade/usecases/x.py", "from ade.adapters import settings_store\nsettings_store.os.unlink('/x')\n",
-     "calls ade.adapters.settings_store.os.unlink"),                          # a writer reached through another module
+     "calls ade.adapters.settings_store.os.unlink"),                         # a writer reached through another module
     (rules_outside.outside_calls, "ade/usecases/x.py", "import ade.adapters.settings_store as s\ns.os.replace('a', 'b')\n",
      "calls ade.adapters.settings_store.os.replace"),
     (rules_outside.outside_calls, "ade/usecases/x.py", "import ade.adapters.log as L\nL.SOME_PATH.touch()\n",
@@ -92,6 +105,7 @@ CASES = [                                                                    # (
     (rules_outside.dependencies, "ade/usecases/x.py", "import aiohttp\n", "imports aiohttp"),
     (rules_outside.dependencies, "ade/adapters/x.py", "from watchfiles import awatch\n", "imports watchfiles"),
     (rules_outside.dependencies, "ade/usecases/x.py", "import pygments.lexers\n", "imports pygments.lexers"),
+    (rules_outside.dependencies, "ade/adapters/windows/pty_bridge.py", "import winpty\n", "imports winpty"),
     (rules_outside.dependencies, "ade/usecases/x.py", "import socket\n", "no network import"),
     (rules_outside.dependencies, "ade/adapters/x.py", "from urllib.request import urlopen\n", "no network import"),
     (rules_outside.dependencies, "ade/adapters/x.py", "import http.client\n", "no network import"),
@@ -113,12 +127,20 @@ CASES = [                                                                    # (
     (rules_page.page_radius, "ade/web/style.css", ".box { border-radius: 4px; }\n", "border-radius: 4px"),
     (rules_page.page_radius, "ade/web/style.css", ".box { width: calc(var(--radius) * 2); }\n", "width"),
     (rules_page.page_radius, "ade/web/index.html", "<div style=\"border-radius: 2px\"></div>\n", "the shell sets no radius"),
+    (rules_sheets.sheet_values, "ade/web/bar.css", ".row { transition: color var(--answers), opacity 90ms; }\n", "a raw time"),
+    (rules_sheets.sheet_values, "ade/web/bar.css", ".row { animation: come var(--late) ease-out; }\n", "a raw curve"),
+    (rules_sheets.sheet_values, "ade/web/bar.css", ".row { color: #3aa8a8; }\n", "a raw colour"),
+    (rules_sheets.sheet_values, "ade/web/bar.css", ".row { background: rgba(0, 0, 0, .4) }\n", "a raw colour"),
+    (rules_sheets.sheet_values, "ade/web/bar.css", ".row { padding: 0 11px; }\n", "a raw size"),
+    (rules_sheets.sheet_values, "ade/web/style.css", ":root { --s8: 8px; }\n.row { height: 24px; }\n", "height: 24px: a raw size"),
+    (rules_sheets.sheet_capitals, "ade/web/bar.css", ".icon { translate: 0 var(--caps-shift, 0px); }\n", "never by translate"),
+    (rules_sheets.sheet_capitals, "ade/web/bar.css", ".icon { transform: translateY(var(--caps-shift)); }\n", "by transform"),
     (rules_page.page_extension_import, "ade/web/js/main.js", "import(state.module).then((m) => m.mount());\n",
      "takes extensionAddress"),                                              # the state's address imported as it is
     (rules_page.page_extension_import, "ade/web/js/main.js", "function extensionAddress(m) { return m; }\n"
      "import(extensionAddress(m));\n", "one function extensionAddress tests"),  # a function that tests nothing
     (rules_page.page_extension_import, "ade/web/js/main.js", f"{ADDRESS}\nimport(extensionAddress(a));\n"
-     "import(extensionAddress(b));\n", "2 dynamic import()"),               # a second way in
+     "import(extensionAddress(b));\n", "2 dynamic import()"),                # a second way in
     (rules_page.page_imports, "ade/web/js/main.js", "import { h } from 'https://cdn.example/h.js';\n", "import from"),
     (rules_page.page_imports, "ade/web/js/main.js", "import { h } from 'preact';\n", "import from"),
     (rules_page.page_imports, "ade/web/js/sessions.js", "const m = await import('./x.js');\n", "a dynamic import()"),
@@ -135,7 +157,34 @@ CASES = [                                                                    # (
     (rules_outside.host_names, "ade/launcher.py", "from ade.adapters import host\n", "only ade/adapters/hosted.py asks"),
     (rules_outside.host_names, "ade/adapters/env.py", "from ade.adapters.host import named\n", "only ade/adapters/hosted"),
 ]
+CASES += [                                                                   # Claude Code named past its port
+    (rules_claude.claude_behind_its_port, "ade/usecases/x.py", "from ade.adapters.claude.cli import ClaudeCli\n",
+     "x.py:1: imports Claude Code's own modules"),
+    (rules_claude.claude_behind_its_port, "ade/api/x.py", "from ade.adapters import claude\n", "x.py:1: imports"),
+    (rules_claude.claude_behind_its_port, "ade/cli/x.py", "import json\nimport ade.adapters.claude.cli\n", "x.py:2: "),
+    (rules_claude.claude_behind_its_port, "ade/usecases/y.py", "def f():\n    from ..model.claude import trust\n",
+     "y.py:2: imports"),                                                     # inside a function, by relative dots
+    (rules_claude.claude_behind_its_port, "ade/model/x.py", "from ade.model.claude.trust import REFUSAL\n", "x.py:1: "),
+    (rules_claude.claude_behind_its_port, "ade/adapters/x.py", "from ade.model.claude import entry\n", "x.py:1: "),
+    (rules_claude.claude_behind_its_port, "ade/launcher.py", "import ade.model.claude\n", "launcher.py:1: imports"),
+]
+CASES += [                                                                   # what only Claude Code writes, elsewhere
+    (rules_claude.claude_fields, "ade/usecases/x.py", "X = entry['waitingFor']\n", "'waitingFor' is Claude Code's own"),
+    (rules_claude.claude_fields, "ade/model/x.py", "X = {'sessionId': 1}\n", "'sessionId' is Claude Code's own"),
+    (rules_claude.claude_fields, "ade/adapters/x.py", "F = 'forkParentSessionId'\n", "'forkParentSessionId' is"),
+    (rules_claude.claude_fields, "ade/adapters/x.py", "def f(i):\n    return f'{i}.jsonl'\n", "'.jsonl' is"),
+]
 CLEAN = [                                                                    # (rule, path, text): the allowed form passes
+    (rules_py.defined_twice, "ade/usecases/x.py", "class Life:\n    @property\n    def on(self):\n        return 1\n\n"
+     "    @on.setter\n    def on(self, value):\n        pass\n"),              # a property and its setter
+    (rules_claude.claude_fields, "ade/model/claude/entry.py", "X = entry['waitingFor']\n"),
+    (rules_claude.claude_fields, "ade/adapters/claude/x.py", "F = 'a.jsonl', 'sessionId'\n"),
+    (rules_claude.claude_fields, "ade/usecases/x.py", '"""Reads `sessionId`."""\nX = "session_id"  # sessionId\n'),
+    (rules_claude.claude_behind_its_port, "ade/launcher.py", "from ade.adapters.claude.cli import ClaudeCli\n"),
+    (rules_claude.claude_behind_its_port, "ade/adapters/sources.py", "from ade.adapters.claude.source import ClaudeSource"),
+    (rules_claude.claude_behind_its_port, "ade/adapters/claude/source.py", "from ade.model.claude import entry\n"),
+    (rules_claude.claude_behind_its_port, "ade/model/claude/x.py", "from ade.model.claude.transcript import digest\n"),
+    (rules_claude.claude_behind_its_port, "ade/usecases/x.py", "import ade.adapters.claude_other, ade.model.claudes\n"),
     (rules_py.layers, "ade/model/ok.py", "from pathlib import PurePosixPath\nfrom ade.model import view\n"),
     (rules_py.layers, "ade/launcher.py", "from ade.usecases import layer_seam\nfrom ade.api import server\n"),
     (rules_py.layer_package, "ade/launcher.py", 'LAYER_PACKAGE = "ade_layer"                # the one home\n'),
@@ -153,6 +202,9 @@ CLEAN = [                                                                    # (
     (rules_outside.host_names, "ade/adapters/peer.py", "import os\nimport sys\nX = sys.byteorder, os.getpid(), p.name\n"),
     (rules_outside.dependencies, "ade/cli/ade.py", "import urllib.request\n"),
     (rules_py.named_executables, "tools/record_fixtures.py", "ARGV = ['claude', 'agents']\n"),
+    (rules_sheets.sheet_values, "ade/web/style.css", ":root { --late: 300ms; --red: #e07070; --s8: 8px; }\n"
+     ".a { transition: color var(--late); border: 1px solid transparent; animation: x 0s; outline: 3px solid currentColor; }\n"),
+    (rules_sheets.sheet_capitals, "ade/web/bar.css", ".icon { position: relative; top: var(--caps-shift, 0px); }\n"),
     (rules_page.page_radius, "ade/web/js/theme.js", "root.style.setProperty('--radius', value);  // the radius\n"),
     (rules_page.page_radius, "ade/web/style.css", ":root { --radius: 0px; }\n/* radius */\n.box { border-radius: var(--radius); }\n"),
     (rules_page.page_network, "ade/web/js/api.js", "const r = await fetch('command'); const s = new WebSocket(u);\n"),
@@ -191,9 +243,24 @@ def test_send_command_needs_a_table_name(tmp_path):
     assert "no such command" in violations[0] and "string literal" in violations[1]  # each named for what it is
 
 
+def test_a_name_imported_from_a_module_that_has_none_is_found(tmp_path):
+    """The helper that a browser test took from another one was gone, and the file was loaded by no run of a day. What is
+    set under an `if` or a `try`, handed on by an import, or is a module of the package itself is there."""
+    plant(tmp_path, "tests/e2e/rows.py", "import os\ntry:\n    import tomllib as toml\nexcept ImportError:\n    toml = None\n"
+          "if os.name == 'nt':\n    LIT, DIM = 1, 2\n\n\nasync def onto(page):\n    over = page\n    return over\n")
+    plant(tmp_path, "tests/e2e/test_ok.py", "from tests.e2e import rows\nfrom tests.e2e.rows import DIM, onto, os, toml\n"
+          "from os import nothing\nfrom .rows import LIT\n")
+    assert rules_py.names_not_there(tmp_path) == []
+    plant(tmp_path, "tests/e2e/test_x.py", "from tests.e2e.rows import LIT, over\nfrom .rows import under\n")
+    assert rules_py.names_not_there(tmp_path) == ["tests/e2e/test_x.py:1: tests.e2e.rows has no over",
+                                                  "tests/e2e/test_x.py:2: tests.e2e.rows has no under"]
+
+
 def test_pinned_call_sites(tmp_path):
     """A pinned call site is present exactly once, or listed as pending; never both, never twice."""
-    assert len(rules_py.call_sites(tmp_path, pending={})) == 7               # nothing built, nothing listed: seven gaps (the shells' three)
+    assert len(rules_py.call_sites(tmp_path, pending={})) == 11               # nothing built, nothing listed: eleven gaps
+                                                                             # (three of the shells, four of a view that
+                                                                             # the backend holds)
     plant(tmp_path, "ade/usecases/terminal.py", "class Terminal:\n    def send_input(self, page, data):\n"
           "        self._pty.feed_pty(data)\n        self._pty.feed_pty(data)\n")  # the right place, twice
     twice = rules_py.call_sites(tmp_path, pending={"feed_pty@ade/usecases/terminal.py::Terminal.send_input": "stage 3"})
@@ -215,6 +282,18 @@ def test_the_apps_own_function_and_the_pinned_sites_pass(tmp_path):
         "calls ade.model.driving.WRITER.touch", "calls ade.model.driving.nothing.touch"]
 
 
+def test_a_described_cli_is_named_nowhere_in_the_code(tmp_path):
+    """Each of a described CLI's three names is caught in a text of the app and of the page, in any case, as a word of
+    its own; its file, a comment, a docstring and a longer word that holds it are not."""
+    # Catches: a branch on one CLI by its name, where the difference belongs in the file that describes it.
+    plant(tmp_path, "ade/clis/madeup.toml", 'name = "madeup"\nlabel = "Made Up"\nprogram = "mup"\n')  # three names
+    plant(tmp_path, "ade/usecases/x.py", '"""Like madeup."""\nA = "mup"  # madeup\nB = "a mupple, a catmup"\nC = "the MADEUP one"\n')
+    plant(tmp_path, "ade/web/js/x.js", "// madeup\nconst a = 'Made Up', b = `is ${a} mup`, c = 'mupple';\n")
+    assert [v.split(": ")[0] for v in rules_clis.cli_names(tmp_path)] == [
+        "ade/usecases/x.py:2", "ade/usecases/x.py:4", "ade/web/js/x.js:2", "ade/web/js/x.js:2"]
+    assert rules_clis.cli_names(tmp_path / "ade/web") == []                  # with no file there is no name
+
+
 def test_the_retired_word_is_found_in_tracked_files_outside_docs_only(tmp_path):
     """The word that left with the optional layer, in any case, in a file git tracks outside `docs/`, is named by
     file and line; a file of `docs/`, a file git does not track and the exempt line of a file are not (the files are
@@ -228,7 +307,7 @@ def test_the_retired_word_is_found_in_tracked_files_outside_docs_only(tmp_path):
     for rel, text in files.items():                                          # each made-up file
         plant(tmp_path, rel, text)                                           # written
     subprocess.run(["git", "-C", str(tmp_path), "add", "--", *files], check=True, capture_output=True)  # tracked
-    plant(tmp_path, "untracked.txt", f"{word}\n")                           # on disk, never tracked
+    plant(tmp_path, "untracked.txt", f"{word}\n")                            # on disk, never tracked
     found = rules_outside.retired_word(tmp_path)                             # the rule on the made-up repository
     assert [v.split(": ")[0] for v in found] == ["README.md:2", "ade/model/settings.py:2"], found  # these two only
 

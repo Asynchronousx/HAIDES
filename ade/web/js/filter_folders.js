@@ -1,7 +1,7 @@
 // The folders of the filter's line (the person: show one folder's sessions alone, with nothing to create or assign).
 // While the line is open with nothing typed and no folder chosen, and the rows the person sees run in two folders or
 // more, the backend offers them (`state.search.folders`, six at most, `folders_more` the others): the list then begins
-// with one line a folder (the Lucide `folder`, its label, a dim ` · 4 sessions`), a dim pressable line when there are
+// with one line a folder (`folder`, its label, a dim ` · 4 sessions`), a dim pressable line when there are
 // more (`chevron-right` `n more folders`: a press draws every folder, the rest coming in `folders_rest`, then the same
 // line as `chevron-down` `fewer folders`, which folds back to six), and one small step before the rows; no title (the
 // panel's head names the sessions, a folder line names itself by its icon and its count). `js/sessions` places these
@@ -21,24 +21,37 @@
 // Each element of the offer is built once and kept while it is offered (a folder's line by its path): a push changes its
 // label, its count or its highlight in place, and a line is made or dropped only when its folder enters or leaves the
 // offer; the highlight follows its folder, not its place, and goes with it.
+// Before the folders comes one more line with the same look, for the keys and the pointer as a folder's:
+// `activity` «Working» ` · 3 sessions` (`state.search.working`: offered while some session is active and some other is
+// not), whose hover says what it stands for. The CLIs are no lines here: the row of their signs has them (`js/cli_row`).
+// Chosen (`filter-working`), it stands in the filter's line as a folder does, and the backend draws only the sessions
+// that work, are ready or need the person. Beside it, while a session leads the others, stands «Leading» with that sign
+// (`state.search.leading`, `filter-leading`): the one that leads, first, and those with an order out. One of them all at
+// a time: with any of them chosen nothing is offered.
 // Nothing here is drawn in the accent; nothing is decided here but which line is highlighted (this page's own).
 import { sendCommand } from "./api.js";                              // the one way out
 import { refused, say } from "./keymenu.js";                         // an answer the person should read
 import * as lines from "./folder_lines.js";                           // the offer's elements, built once and kept
-import { icon, span } from "./look.js";                              // the look's small builders, the folder's icon
+import { span } from "./look.js";                                    // the look's small builders
 import * as panels from "./panels.js";                               // the first row selected as an arrow does
+import { changed } from "./same.js";                                 // what was drawn last
 import { getState } from "./store.js";                               // the last push
 
 const FOLD = Symbol("fold");                                         // the line of the rest, as a highlight
-let lit = null;                                                      // the highlighted folder's path, FOLD; null: none
+const ONLY = [                                                       // the lines that are no folder's, but for their count
+  { path: "active", label: "Working", icon: "activity", flag: "only_working", count: "working",  // `path`: never a real one
+    title: "The sessions that work, need you, or are ready and not looked at yet" },
+  { path: "leading", label: "Leading", icon: "lead", flag: "only_leading", count: "leading",
+    title: "The session that leads the others, and those at work for it" },
+];
+let lit = null;                                                      // the highlighted line's path, FOLD; null: none
 let unfolded = false;                                                // every folder drawn (the rest unfolded)
 let asked = false;                                                   // a folder chosen here, its push not drawn yet
-let chipEl = null;                                                   // the folder drawn in the line
-let chipName = null;                                                 // its label
+let chipEl = null;                                                   // what is shown alone, drawn in the line
 
 /**
- * The folder in the line, built once (`js/filter` places it between its `/` and its field); hidden while none is
- * chosen. A press lets it go, the line staying open; so does ⌫ in the empty field. Never a Tab stop: those are its
+ * What is shown alone, in the line, built once (`js/filter` places it between its `/` and its field); hidden while
+ * nothing is. A press lets it go, the line staying open; so does ⌫ in the empty field. Never a Tab stop: those are its
  * two ways.
  * @returns {HTMLElement} the control
  */
@@ -47,35 +60,56 @@ export function chip() {
   chipEl.type = "button";                                            // never a form's
   chipEl.tabIndex = -1;                                              // not a Tab stop: a press, or ⌫ in the field
   chipEl.className = "filter-chip";                                  // styled by `edit.css`
-  chipEl.title = "Show every folder";                                // what a press does
-  chipEl.hidden = true;                                              // none chosen yet
-  chipName = span("name", "");                                       // the label, cut with `…` when long
-  chipEl.append(icon("folder"), chipName);                           // the icon, then the label
+  chipEl.hidden = true;                                              // nothing chosen yet: `render` draws the rest
   chipEl.addEventListener("mousedown", (event) => event.preventDefault());  // the field keeps the focus
   chipEl.addEventListener("click", () => letGo());                   // every folder again
   return chipEl;                                                     // placed by `js/filter`
 }
 
 /**
- * Draw the pushed state: the folder in the line, or none; the highlight kept inside the offer.
+ * Draw the pushed state: what is shown alone, in the line, or nothing; the highlight kept inside the offer.
  * @param {object} state `model/state.State`
  */
 export function render(state) {
   asked = false;                                                     // a push drawn: the folder chosen, or not
-  const chosen = state.view.filter === null ? null : state.search.folder;  // as the backend draws it
-  if (chipEl.hidden !== !chosen) chipEl.hidden = !chosen;            // shown while one is chosen
-  if (chosen && chipName.textContent !== chosen.label) chipName.textContent = chosen.label;  // its label
+  const only = alone(state);                                         // as the backend draws it
+  if (chipEl.hidden !== !only) chipEl.hidden = !only;                // shown while there is one
+  if (only && changed("filter.chip", [only.label, only.says, only.icon])) {  // another one: drawn anew
+    chipEl.replaceChildren(lines.drawing(only.icon), span("name", only.label));       // the label, cut with `…` when long
+    chipEl.title = only.says;                                        // what a press does
+  }
   if (state.view.filter === null) unfolded = false;                  // the line closed: folded
   if (!items(state).includes(lit)) lit = null;                       // its folder, or its line, still drawn
 }
 
 /**
- * Whether a folder is chosen (the field then says nothing: its placeholder goes).
+ * Which of the lines that are no folder's is shown alone.
+ * @param {object} state `model/state.State`
+ * @returns {object|undefined} one of ONLY
+ */
+function chosenOne(state) {
+  return ONLY.find((one) => state.view[one.flag]);                   // one at most
+}
+
+/**
+ * Whether anything is shown alone: a folder, «Working», «Leading» (the field then says nothing: its placeholder goes).
  * @param {object} state `model/state.State`
  * @returns {boolean} chosen
  */
 export function chosen(state) {
-  return state.view.filter !== null && !!state.search.folder;        // as pushed
+  return state.view.filter !== null && (Boolean(chosenOne(state)) || !!state.search.folder);  // one of them
+}
+
+/**
+ * What is shown alone, as the line draws it.
+ * @param {object} state `model/state.State`
+ * @returns {object|null} its `label`, what a press on it `says` it does, its `icon`; null: nothing
+ */
+function alone(state) {
+  if (!chosen(state)) return null;                                   // the whole list, or words alone
+  const only = chosenOne(state);
+  if (only) return { ...only, says: "Show every session" };          // the active ones, or the led
+  return { icon: "folder", label: state.search.folder.label, says: "Show every folder" };  // or the folder
 }
 
 /**
@@ -88,12 +122,15 @@ export function highlighted() {
 }
 
 /**
- * Whether the offer is drawn: the line open, nothing typed, no folder chosen, two folders or more (the backend's).
+ * Whether the offer is drawn: the line open, nothing typed or chosen, two folders or more, or sessions
+ * active and at rest (the backend's).
  * @param {object} state `model/state.State`
  * @returns {boolean} drawn
  */
 function offered(state) {
-  return state.view.filter !== null && !state.search.folder && state.search.folders.length > 0;  // as pushed
+  const { search } = state;                                          // as the backend offers them
+  return state.view.filter !== null && !chosen(state)
+    && (search.folders.length > 0 || ONLY.some((one) => search[one.count] > 0));
 }
 
 /**
@@ -107,12 +144,15 @@ export function offer(state) {
 }
 
 /**
- * The folders whose lines are drawn: the six, then the rest while unfolded.
+ * The lines drawn: «Working» and «Leading» while they are offered, the folders, then the rest while unfolded.
  * @param {object} state `model/state.State`
- * @returns {object[]} `model.history_state.FolderOffer` each, in the offer's order
+ * @returns {object[]} `model.history_state.FolderOffer` each, in the offer's order; the first two in the same shape
  */
 function shown(state) {
-  return unfolded ? [...state.search.folders, ...state.search.folders_rest] : state.search.folders;  // folded: six
+  const { folders, folders_rest: rest } = state.search;              // as the backend offers them
+  const first = ONLY.filter((one) => state.search[one.count]).map((one) => ({ ...one, sessions: state.search[one.count] }));
+  return [...first, ...folders, ...(unfolded ? rest : [])];  // folded: the
+                                                                     // first ones
 }
 
 /**
@@ -138,15 +178,6 @@ export function elements(state) {
   const rest = more ? [lines.fold(more, unfolded, lit === FOLD, turn)] : [];  // never the list's own words
   return [...folders.map((f) => lines.line(f, f.path === lit, choose)), ...rest,  // a line a folder, the rest's line,
     lines.gap()];                                                    // then the small step before the rows
-}
-
-/**
- * How many elements the offer puts before the rows (`js/sessions` shifts the selected row's index by it).
- * @param {object} state `model/state.State`
- * @returns {number} the elements
- */
-export function count(state) {
-  return offered(state) ? shown(state).length + (state.search.folders_more ? 2 : 1) : 0;  // lines, the step
 }
 
 /**
@@ -242,31 +273,47 @@ export function reset() {
 }
 
 /**
- * Show one folder alone.
- * @param {string} path the folder's first row's `cwd`
+ * Show one folder alone, or the sessions of «Working» or «Leading».
+ * @param {string} path the folder's first row's `cwd`, or that of one of ONLY
  */
 function choose(path) {
   lit = null;                                                        // the offer goes
   asked = true;                                                      // no caret until the push is drawn
   document.dispatchEvent(new CustomEvent("ade:caret"));              // `js/filter` works it out now (a press too)
-  send({ folder: path });                                            // the push draws it
+  const only = ONLY.find((one) => one.path === path);
+  if (only) set(only, true);                                         // the push draws it
+  else answered("filter-folder", sendCommand("filter-folder", { folder: path }));  // the push draws it
 }
 
 /**
- * Every folder again, the line staying open.
+ * Every folder or every session again, the line staying open.
  */
 function letGo() {
-  send({});                                                          // the push draws the offer again
+  const only = chosenOne(getState());
+  if (only) set(only, false);                                        // the push draws the offer again
+  else answered("filter-folder", sendCommand("filter-folder", {}));  // a folder
 }
 
 /**
- * Send `filter-folder` with `args`; a refusal is said, and a folder asked for is no longer on its way (the caret back).
- * @param {object} args `{folder}` or none
+ * «Working» or «Leading» shown alone, or let go.
+ * @param {object} only one of ONLY
+ * @param {boolean} on alone
  */
-function send(args) {
-  sendCommand("filter-folder", args).then((answer) => {              // the push answers
+function set({ flag }, on) {
+  if (flag === "only_leading") answered("filter-leading", sendCommand("filter-leading", { on }));
+  else answered("filter-working", sendCommand("filter-working", { on }));
+}
+
+/**
+ * Once a command sent has its answer: a refusal is said, and what was asked for is no longer on its way (the caret
+ * back).
+ * @param {string} name the command
+ * @param {Promise<object>} sent its answer, on its way
+ */
+function answered(name, sent) {
+  sent.then((answer) => {                                            // the push answers
     if (answer.ok) return;                                           // the push draws it
-    say(refused("filter-folder", answer.error));                     // said
+    say(refused(name, answer.error));                                // said
     asked = false;                                                   // nothing on its way: no state keeps it away
     document.dispatchEvent(new CustomEvent("ade:caret"));            // `js/filter` works it out again
   });

@@ -4,13 +4,14 @@ and merged piece by piece as every other fact; the same read `has_prompt` makes.
 import asyncio                                                               # the use case is async
 import json                                                                  # lines as written
 
-from ade.model.session import row_from_entry                                 # an entry → a row
+from ade.model.claude.entry import row_from_entry                            # an entry → a row
 from ade.usecases.transcripts import Transcripts                             # under test
 from ade.usecases.view import ViewHub                                        # where the panels go
 from tests.fakes.clock import FakeClock                                      # stands still
 from tests.fakes.log import FakeLog                                          # in memory
 from tests.fakes.settings_store import FakeSettingsStore                     # in memory
 from tests.fakes.transcript_reader import FakeTranscriptReader               # transcripts in memory
+from tests.usecases.history_rig import over                                  # Claude Code's history over a reader
 from tests.usecases.rig import entry                                         # made-up entries
 
 SID = "00000000-0000-4000-8000-00000000000a"                                 # the row's conversation (rig.entry)
@@ -28,7 +29,7 @@ def jsonl(*lines) -> bytes:
 def use() -> tuple[FakeTranscriptReader, Transcripts, FakeLog]:
     """A reader, the use case over it, its log."""
     reader, log = FakeTranscriptReader(), FakeLog()                          # in memory
-    return reader, Transcripts(reader, ViewHub(FakeClock(), FakeSettingsStore(), FakeLog()), log), log
+    return reader, Transcripts(over(reader), ViewHub(FakeClock(), FakeSettingsStore(), FakeLog()), log), log
 
 
 def test_turns_follow_the_file_as_it_grows_a_cut_line_waits():

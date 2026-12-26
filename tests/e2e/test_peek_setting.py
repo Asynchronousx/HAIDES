@@ -1,5 +1,5 @@
 """The settings panel's line `Edge peek`, on the fake app with the scene `whole`: a line of the box «More» opens,
-after `Coloured labels` and `Key menu` and before `Remote typing`, drawn as `Corners` is (the word, then `on` `off`,
+after `Open on`, `Corners` and `Quick commands` and the last of them, drawn as `Corners` is (the word, then `on` `off`,
 the chosen one inverse); a press on the `off` of that line sends `edge-peek`, the backend pushes `off`, and the line
 draws it inverse. No session is started.
 
@@ -18,7 +18,7 @@ LINES = """[...document.querySelectorAll('.panel-settings .settings-box-more .se
   [...l.querySelectorAll('.settings-btn.chosen')].map((b) => b.innerText)])"""  # each line, its chosen value
 PLACE = """(() => { const box = document.querySelector('.panel-settings .settings-box-more');
   const lines = [...box.querySelectorAll('.settings-line')];
-  return [lines[3].nextElementSibling === lines[4] && lines[4].innerText.startsWith('Remote typing'),
+  return [lines.length === 4,
           box.previousElementSibling.classList.contains('settings-box-more-row')]; })()"""  # its place
 OFF_OF_PEEK = """(() => { const lines = [...document.querySelectorAll('.panel-settings .settings-box-more .settings-line')];
   const b = [...lines[3].querySelectorAll('.settings-btn')].find((e) => e.innerText.trim() === 'off');
@@ -51,9 +51,9 @@ def test_the_edge_peek_line_is_the_last_and_a_press_on_its_off_is_pushed(tmp_pat
             return await setting_line(person)                                # the checks
     seen = asyncio.run(body())                                               # one run
     assert seen["before"][3] == ["Edge peek on off", ["on"]]                 # its line, `on` at a first start
-    assert seen["before"][2] == ["Key menu shown hidden", ["shown"]]          # the line before it
-    assert seen["before"][1] == ["Coloured labels off on", ["off"]]          # and the one before that
+    assert seen["before"][2] == ["Quick commands when asked always", ["always"]]          # the line before it
+    assert seen["before"][1] == ["Corners square round", ["square"]]         # and the one before that
     assert seen["place"] == [True, True]                                     # before the switch, in «More»'s box
     assert seen["pushed"] == "off" and seen["after"][3] == ["Edge peek on off", ["off"]]  # pushed, inverse
-    assert seen["after"][2] == ["Key menu shown hidden", ["shown"]]           # the line before it untouched
-    assert seen["after"][1] == ["Coloured labels off on", ["off"]]           # the other `off` untouched
+    assert seen["after"][2] == ["Quick commands when asked always", ["always"]]           # the line before it untouched
+    assert seen["after"][1] == ["Corners square round", ["square"]]          # nor the first

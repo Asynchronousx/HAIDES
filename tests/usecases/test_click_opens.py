@@ -6,7 +6,7 @@ its card and opens nothing.
 """
 import asyncio                                                               # the use cases are async
 
-from ade.adapters.claude_cli import CliError, CliResult, CommandLine         # a list read that fails
+from ade.model.command_line import CliError, CliResult, CommandLine          # a list read that fails
 from ade.usecases.commands.table import PAGE_CALLER, Caller, Via             # the page; an outside caller
 from tests.usecases.rig import Rig, entry, interactive                       # the real wiring over the fakes
 

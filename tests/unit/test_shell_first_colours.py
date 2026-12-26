@@ -1,6 +1,6 @@
-"""The window's first colours, before any file is kept, are the default palette's: the three defaults of
-`shell/window_state.js` (`ground`, `accent`, `dim`) equal the ground, the accent and the dim of the palette a new
-settings file names, as the page draws them. The shell's file is read as text, never run.
+"""The window's first colours, before any file is kept, are the default palette's: the four defaults of
+`shell/window_state.js` (`ground`, `accent`, `dim`, `text`) equal the ground, the accent, the dim and the text of the
+palette a new settings file names, as the page draws them. The shell's file is read as text, never run.
 """
 import re                                                                    # the defaults, found by their names
 from pathlib import Path                                                     # the shell's tree
@@ -21,8 +21,9 @@ def _default(name: str) -> str:
     return match.group(1)                                                    # as written
 
 
-def test_the_three_first_colours_are_the_default_palette_s():
+def test_the_four_first_colours_are_the_default_palette_s():
     palette = derive(from_file(BUILTIN[Settings().palette]))                 # the default palette, as the page has it
     assert _default("ground") == palette.ground                              # the ground
     assert _default("accent") == palette.roles["accent"]                     # the mark's lit square
     assert _default("dim") == palette.roles["dim"]                           # its rest parts, the symbols
+    assert _default("text") == palette.roles["text"]                         # the name under it

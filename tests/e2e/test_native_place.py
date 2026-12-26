@@ -5,9 +5,12 @@ two long lists share the bar equally, as the balanced bar gives them) in headles
    left edge: the same `scrollTop`, the same first row in view, every row wholly in view before still so;
 2. `list-overflow` is decided in one arrangement: at each window height where the rows overflow the list by less than
    the hint's line, the class and the list's height stay the same for a second;
-3. `… n more` lets the pointer through: a press on the hint, over the row it covers, selects that row.
-Checks 1 (a list the browser's wheel never scrolls, `scrollTop` at 0) and 3 (a hint standing under the list, over
-no row) catch the defects; 2 is a guard (a list measured with the class set too). No session is started.
+3. `… n more` lets the pointer through: a press on the hint, over the row it covers, selects that row;
+4. the sessions and the files, each scrolled: the first line in view leaves the list at a push, and every other line in
+   view stays where it was.
+Checks 1 (a list the browser's wheel never scrolls, `scrollTop` at 0), 3 (a hint standing under the list, over
+no row) and 4 (a place held by the first line alone) catch the defects; 2 is a guard (a list measured with the class set
+too). No session is started.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_native_place.py [--shots DIR]
 """
@@ -16,7 +19,7 @@ import json                                                                  # v
 
 import pytest                                                                # the `browser` marker
 
-from tests.e2e.native_page import SESSIONS, read, turn                       # a list as seen; the wheel
+from tests.e2e.native_page import FILES, SESSIONS, read, turn                # a list as seen; the wheel
 from tests.e2e.pair_rig import unfolded                                      # the manager unfolded
 from tests.e2e.peek_page import move, peeked                                 # the pointer; a peek waited for
 from tests.e2e.test_native_lists import COMMAND, MANY, run                   # the scene `crowd`, its long tree
@@ -35,7 +38,7 @@ ROOM = """(() => { const b = document.querySelector('#sessions .rows > .list-bod
 UNDER = """(() => { const m = document.querySelector('#sessions .rows > .list-more'); if (m.hidden) return null;
   const r = m.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
   const row = [...document.querySelectorAll('#sessions .row')].find((e) => { const q = e.getBoundingClientRect();
-    return q.top <= y && q.bottom >= y; });
+    return q.top <= y && q.bottom > y; });
   return row ? [x, y, row.dataset.key] : null; })()"""                      # the hint's middle, the row it covers
 
 
@@ -43,6 +46,23 @@ ENDING = ("Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.
           ".map((a) => a.finished.catch(() => null))).then(() => 1)")      # every animation that ends, or is cut short
 # (a working dot's aura breathes for ever; it paints every frame, so the pointer's hover is renewed during the slide and
 # a divider's 120 ms hover change may be cut short by the next one: over, too)
+
+
+LINES = """((sel) => { const b = document.querySelector(sel + ' > .list-body'), r = b.getBoundingClientRect();
+  return [...b.children].map((e) => [e.dataset.key || e.dataset.path, e.getBoundingClientRect()])
+    .filter(([, q]) => q.bottom > r.top + 0.5 && q.top < r.bottom).map(([name, q]) => [name, Math.round((q.top - r.top) * 10) / 10]); })"""
+LESS = """((sel, name) => import('./js/store.js').then((m) => { const s = JSON.parse(JSON.stringify(window.__ade.state()));
+  s.rows = s.rows.filter((r) => r.key !== name);
+  for (const l of Object.values(s.panels.files.listings)) l.nodes = l.nodes.filter((n) => n.path !== name);
+  m.setState(s); return LINES(sel); }))""".replace("LINES", LINES)           # one line gone at a push, read at once
+
+
+async def one_gone(page, sel: str) -> list:
+    """4: the list a turn from its top; its lines in view and where each stands, before and after the first one goes."""
+    await turn(page, sel, -100000); await turn(page, sel, 100)               # its top, then a turn
+    before = await page.eval(f"{LINES}({json.dumps(sel)})")                  # name, distance from the top edge
+    after = await page.eval(f"{LESS}({json.dumps(sel)}, {json.dumps(before[0][0])})")  # the first one gone
+    return [before, after]
 
 
 async def scrolled(person) -> dict:
@@ -122,6 +142,9 @@ async def checks(person) -> dict:
     seen.update(await scrolled(person))                                      # 1
     seen["heights"] = await heights(person)                                  # 2
     seen["press"] = await press_hint(person)                                 # 3
+    await page.eval(COMMAND.format("select", f'{{session: "{MANY}", now: true}}'))  # its long tree again
+    await until(page, "document.querySelectorAll('#files .tree > .list-body > *').length === 501", 30)
+    seen["gone"] = {sel: await one_gone(page, sel) for sel in (SESSIONS, FILES)}  # 4
     return seen                                                              # for the assertions
 
 
@@ -136,3 +159,9 @@ def test_the_session_list_keeps_its_place_and_its_room(tmp_path, request):
     assert seen["heights"] and all(f == 0 and len(hs) == 1 for _h, _o, f, hs in seen["heights"]), seen["heights"]
     # Catches: a hint that takes the press meant for the row it covers.
     assert seen["press"]["under"] and seen["press"]["got"] == "selected", seen["press"]
+    for sel, (before, after) in seen["gone"].items():
+        # Catches: a place held by the first line in view alone: with it gone, every other line jumps up by its height.
+        (gone, _at), *others = before                                        # the one that leaves; the ones that stay
+        now = dict(after)                                                    # where each stands after
+        assert gone not in now and len(others) > 2, (sel, before, after)
+        assert all(abs(now.get(name, 1e9) - at) <= 1 for name, at in others), (sel, before, after)

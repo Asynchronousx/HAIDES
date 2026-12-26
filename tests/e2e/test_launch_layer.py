@@ -7,9 +7,10 @@ first paint drew it is read by taking `data-state` off the root for one synchron
 first state makes to the layer), then putting it back: no wait, no timing.
 
 - N3: the layer's mark always in the window's middle: at the kept mark's size whatever viewport it was measured in
-  (this one, another one, none: an older build's), at 64 px with no kept mark; the ground and the mark's two colours
-  the kept ones; the breath's phase minus the clock modulo 2.4 s; with no `adeHost`, no layer at all (`data-launch`
-  absent, `#launch` not displayed).
+  (this one, another one, none: an older build's), at 128 px with no kept mark; under it the name, in the middle too,
+  as high and as far away as the kept bar says; the ground, the mark's two colours and the name's the kept ones; the
+  breath's phase minus the clock modulo 2.4 s; with no `adeHost`, no layer at all (`data-launch` absent, `#launch` not
+  displayed).
 - N4: once a state is drawn the layer is not displayed, nor while the link line shows; the start card's lit square
   (still) takes the layer's opacity at that moment and rises to 1 in 240 ms (`js/launch_layer`); under reduced
   motion it is left alone. To read the value the module set, the document's timeline is held still
@@ -28,13 +29,15 @@ from tests.e2e.pair_rig import run_pair                                      # t
 
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
 SIZE = (1440, 900)                                                           # the drawn window's size
-LOOK = {"ground": "#112233", "accent": "#445566", "dim": "#778899", "bar": 40}  # a kept look, made up
+LOOK = {"ground": "#112233", "accent": "#445566", "dim": "#778899", "text": "#aabbcc", "bar": 40}  # a kept look, made up
 FIRST_PAINT = """(() => { const root = document.documentElement, state = root.dataset.state;
   delete root.dataset.state;
   const layer = document.getElementById('launch'), svg = layer.querySelector('svg'), r = svg.getBoundingClientRect();
   const css = (el, p) => getComputedStyle(el)[p];
   const seen = { launch: root.hasAttribute('data-launch'), display: css(layer, 'display'), ground: css(layer, 'backgroundColor'),
     mark: [r.left, r.top, r.width, r.height], rest: css(layer.querySelector('.launch-rest'), 'fill'),
+    word: (w => [w.left + w.width / 2, w.top - r.bottom, w.height])(layer.querySelector('.launch-word').getBoundingClientRect()),
+    text: css(layer.querySelector('.launch-word'), 'fill'),
     lit: css(layer.querySelector('.launch-lit'), 'fill'), phase: root.style.getPropertyValue('--launch-phase'),
     delay: css(layer.querySelector('.launch-lit'), 'animationDelay'), z: css(layer, 'zIndex'),
     events: css(layer, 'pointerEvents') };
@@ -52,7 +55,7 @@ async def with_kept(page, kept) -> str:
     end = time.monotonic() + 20                                              # bounded
     while time.monotonic() < end:                                            # until it is back
         try:
-            if await page.eval("window.adeHost !== undefined && document.documentElement.dataset.state === 'ready'"):
+            if await page.eval("window.adeHost !== undefined && document.documentElement?.dataset.state === 'ready'"):
                 return added["identifier"]                                   # back, with the stand-in
         except RuntimeError:                                                 # the old document is going
             pass                                                             # asked again
@@ -85,6 +88,8 @@ def test_the_first_paint_is_the_launch_page_s_picture(tmp_path, request):
         assert (layer["launch"], layer["display"], layer["ready"]) == (True, "block", "none"), name  # shown, then gone
         assert (layer["ground"], layer["rest"], layer["lit"]) == ("rgb(17, 34, 51)", "rgb(119, 136, 153)",
                                                                   "rgb(68, 85, 102)"), name  # the kept colours
+        # Catches: a name in another colour, off the middle, or as high as at another zoom than the kept bar's (40 of 36).
+        assert layer["text"] == "rgb(170, 187, 204)" and [round(n) for n in layer["word"]] == [720, 9, 24], (name, layer["word"])
         assert (layer["z"], layer["events"]) == ("2147483647", "none"), name  # over everything, never pressed
         phase = int(layer["phase"].removesuffix("ms"))                       # minus the clock modulo 2.4 s
         assert -2399 <= phase <= 0 and layer["delay"] == f"{phase / 1000:g}s", name  # applied to the square
@@ -93,7 +98,7 @@ def test_the_first_paint_is_the_launch_page_s_picture(tmp_path, request):
     assert seen["here"]["mark"] == middle(48)                                # measured in this viewport: its size only
     assert seen["elsewhere"]["mark"] == middle(48)                           # in another one: the same
     assert seen["older"]["mark"] == middle(56)                               # an older build's: the same
-    assert seen["nomark"]["mark"] == middle(64)                              # none kept: the first start's size
+    assert seen["nomark"]["mark"] == middle(128)                             # none kept: the first start's size
 
 
 # The clock's first reading on the page is first_paint's (the head holds no other script): 600 ms into a breath.

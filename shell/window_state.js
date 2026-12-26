@@ -1,11 +1,13 @@
 'use strict';
 /**
  * The window as it was left: ONE file, `window.json`, in the shell's own folder (`paths.js`, `appFolders(...).shell`),
- * mode 0o600, written whole to a temporary file beside it and renamed. It holds three colours, a size, two states, a
- * bar's height and a rectangle, never a path, a session's name or anything of the person's:
+ * mode 0o600, written whole to a temporary file beside it and renamed. It holds four colours, a word, a size, two
+ * states, a bar's height and a rectangle, never a path, a session's name or anything of the person's:
  * - `width` (400 to 16384) and `height` (300 to 16384), whole numbers: the window's NORMAL size (never the maximised
  *   or fullscreen one); `maximized` and `fullscreen`, true or false;
- * - `ground`, `accent`, `dim`, each `#rrggbb` (the default palette's by default): the launch page's and the frame's;
+ * - `ground`, `accent`, `dim`, `text`, each `#rrggbb` (the default palette's by default): the launch page's and the
+ *   frame's; `text` is the name's under the mark;
+ * - `style`, `retro` (the default) or `minimal`: how the page draws its signs, for the launch page's own picture;
  * - `bar` (24 to 96, whole): the page's top bar's height in CSS pixels, the overlay's height;
  * - `mark`, absent, or `{x, y, size, w, h}` (whole numbers, `size` 16 to 256, `w` and `h` the page's inner size at the
  *   measure, each 1 to 16384, the square inside `w` x `h` whatever the kept size: a maximised window's page is larger
@@ -23,10 +25,12 @@ const TEMPORARY = `${FILE}.tmp`;                                             // 
 const MODE = 0o600;                                                          // the owner's alone
 const LIMIT = 4096;                                                          // bytes read, at most
 const COLOUR = /^#[0-9a-f]{6}$/i;                                            // `#rrggbb`
+const STYLES = ['retro', 'minimal'];                                         // the page's setting `style`
 const RANGES = { width: [400, 16384], height: [300, 16384], bar: [24, 96], size: [16, 256], view: [1, 16384] };  // the
                                                                              // bounds; `view`: the mark's `w` and `h`
 const DEFAULTS = Object.freeze({ width: 1280, height: 800, maximized: false, fullscreen: false,
-  ground: '#20282a', accent: '#10b8b8', dim: '#97a2a2', bar: 36 });          // the default palette's colours; no mark
+  ground: '#20282a', accent: '#10b8b8', dim: '#97a2a2', text: '#d3dddd', style: 'retro', bar: 36 });  // the default
+                                                                             // palette's; no mark
 
 /** @returns {object} a fresh copy of the defaults (no mark) */
 function defaults() {
@@ -87,7 +91,8 @@ function valid(raw) {
   const state = defaults();                                                  // the defaults first
   for (const key of ['width', 'height', 'bar']) if (inRange(given[key], key)) state[key] = given[key];  // the numbers
   for (const key of ['maximized', 'fullscreen']) if (typeof given[key] === 'boolean') state[key] = given[key];  // states
-  for (const key of ['ground', 'accent', 'dim']) state[key] = colour(given[key]) || state[key];  // the colours
+  for (const key of ['ground', 'accent', 'dim', 'text']) state[key] = colour(given[key]) || state[key];  // the colours
+  if (STYLES.includes(given.style)) state.style = given.style;               // how the signs are drawn
   const mark = markIn(given.mark, state.width, state.height);                // inside the size kept
   if (mark) state.mark = mark;                                               // absent otherwise
   return state;                                                              // whole
@@ -142,5 +147,5 @@ function sized(state, area) {
   return { width: Math.min(state.width, area.width), height: Math.min(state.height, area.height) };  // never past it
 }
 
-module.exports = { DEFAULTS, FILE, LIMIT, MODE, RANGES, TEMPORARY, colour, defaults, fit, inRange, markIn, read, sized,
-  valid, write };                                                          // read by window_keep.js, main.js, the checks
+module.exports = { DEFAULTS, FILE, LIMIT, MODE, RANGES, STYLES, TEMPORARY, colour, defaults, fit, inRange, markIn, read,
+  sized, valid, write };                                                   // read by window_keep.js, main.js, the checks

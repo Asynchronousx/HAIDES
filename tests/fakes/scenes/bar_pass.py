@@ -1,12 +1,12 @@
-"""The scene `bar_pass` (`--scene bar_pass`): the left bar with one short section and two long ones, every value made
-up, so that its split can be seen and measured.
+"""The scene `bar_pass` (`--scene bar_pass`): the left bar with one short section and one long one,
+and a long menu of pages, every value made up, so that its split can be seen and measured.
 
 - Sessions: the default fixture's three rows, all in `/home/user/project-1`: a short list.
 - Files: that checkout as the scene `files` makes it, with forty more files at its top: a tree longer than the bar.
 - Artifacts: row `00000002`'s transcript as the scene `files` writes it (seven pages), with thirty-three pages more:
-  a list longer than what the bar can give it.
+  more than its menu shows at once.
 
-With `--scene bar_pass_crowd` after this one, the list holds twelve rows more: all three sections long.
+With `--scene bar_pass_crowd` after this one, the list holds twelve rows more: both sections long.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ def _page(n: int) -> bytes:
 
 
 def prepare(adapters, root: Path) -> None:
-    """The scene `files`, then the files and the pages that make two of its sections long."""
+    """The scene `files`, then the files that make the tree long, and the pages."""
     files.prepare(adapters, root)                                            # the checkout, its git, the transcript
     for n in range(1, MORE_FILES + 1):                                       # a long tree
         adapters.fs.add_file(f"made-up-{n:02d}.txt", f"made-up content {n}\n")  # at the checkout's top

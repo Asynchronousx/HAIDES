@@ -11,10 +11,11 @@ import time                                                                  # t
 
 import pytest                                                                # the marker
 
+from ade.adapters.claude.transcript_reader import TranscriptReader           # the real reader
 from ade.adapters.env import Env                                             # a made-up environment
-from ade.adapters.transcript_reader import TranscriptReader                  # the real reader
 from ade.model.resumable import RESUMABLE_READ_MAX                           # the bound
 from ade.usecases.resumable import listing                                   # under measure
+from tests.usecases.history_rig import history                               # Claude Code's history over the reader
 
 pytestmark = pytest.mark.timing                                              # outside the verifier
 FILES, FOLDERS = 2000, 40                                                    # transcripts; project folders
@@ -41,7 +42,7 @@ def test_one_opening_over_two_thousand_transcripts(tmp_path):
     made_up_config(tmp_path / "config")                                      # the made-up config folder
     reader = TranscriptReader(Env({"HOME": str(tmp_path), "CLAUDE_CONFIG_DIR": str(tmp_path / "config")}))
     started = time.perf_counter()                                            # the opening's start
-    answer = asyncio.run(listing(reader, ("/var/home/user/garden",), HOMES, {}, set(), 1_700_003_000.0))
+    answer = asyncio.run(listing(history(reader), ("/var/home/user/garden",), HOMES, {}, set(), 1_700_003_000.0))
     took = time.perf_counter() - started                                     # one opening, seconds
     print(f"\none opening over {FILES} transcripts (bound {RESUMABLE_READ_MAX}): {took * 1000:.0f} ms, "
           f"{len(answer['rows'])} rows, note «{answer['note']}»")             # reported, never gated

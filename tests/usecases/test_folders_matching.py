@@ -77,12 +77,12 @@ def test_no_directory_is_read_for_a_bare_name_a_used_folder_matches():
 
 
 def test_the_home_its_folders_sorted_without_case_no_file_no_hidden_one():
-    # Catches: a file named in the list, a hidden folder offered unasked, `~` not read as the home.
-    assert ask(disk(), "~/") == {"said": "~", "suggestion": None, "suggested": None, "completed": "~/P", "opens": True,
-                                 "names": ["Papers", "project-1", "project-2"], "more": 0, "typed_directory": "~/",
-                                 "absolute": "/home/user/", "shown": "~"}
-    # (the three share `p` whatever the case; Tab writes it as the first match spells it;
-    # `~/` names a folder, so the dim line says it and Enter starts there)
+    # Catches: a file named in the list, a hidden folder offered unasked, `~` not read as the home, or a start in it.
+    assert ask(disk(), "~/") == {"said": "choose one of your folders, or ~ for all of your home", "suggestion": None, "suggested": None,
+                                 "completed": None, "opens": True, "names": ["Papers", "project-1", "project-2"],
+                                 "more": 0, "typed_directory": "~/", "absolute": None, "shown": None,
+                                 "nothing": True}
+    # (the field begins with it: no folder is named yet, so Enter shows what Tab shows)
 
 
 def test_a_prefix_narrows_and_tab_completes_to_the_common_beginning():
@@ -149,7 +149,7 @@ def test_a_home_written_through_a_link_reads_as_the_home():
     fs.add_dir("a")                                                          # one folder
     fs.add_link("/home", "/var/home")                                        # `/home` is a link
     given = ask(fs, "~/", home="/home/user")                                 # the home as the environment gives it
-    assert (given["said"], given["names"]) == ("~", ["a"])                   # read as the home
+    assert (given["said"], given["names"]) == ("choose one of your folders, or ~ for all of your home", ["a"])  # read as the home
     typed = ask(fs, "/var/home/user/", home="/home/user")                    # typed through the resolved home
     assert (typed["said"], typed["names"]) == ("/var/home/user", ["a"])      # as typed: absolute
 
@@ -164,7 +164,7 @@ def test_the_best_match_from_the_used_folders_then_the_entries():
     # directory is unreadable.
     fs = disk()                                                              # the home and its folders
     fs.add_dir("work/billing")                                               # a session's folder
-    assert [ask(fs, "~/", used=KNOWN)[k] for k in ("said", "suggestion")] == ["~", None]  # a folder: it says itself
+    assert [ask(fs, "~/", used=KNOWN)[k] for k in ("said", "suggestion")] == ["choose one of your folders, or ~ for all of your home", None]
     assert ask(fs, "/home/user/w", used=KNOWN)["suggested"] == "/home/user/work/billing"  # the absolute form
     assert ask(fs, "~/project-", used=KNOWN)["suggested"] == "~/project-2"   # the used one, before `project-1`
     assert [ask(fs, "~/pa", used=KNOWN)[k] for k in ("suggestion", "suggested")] == [None, "~/Papers"]  # case aside
@@ -196,4 +196,5 @@ def test_sessions_delegates_with_the_home_read_at_the_call_before_any_list(tmp_p
         rig.fs.add_dir(f"{home}/made-up-folder")                             # one folder there
         return await rig.sessions.folders_matching("~/")
     answer = asyncio.run(body())
-    assert answer["said"] == "~" and answer["names"] == ["made-up-folder"] and answer["typed_directory"] == "~/"
+    assert (answer["said"], answer["names"]) == ("choose one of your folders, or ~ for all of your home", ["made-up-folder"])  # the home's
+    assert answer["typed_directory"] == "~/"                                 # which a press on the name writes after

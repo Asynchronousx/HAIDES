@@ -1,6 +1,6 @@
 """The person's commands («Person only»): `setting` hands the text to `SettingsService.set_person_only` (stood
-in for here), `keys-switch` drives the switch; both are refused at the control endpoint by the table, before
-any handler runs, so that a caller can neither switch its own keys on nor loosen a setting that bounds it.
+in for here); like `delete` in the person's terminal and in a session, it is refused at the control endpoint by the
+table, before any handler runs, so that a caller can neither delete nor loosen a setting that bounds it.
 """
 import asyncio                                                               # the use cases are async
 from dataclasses import replace                                              # a setting as kept
@@ -50,25 +50,24 @@ def test_setting_is_read_by_its_type_kept_and_answered(tmp_path):
     # answered but not kept, a refused value answered as kept.
     async def body():
         rig = Rig(tmp_path, [entry("0000000a")])                             # the real settings
-        answer = await rig.table.call("setting", {"name": "keys_minutes", "value": "2"}, PAGE_CALLER)
-        assert answer == {"ok": True, "result": {"name": "keys_minutes", "value": 2}}  # the text read as a whole number
-        assert rig.settings.get().keys_minutes == 2                          # and kept
-        refused = await rig.table.call("setting", {"name": "keys_minutes", "value": "soon"}, PAGE_CALLER)
-        assert refused["ok"] is False and rig.settings.get().keys_minutes == 2  # no number: said, nothing changed
+        answer = await rig.table.call("setting", {"name": "cap", "value": "2"}, PAGE_CALLER)
+        assert answer == {"ok": True, "result": {"name": "cap", "value": 2}}  # the text read as a whole number
+        assert rig.settings.get().cap == 2                          # and kept
+        refused = await rig.table.call("setting", {"name": "cap", "value": "soon"}, PAGE_CALLER)
+        assert refused["ok"] is False and rig.settings.get().cap == 2  # no number: said, nothing changed
     asyncio.run(body())
 
 
 def test_both_are_refused_at_the_control_endpoint_before_any_handler(tmp_path):
-    # Catches: a caller switching its own keys on, or changing the cap, the quiet period or the switch's duration,
-    # through the control endpoint.
+    # Catches: a caller deleting a session, or changing the cap or the quiet period, through the control endpoint.
     async def body():
         rig = Rig(tmp_path, [entry("0000000a")])                             # the backend
+        await rig.sessions.poll_once()                                       # listed
         person = PersonOnly(rig)                                             # would record a call
-        for name, args in (("keys-switch", {"on": True}), ("setting", {"name": "quiet_seconds", "value": "0"}),
-                           ("setting", {"name": "keys_minutes", "value": "600"}),
+        for name, args in (("delete", {"session": "0000000a"}), ("setting", {"name": "quiet_seconds", "value": "0"}),
                            ("setting", {"name": "cap", "value": ""})):
             assert await rig.table.call(name, args, CALLER) == {
-                "ok": False, "error": f"{name}: a person's command, refused at the control endpoint"}, args
-        assert person.calls == [] and rig.hub.state()["driving"]["keys_on"] is False  # nothing ran
+                "ok": False, "error": f"{name}: only the person does this, in HAIDES's window: tell them what you need, and why"}, args
+        assert person.calls == [] and [one.key for one in rig.sessions.rows()] == ["0000000a"]  # nothing ran
         assert rig.hub.state()["driving"]["outside"] is None                 # no notice: nothing reached a handler
     asyncio.run(body())

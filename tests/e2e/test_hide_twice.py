@@ -1,6 +1,6 @@
 """`d` hides, pressed twice («d always hides»), in headless Chrome on
 the fake app with the scene `waits`, the focus in the list: `d` once sends nothing and the row's second line reads
-`d again to hide · esc`; `d` again sends one `hide` and the row leaves the list; Esc after a first press sends nothing
+`d again to hide · esc cancel`; `d` again sends one `hide` and the row leaves the list; Esc after a first press sends nothing
 and gives the row's words back; no `window.confirm` is asked at any moment. No session is started.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_hide_twice.py [--shots DIR]
@@ -56,10 +56,10 @@ def test_d_hides_pressed_twice_and_no_confirm_is_ever_asked(tmp_path, request):
     seen = run_pair(tmp_path, request, ("waits",), checks)                   # one run
     print(f"seen: {json.dumps(seen, ensure_ascii=False)}")                   # every value, before any is judged
     # Catches: a hide (or Claude Code's delete) sent at one press.
-    assert seen["once"] == [[], "waits · d again to hide · esc"]
+    assert seen["once"] == [[], "waits d again to hide · esc cancel"]
     # Catches: the second press lost or sent twice, or the row still drawn after it.
     assert seen["twice"] == [["hide"], None]
     # Catches: Esc that also sends something, or leaves the pending line drawn.
-    assert seen["d_esc"] == [[], "waits · d again to hide · esc", "waits"]  # at rest: the folder alone
+    assert seen["d_esc"] == [[], "waits d again to hide · esc cancel", "waits"]  # at rest: the folder alone
     # Catches: the browser's own dialog asked anywhere (it freezes a page).
     assert seen["asked"] == []

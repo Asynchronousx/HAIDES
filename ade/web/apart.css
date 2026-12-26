@@ -1,0 +1,53 @@
+/*
+  A session's own window, both sides of it. In the main window: the pane's card of a session that is out
+  (js/apart_out), `panel-top` over its two lines and two actions under them, the first one lit. In the
+  session's own window (`data-apart` on the root, set by js/first_paint before anything is drawn): the top bar with the
+  session's line and the way back (js/apart), a rule under it, the terminal, and nothing of the regions that are the
+  main window's. Linked after topbar.css, whose bar it changes.
+*/
+.pane-card[data-kind="apart"] { gap: 0; }
+.pane-card[data-kind="apart"] .pane-card-title { margin: var(--s16) 0 var(--s4); font-weight: var(--weight); }
+.apart-icon { --sign: var(--card-sign); color: var(--dim); }
+.apart-icon[hidden], .apart-acts[hidden] { display: none; }
+.apart-acts { display: grid; row-gap: var(--s8); width: calc(var(--s20) * 15); max-width: 100%;
+  margin-top: var(--s28); text-align: left; user-select: none; }
+.apart-acts .start-act { height: var(--field); }
+.apart-acts .start-key { color: var(--dim); }
+.apart-acts .start-act:first-child { background: var(--raised); }
+
+/* Its row, in the list and in the switcher (js/row_apart): grey, the sign of a window in the dot's place, no counts beside
+   the words that say where it is. One that needs the person keeps the orange of its words, on the sign too. Selected, its
+   name is the selection's as ever. */
+.row.out > .line > .dot, .row.out .counts { display: none; }
+.row.out:not(.selected) .name { color: var(--dim); }
+.row.out > .line > .out-mark { --sign: var(--s16); margin-right: calc(-0.4 * var(--s8)); }
+.row.out:has(.words.orange) > .line > .out-mark { color: var(--orange); }
+
+/* The session's own window: the regions it has. */
+:root[data-apart] #app { padding: 0; }
+:root[data-apart] :is(#tabs, #strip, #notice, .launch-mark, .launch-word) { display: none; }
+:root[data-apart] #pane { border: 0; }
+:root[data-apart] #term { padding: var(--s12) var(--s24); }
+:root[data-apart="gone"] #app { visibility: hidden; }
+
+/* Its bar: the sign, the name, the dot, the state; the way back at the right. */
+:root[data-apart] #topbar { border-bottom: 1px solid var(--line); }
+.own-line { display: flex; flex: 0 1 auto; align-items: center; gap: var(--s12); min-width: 0; color: var(--dim); }
+:is(.own-line, .name-above) > .cli-sign { position: static; width: var(--icon); height: var(--icon); }
+.own-name { overflow: hidden; text-overflow: ellipsis; color: var(--text); font-weight: var(--weight-strong); }
+.own-line > .dot { flex: none; font-size: 1.25em; }
+/* The name is dragged onto the main window's list, so it is no handle of the window, as the rest of the bar is. */
+:root[data-frame="own"] #topbar .own-name { -webkit-app-region: no-drag; }
+.own-name { cursor: grab; user-select: none; }
+.own-words { flex: none; white-space: nowrap; }
+.own-back { flex: none; margin-left: auto; }
+
+/* The main window's list while a name from a session's own window is over it (js/apart_name): let go, it comes back. */
+#sessions.takes-back { position: relative; }
+#sessions.takes-back::after { content: ""; position: absolute; inset: 0; z-index: 1; border: 1px solid var(--touch);
+  border-radius: var(--radius); pointer-events: none; }
+
+/* The frame of a session carried out of the list (order.css) is a shade short of opaque, which nobody sees: where Windows
+   draws without a graphics card, an opaque one that moves over the terminal wipes its text wherever it has passed, until
+   the terminal draws again (seen 24 December 2026, `Microsoft Basic Render Driver`). */
+.row-out { opacity: 0.99; }

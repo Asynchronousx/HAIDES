@@ -74,7 +74,7 @@ def test_palette_built_in_is_applied_at_once_with_its_kind():
     assert s.service.palette().kind == "light" and s.store.settings["palette"] == "light"  # launches; kept
     s.service.set_palette("dark")                                            # another
     assert (s.settings["kind"], s.settings["vars"]["--ground"], s.settings["vars"]["--red"]) == (
-        "dark", "#272822", "#f9508c")                                        # its stated red
+        "dark", "#272822", "#f9709f")                                        # its stated red
 
 
 def test_palette_imported_is_applied():
@@ -96,12 +96,14 @@ def test_palette_unknown_or_broken_changes_nothing_and_names_why():
 
 
 def test_person_only_settings_take_text_and_numbers():
-    """The cap, the quiet period, the switch's duration: from the `setting` command's text or a number."""
+    """The cap and the quiet period: from the `setting` command's text or a number."""
     s = loaded()                                                             # the defaults
     s.service.set_person_only("quiet_seconds", "2.5")                        # text, as the command sends it
     s.service.set_person_only("cap", "3")                                    # a whole number in text
-    s.service.set_person_only("keys_minutes", 30)                            # a number
-    assert (s.service.get().quiet_seconds, s.service.get().cap, s.service.get().keys_minutes) == (2.5, 3, 30)
+    assert (s.service.get().quiet_seconds, s.service.get().cap) == (2.5, 3)
+    s.service.set_person_only("cap", 4)                                      # a number
+    assert s.service.get().cap == 4
+    s.service.set_person_only("cap", 3)                                      # as before
     assert (s.store.settings["quiet_seconds"], s.store.settings["cap"]) == (2.5, 3)  # kept
     s.service.set_person_only("cap", "")                                     # empty: no cap
     assert s.service.get().cap is None and s.settings["values"]["cap"] is None  # pushed
@@ -112,7 +114,7 @@ def test_person_only_refuses_other_settings_and_bad_values():
     s = loaded()                                                             # the defaults
     assert unchanged(s, s.service.set_person_only, "size", "15").name == "size"  # not a person-only setting
     assert unchanged(s, s.service.set_person_only, "cap", "0").name == "cap"  # a cap below 1
-    assert unchanged(s, s.service.set_person_only, "keys_minutes", "1.5").name == "keys_minutes"  # not whole
+    assert unchanged(s, s.service.set_person_only, "cap", "1.5").name == "cap"  # not whole
     assert unchanged(s, s.service.set_person_only, "quiet_seconds", "soon").name == "quiet_seconds"  # not a number
 
 

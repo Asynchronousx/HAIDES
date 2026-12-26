@@ -9,7 +9,8 @@ import json                                                                  # t
 from pathlib import Path                                                     # the fixtures
 
 from ade.adapters.git_reader import GitResult                                # an answer of project-2
-from ade.model.session import Row, row_from_entry                            # an entry → a row
+from ade.model.claude.entry import row_from_entry                            # an entry → a row
+from ade.model.session import Row                                            # a session
 from ade.model.view import select                                            # the selection
 from ade.usecases.changes import Changes                                     # under test
 from ade.usecases.transcripts import Transcripts                             # the touched paths
@@ -21,6 +22,7 @@ from tests.fakes.git_reader import FakeGitReader                             # g
 from tests.fakes.log import FakeLog                                          # in memory
 from tests.fakes.settings_store import FakeSettingsStore                     # in memory
 from tests.fakes.transcript_reader import FakeTranscriptReader               # transcripts in memory
+from tests.usecases.history_rig import over                                  # Claude Code's history over a reader
 from tests.usecases.rig import entry                                         # made-up entries
 
 ROOT = "/home/user/project-1"                                                # the made-up checkout (rig.entry's folder)
@@ -42,16 +44,25 @@ def located(root: str, prefix: str = "") -> bytes:
 
 
 def edit(path: str, cwd: str = ROOT) -> dict:
-    """A copy of the recorded Write line that names `path` and ran in `cwd`."""
+    """A copy of the recorded Write line that names `path` and ran in `cwd`: a call of its own."""
     line = json.loads(json.dumps(WRITE))                                     # a deep copy
-    next(b for b in line["message"]["content"] if b.get("type") == "tool_use")["input"]["file_path"] = path
+    call = next(b for b in line["message"]["content"] if b.get("type") == "tool_use")  # what it calls
+    call["id"], call["input"]["file_path"] = f"toolu_{path}", path           # another call, another file
     line["cwd"] = cwd                                                        # where the call ran
-    return line                                                              # the same shape, another file
+    return line                                                              # the same shape
+
+
+def answered(line: dict) -> "list[dict]":
+    """A line as it is; behind one that calls a file tool that writes, the answer Claude Code adds once the file is written."""
+    said = (line.get("message") or {}).get("content") if line.get("type") == "assistant" else None  # what the model did
+    done = [{"type": "tool_result", "tool_use_id": b["id"], "content": "made-up: written"} for b in said or ()
+            if isinstance(b, dict) and b.get("name") in ("Write", "Edit", "NotebookEdit")]  # one for each call
+    return [line, {"type": "user", "message": {"role": "user", "content": done}}] if done else [line]  # both, or it alone
 
 
 def jsonl(*lines) -> bytes:
-    """Lines as a transcript holds them: one JSON object per line, each ended."""
-    return b"".join(json.dumps(line).encode() + b"\n" for line in lines)     # append-only JSON lines
+    """Lines as a transcript holds them, one JSON object per line, each ended; a call that writes has its answer behind it."""
+    return b"".join(json.dumps(one).encode() + b"\n" for line in lines for one in answered(line))  # append-only JSON lines
 
 
 def ordinary(path: bytes, xy: bytes = b".M", sub: bytes = b"N...") -> bytes:
@@ -80,7 +91,7 @@ class DiffRig:
         self.hub = ViewHub(self.clock, FakeSettingsStore(), self.log)         # the one view state
         self.pushed: list = []                                               # what a page received
         self.hub.subscribe(self.pushed.append)                               # one page
-        self.transcripts = Transcripts(self.reader, self.hub, self.log)      # the touched paths
+        self.transcripts = Transcripts(over(self.reader), self.hub, self.log)  # the touched paths
         self.changes = Changes(self.git, self.fs, self.watch, self.transcripts, self.clock, self.hub, self.log)
 
     def repository(self, *records: bytes, numstat: bytes = b"", root: str = ROOT, branch: bytes = b"main",
@@ -100,6 +111,10 @@ class DiffRig:
         """The row's transcript: one recorded Write call per path, run in `cwd`. Its made-up path."""
         return self.reader.write(row.session_id, jsonl(*(edit(p, cwd) for p in paths)))  # in the made-up config
 
+    def names_no_file(self) -> None:
+        """As with a CLI that does not say which files it touches."""
+        self.transcripts.tells_files = lambda row: False                     # `Capabilities.touched` of its source
+
     def select(self, row: Row | None) -> None:
         """The person selects `row` (or nothing)."""
         self.hub.apply(lambda view: select(view, None if row is None else row.key))  # the shared view
@@ -111,11 +126,13 @@ class DiffRig:
 
 def file_state(path: str, status: str, added: int | None = None, removed: int = 0, drawable: bool = True) -> dict:
     """One `FileState` as the page receives it, written out; its icon's kind from a table of the endings the tests
-    use: `.py` code; `.md`, `.txt` text; `.png` image; `.bin` binary; anything else, a folder included, other."""
+    use: `.py` code; `.md`, `.txt` text; `.png` image; `.bin` binary; anything else, a folder included, other. A `.md`
+    has two views."""
     counts = None if added is None else {"added": added, "removed": removed}  # None: no numbers
     kind = next((k for end, k in ((".py", "code"), (".md", "text"), (".txt", "text"), (".png", "image"),
                                   (".bin", "binary")) if path.endswith(end)), "other")  # written out, not the rule
-    return {"path": path, "status": status, "counts": counts, "old_path": None, "drawable": drawable, "file_kind": kind}
+    made = {"path": path, "status": status, "counts": counts, "old_path": None, "drawable": drawable, "file_kind": kind}
+    return {**made, "two_views": "markdown"} if path.endswith(".md") else made  # for the menu of its head
 
 
 def other_checkout(rig: DiffRig) -> None:

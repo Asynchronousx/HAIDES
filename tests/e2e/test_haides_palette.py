@@ -34,7 +34,7 @@ async def checks(person, _app) -> dict:
     seen["palette"] = await page.eval("window.__ade.state().settings.values.palette")  # as pushed
     seen["roles"] = await roles(page)                                        # as drawn
     seen["ansi"] = await page.eval("(a => [a.background, a.cursor])(window.__ade.state().settings.ansi)")
-    await click(person, ".menu-settings")                                    # the key menu's button
+    await click(person, ".tb-settings")                                    # the key menu's button
     await unfold(person, "Theme")                                            # the palettes, closed at opening
     seen["rows"] = await until(page, TEXTS.format(".settings-themes .settings-name"))  # the palettes listed
     seen["chosen"] = await page.eval(CHOSEN)                                 # Haides, its note

@@ -1,4 +1,4 @@
-"""The file a pick brings back, shown in its mode. A follower of the selected row (`usecases.sessions.Follower`),
+"""The file a pick brings back, shown in its mode. A follower of the selected row (`usecases.followers.Follower`),
 after the Diff tab's in the same group (`launcher.build`), so that the file pane's one rule (`usecases.filepane.
 pane_for`) reads the picked session's Diff tab as just read. A file no longer on disk in the checkout Files shows for
 that session (`Changes.on_disk`: the `FsReader.resolve` port, under the session's pick) is closed

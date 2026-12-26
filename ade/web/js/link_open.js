@@ -17,12 +17,27 @@ const owners = [];                                                   // screens 
  * @param {string} text the address, or the screen's candidate as it stands
  */
 export function activate(event, text) {
-  if (!event.shiftKey) return;                                       // a plain click is never a link here
+  if (event.shiftKey) open(text);                                    // a plain click is never a link here
+}
+
+/**
+ * Open a link: send `open-link` with it and say the answer.
+ * @param {string} text the address, or the screen's candidate as it stands
+ */
+export function open(text) {
   sendCommand("open-link", { text }).then((answer) => {              // checked and opened by the backend
-    const problem = answer.ok ? answer.result.problem : null;        // a browser that could not be started
-    if (!answer.ok) say(answer.error);                               // refused, with why
-    else say(problem ? problem.message : "");                        // said, or the line cleared
+    say(answer.ok ? came(answer.result) : answer.error);             // what came of it, or refused, with why
   });
+}
+
+/**
+ * What a followed link came to, in words: the browser may come up behind the window, so its opening is said too.
+ * @param {{opened: ?string, problem: ?object}} result the answer of `open-link` or `reveal-link`
+ * @returns {string} the problem, «opened in your browser», or "" for what the window itself shows
+ */
+export function came({ opened, problem }) {
+  if (problem) return problem.message;                               // a browser that could not be started
+  return opened === "browser" ? "opened in your browser" : "";       // a file is in the pane: seen
 }
 
 /**

@@ -1,18 +1,23 @@
 """Contract of `adapters.git_place`: the repository of a folder, from the disk alone. On repositories made with the real
-git the answer is the real git's own (`rev-parse`). No git is run by the app here at all."""
+git the answer is the real git's own (`rev-parse`); on the made-up disk of the third host nothing is looked up that a
+file of a stranger's names on another computer. No git is run by the app here at all. It holds on every host, over the
+disk that `adapters/hosted` gives there."""
 import asyncio                                                               # the finder's coroutine
 import os                                                                    # links, a pipe
 
 import pytest                                                                # parametrised cases
 
-from ade.adapters.fs_reader import FsReader                                  # the real disk
+from ade.adapters import hosted                                              # the real disk, this host's name
 from ade.adapters.git_place import SETTINGS_MAX, GitPlaces, Place            # under test
+from ade.model.path_form import WINDOWS                                      # the third host's paths
 from tests.contract import made_repos as made                                # repositories, with the real git
+from tests.contract.made_repos import form                                   # a path as the app has it
+from tests.usecases.third_rig import ThirdFs                                 # the third host's disk, in memory
 
 
-def find(folder):
+def find(folder, fs=None, host=hosted.name()):
     """What is found from `folder`."""
-    return asyncio.run(GitPlaces(FsReader()).holding(str(folder)))           # one look
+    return asyncio.run(GitPlaces(fs or hosted.fs()).holding(form(folder), host))  # one look
 
 
 @pytest.fixture
@@ -26,13 +31,13 @@ def one(tmp_path, monkeypatch):
 def by_git(folder) -> "tuple[str, str, str]":
     """What the real git says there: the top, the git directory, the shared one."""
     said = made.git(folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--absolute-git-dir", "--git-common-dir")
-    return tuple(said.split("\n"))                                           # one a line
+    return tuple(form(path) for path in said.split("\n"))                    # one a line
 
 
 def ordinary(base, one) -> "dict[str, object]":
     """The checkouts a person has, each by what it is."""
     (one / "sub" / "deep").mkdir(parents=True)                               # below a top
-    os.symlink(one / "sub", base / "way-in")                                 # a link into it
+    made.link(one / "sub", base / "way-in")                                  # a link into it
     side = made.linked(one, base / "side")                                   # a worktree
     away = made.linked(made.bare(base / "store.git", one), base / "away")    # one of a repository with no files
     hub = base / "hub"                                                       # the same, kept in the project's folder
@@ -86,9 +91,9 @@ def test_a_folder_that_only_has_the_name_is_passed_over(one):
     (half / "objects").mkdir(parents=True), (half / "refs").mkdir()          # no `HEAD`
     inside = made.hidden(repo, made.Trap(base))                              # a git directory's files, in plain sight
     for folder in (repo / "empty", repo / "half", inside):                   # each an ordinary folder
-        assert (find(folder).top, find(folder).closes) == (str(repo), None)  # of the checkout above, as it is
+        assert (find(folder).top, find(folder).closes) == (form(repo), None)  # of the checkout above, as it is
     made.put(half / "HEAD", "hello\n")                                       # one that names nothing
-    assert find(repo / "half").top == made.git(repo / "half", "rev-parse", "--show-toplevel") == str(repo)  # as git
+    assert find(repo / "half").top == form(made.git(repo / "half", "rev-parse", "--show-toplevel")) == form(repo)  # as git
 
 
 def closing(repo, base, how) -> "tuple[object, str]":
@@ -126,14 +131,14 @@ def closing(repo, base, how) -> "tuple[object, str]":
         there = repo / name if name == ".git" else git_dir / name            # where it stands
         (git_dir / "config.worktree").touch(), made.put(git_dir / "commondir", ".\n")  # all there
         (git_dir / "objects" / "info" / "alternates").touch()                # none, but the file is
-        there.rename(base / "kept"), os.symlink(base / "kept", there)        # moved, and named by a link
+        there.rename(base / "kept"), made.link(base / "kept", there)         # moved, and named by a link
         return repo, how                                                     # said by its name
     if how == "a path that is another one for each program":                 # the same place, through this process
         git_dir.rename(base / "store")                                       # kept beside
         made.put(repo / ".git", f"gitdir: /proc/{os.getpid()}/cwd/store\n")
         return repo, how                                                     # wherever it leads
     if how == "git's own mark above":                                        # where its list of folders is parted
-        return made.plain(base / "a:b" / "c"), "the : in its path"
+        return made.plain(base / f"a{os.pathsep}b" / "c"), f"the {os.pathsep} in its path"
     if how == "a repository with no .git":                                   # a second one, by the names of its files
         for name in ("HEAD", "objects", "refs"):                             # what makes a git directory
             made.put(repo / name, "made up\n")                               # in plain sight, whatever they are
@@ -149,13 +154,15 @@ def closing(repo, base, how) -> "tuple[object, str]":
 
 LINKED = [f"{name} is a link" for name in (".git", "HEAD", "commondir", "config", "config.worktree", "objects", "refs",
                                            "objects/info", "objects/info/alternates", "index")]  # looked at, or written
+SOMEWHERE = [how for how, there in (("a pipe", hasattr(os, "mkfifo")),       # what only some hosts have
+                                    ("a path that is another one for each program", os.path.isdir("/proc/self/cwd"))) if there]
 
 
 @pytest.mark.parametrize("how", ["a program in the settings", "settings read from elsewhere", "files looked for elsewhere",
                                  "files looked for here, by a whole path", "a line git refuses", "too long",
-                                 "a pipe", "a path that is another one for each program", "objects of another repository",
+                                 "objects of another repository",
                                  "settings of the worktree", "git's own mark above", "a directory shared otherwise",
-                                 "a repository with no .git", "a folder that claims another's", *LINKED])
+                                 "a repository with no .git", "a folder that claims another's", *SOMEWHERE, *LINKED])
 def test_what_is_not_known_to_be_harmless_is_said(how, one, monkeypatch):
     """One thing in an ordinary checkout: it is still found, and the thing is named, with its file."""
     # Catches: each of the ways left out, so that git would be asked there; a pipe opened for ever; a link that leads the
@@ -164,7 +171,7 @@ def test_what_is_not_known_to_be_harmless_is_said(how, one, monkeypatch):
     monkeypatch.chdir(base)                                                  # where this process stands
     folder, said = closing(repo, base, how)                                  # changed
     found = find(folder)                                                     # as looked at
-    assert (found.top, found.closes) == (str(folder), said)                  # found, and closed
+    assert (found.top, found.closes) == (form(folder), said)                 # found, and closed
 
 
 def test_a_folder_that_claims_a_worktree_is_not_named_back(one):
@@ -184,7 +191,7 @@ def test_a_folder_that_claims_a_worktree_is_not_named_back(one):
     assert find(side).closes is None and find(claims).closes == "a git directory outside the folder"  # and not asked
     shares = made.plain(base / "shares")                                     # one with a git directory of its own
     made.put(shares / ".git" / "commondir", f"{repo.as_posix()}/.git\n")     # that says whose the rest is
-    assert (find(shares).common, find(shares).mutual) == (f"{repo}/.git", False)  # it says so, and nobody else
+    assert (find(shares).common, find(shares).mutual) == (form(repo / ".git"), False)  # it says so, and nobody else
     back = repo / ".git" / "worktrees" / "side" / "gitdir"                   # what the repository says of it
     made.put(back, "../../../../side/.git\n")                                # relative, from its own place
     assert find(side).mutual                                                 # it, still
@@ -194,9 +201,84 @@ def test_a_folder_that_claims_a_worktree_is_not_named_back(one):
     assert find(base / "moved").mutual and find(base / "moved").closes is None  # it, again
 
 
-def unmarked(folder) -> bool:
+C, D = "C:/Users/made/app", "D:/work/other"                                  # two checkouts there
+AWAY = ["//far/share/x", "\\\\far\\share\\x", "//./pipe/x", "\\\\.\\pipe\\x", "\\\\?\\UNC\\far\\share\\x", "/c/work", "\\work",
+        "C:work", "NUL", "../a.txt:s", "x./y", "//?/C:/Users/made/app/../../../..//far/x"]  # a path of one is looked up
+
+
+@pytest.mark.parametrize("text", AWAY)
+def test_a_path_on_another_computer_is_never_looked_up(text):
+    """The third host: a `.git`, a `commondir` and a worktree's `gitdir` that name a share, a device, a stream or a path
+    of the current drive. There is no checkout, and the disk was asked about nothing but the folder's own files."""
+    # Catches: a look at what a stranger's file names, which is a connection in the person's name.
+    fs = ThirdFs(C)                                                          # the made-up disk; `asked` holds each look
+    fs.add_file(f"{D}/.git", f"gitdir: {text}\n")                            # one that names it
+    store = fs.add_checkout("C:/one")                                        # an ordinary one
+    fs.add_file(f"{store}/commondir", f"{text}\n")                           # that says it shares it
+    own = fs.add_worktree("C:/side", fs.add_checkout(C))                     # and a worktree
+    fs.add_file(f"{own}/gitdir", f"{text}/.git\n")                           # that says it is there
+    assert find(D, fs, WINDOWS) is None and find("C:/one", fs, WINDOWS) is None  # nothing to follow
+    assert not find("C:/side", fs, WINDOWS).mutual                           # of the repository, and not named back
+    known = ("C:/one", "C:/side", C, D)                                      # the folders that are there
+    assert all(path.startswith(known) or known[0].startswith(path) for path in fs.asked), fs.asked  # and nothing else
+
+
+def test_a_link_in_a_git_directory_is_never_followed():
+    """The third host: the settings are a link to another computer's file. The folder is closed, and the disk was asked
+    only what the name itself is."""
+    # Catches: a file of a git directory opened by its name, through whatever link it is.
+    fs = ThirdFs("C:/one")                                                   # the made-up disk; `asked` holds each look
+    config = f"{fs.add_checkout('C:/one')}/config"                           # an ordinary one
+    del fs.files[fs._abs(config)]                                            # but for its settings
+    fs.add_link(config, "//far/share/config")                                # which are out there
+    assert find("C:/one", fs, WINDOWS).closes == "config is a link"          # not taken for none
+    assert fs.asked.count(config) == 1                                       # looked at, and left
+
+
+@pytest.mark.parametrize("name, said", [(".git/HEAD", None), (".git/config", "config cannot be read")])
+def test_nothing_is_fetched_for_a_look_nobody_asked_for(name, said):
+    """The third host, a repository in a folder that a cloud service keeps: a file of its git directory whose text is not
+    on the disk is not read. Without its `HEAD` it is no checkout; without its settings it is a closed one."""
+    # Catches: a session's list of folders that fetches files one by one, or waits for a network that is not there.
+    fs = ThirdFs(C)                                                          # the made-up disk
+    fs.add_checkout("C:/one")                                                # an ordinary one
+    fs.elsewhere.add(fs._abs(f"C:/one/{name}"))                              # but for this file
+    found = find("C:/one", fs, WINDOWS)                                      # as the app looks by itself
+    assert (found and found.closes, fs.fetched) == (said, [])                # said, and nothing came
+    side = fs.add_worktree("C:/side", fs.add_checkout("C:/two"), "side")     # a worktree beside another
+    fs.elsewhere.add(fs._abs("C:/side/.git"))                                # the file that says whose
+    assert find("C:/side", fs, WINDOWS) is None and fs.fetched == [], side   # the same
+
+
+def test_the_third_host_finds_its_own(tmp_path):
+    """There too: a checkout, a worktree on another drive, a submodule, whatever the case and the slashes git wrote."""
+    # Catches: a drive's root, or a `\\`, that ends the search; `;` not the mark of that host's lists.
+    fs = ThirdFs(C)                                                          # the made-up disk
+    common = fs.add_checkout(C, "[core]\n\tbare = false\n\tsymlinks = false\n\tignorecase = true\n")  # as git writes
+    fs.add_worktree(D, common, "other"), fs.add_dir(f"{D}/src")              # one of it, on another drive
+    fs.add_file(f"{common}/worktrees/other/gitdir", "d:/work/OTHER/.git\n")  # spelled another way
+    assert find(f"{D}/src", fs, WINDOWS) == Place(D, f"{common}/worktrees/other", common, True, False, None)
+    inner = fs.add_checkout(f"{C}/libs/one", "[core]\n\tworktree = ../../../../libs/one\n", "../../.git/modules/libs/one")
+    assert find(f"{C}/libs/one", fs, WINDOWS) == Place(f"{C}/libs/one", f"{C}/.git/modules/libs/one",
+                                                       f"{C}/.git/modules/libs/one", True, False, None), inner
+    fs.add_checkout("C:/a;b/c"), fs.add_checkout("C:/a:b/c")                 # the mark, and one that is none there
+    assert find("C:/a;b/c", fs, WINDOWS).closes == "the ; in its path"       # said
+
+
+def unmarked(folder, fs=None, host=hosted.name()) -> bool:
     """Whether git may come to a repository with no `.git` from `folder`."""
-    return asyncio.run(GitPlaces(FsReader()).unmarked(str(folder)))          # one look
+    return asyncio.run(GitPlaces(fs or hosted.fs()).unmarked(form(folder), host))  # one look
+
+
+def test_the_third_host_is_looked_through_up_to_its_drives_root():
+    """From a folder of no repository each one above it is looked at; the drive's root is the last of them."""
+    # Catches: a look that goes on over a drive's root, which there is a place in whatever folder the app stands.
+    fs = ThirdFs(C)                                                          # it takes whole paths only
+    fs.add_dir("D:/none/deeper")                                             # no `.git` on the way up
+    assert find("D:/none/deeper", fs, WINDOWS) is None and not unmarked("D:/none/deeper", fs, WINDOWS)  # nothing found
+    for name in ("HEAD", "objects", "refs"):                                 # what makes a git directory
+        fs.add_file(f"D:/{name}")                                            # in the root itself
+    assert unmarked("D:/none/deeper", fs, WINDOWS)                           # seen from below
 
 
 def refused(folder) -> bool:
@@ -242,6 +324,6 @@ def test_a_git_that_git_passes_over_is_no_checkout(shut, one):
     behind = made.bare(base / "behind", repo)                                # git's files in plain sight
     for folder in (behind, behind / "sub"):                                  # beside it, and above it
         made.half(folder, shut)                                              # one more
-        passed = made.tried(folder, "rev-parse", "--absolute-git-dir").stdout.strip() != f"{folder}/.git"  # git's own word
-        assert passed or os.geteuid() == 0                                   # for whom no folder is shut
+        passed = not made.takes(folder)                                      # git's own word
+        assert passed or hosted.name() == WINDOWS or os.geteuid() == 0       # where git does not ask; for whom none is shut
         assert (find(folder) is None, unmarked(folder)) == (passed, passed)  # the same

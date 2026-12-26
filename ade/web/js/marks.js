@@ -1,9 +1,10 @@
-// The two marks of `#marks` that are never folded away: the keys switch with the time it ends,
-// and the notice of the last outside command with its caller, both from `state.driving`.
-// Each mark is a dim word and a filled box, as the top line's marks («Top line»): `keys` with
-// `on until hh:mm`, `outside` with the command's name and `from <caller>`. Silent when there is nothing to say: the
-// region is left empty and `centre.css` takes it out of the tab row. The backend decides both; the page draws them.
+// The mark of `#marks` that is never folded away: the notice of the last outside command with its caller, from
+// `state.driving`: a dim word and a filled box, as the top line's marks («Top line»): `outside` with the command's
+// name and `from <caller>`. Where the line is short they go one after the other (control.css): `outside`, the box,
+// `from`; who did it is the last to be cut. Silent when there is nothing to say: the region is left empty and
+// `centre.css` takes it out of the tab row. The backend decides; the page draws it.
 import { span } from "./look.js";                                    // the look's small builders
+import { comes, goes } from "./message_moves.js";                    // how a message comes and goes
 import { changed } from "./same.js";                                 // what was drawn last
 
 let region = null;                                                   // `#marks`
@@ -22,23 +23,12 @@ export function mount(el) {
  */
 export function render(state) {
   const driving = state.driving;                                     // who is driving, as the backend judged it
-  if (!changed("marks", driving)) return;                            // the same marks as drawn
-  const marks = [];                                                  // left to right
-  if (driving.keys_on) marks.push(keysMark(driving.keys_until));     // the switch, while it is on
-  if (driving.outside) marks.push(outsideMark(driving.outside));     // the last outside command, until a press
-  region.replaceChildren(...marks);                                  // nothing at all when both are silent
-}
-
-/**
- * The keys switch: `remote typing` and a box `on until hh:mm` (the words say what it does).
- * @param {number|null} until the switch's end, wall-clock seconds
- * @returns {HTMLElement} the mark
- */
-function keysMark(until) {
-  const mark = span("mark mark-keys", "remote typing ");             // the words, dim
-  mark.title = "Other sessions may type into this session until then; switched off in the settings";  // its hint
-  mark.append(span("mark-box", until === null ? "on" : `on until ${clock(until)}`));  // when it ends
-  return mark;                                                       // placed by render
+  if (!changed("marks", driving)) return;                            // the same mark as drawn
+  const old = region.firstElementChild, mark = driving.outside ? outsideMark(driving.outside) : null;  // until a press
+  const same = old && mark && old.textContent === mark.textContent;  // the next of the same: in its place
+  if (old && !same) goes(old, "place");
+  region.replaceChildren(...(mark ? [mark] : []));                   // or nothing
+  if (mark && !same) comes(mark, "place");
 }
 
 /**
@@ -47,10 +37,23 @@ function keysMark(until) {
  * @returns {HTMLElement} the mark
  */
 function outsideMark(outside) {
-  const mark = span("mark mark-outside", "outside ");                // the word, dim
+  const mark = span("mark mark-outside", "");                        // its parts, from the first to go to the last
   mark.title = `${outside.command} from ${outside.caller} at ${clock(outside.at)}; shown until you press a key or click`;
-  mark.append(span("mark-box", outside.command), " ", span("mark-caller", `from ${outside.caller}`));  // what, who
+  mark.append(part("mark-word", span("", "outside")), part("mark-what", span("mark-box", outside.command)),
+    part("mark-from", span("", "from")), span("mark-caller", outside.caller));  // what, and who
   return mark;                                                       // placed by render
+}
+
+/**
+ * A part of the notice with the space after it, so that the two go together.
+ * @param {string} cls its class (control.css: when it gives way)
+ * @param {HTMLElement} el its word
+ * @returns {HTMLElement} the part
+ */
+function part(cls, el) {
+  const one = span(`mark-part ${cls}`, "");                          // cut as one
+  one.append(el, " ");                                               // the word, its space
+  return one;                                                        // in the notice
 }
 
 /**
@@ -61,5 +64,5 @@ function outsideMark(outside) {
 function clock(seconds) {
   const at = new Date(seconds * 1000);                               // the instant
   const two = (n) => String(n).padStart(2, "0");                     // two digits
-  return `${two(at.getHours())}:${two(at.getMinutes())}`;            // as the top line writes `on until hh:mm`
+  return `${two(at.getHours())}:${two(at.getMinutes())}`;            // as the person's clock
 }

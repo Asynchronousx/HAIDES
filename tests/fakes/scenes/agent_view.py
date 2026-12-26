@@ -15,7 +15,7 @@ from __future__ import annotations
 import json                                                                  # transcript lines
 from pathlib import Path                                                     # the app's folder
 
-from ade.adapters.claude_cli import CliResult                                # the restart's answer
+from ade.model.command_line import CliResult                                 # the restart's answer
 from tests.fakes.claude_cli import FakeClaudeCli                             # replays a list
 from tests.usecases.changes_rig import TOOLS, edit                           # recorded line shapes, re-aimed
 

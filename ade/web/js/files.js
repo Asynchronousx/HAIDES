@@ -5,10 +5,10 @@
 // person opens and folds a folder away on its own (a fold is the page's, like a scroll: no command, no rule). A
 // click on the label collapses the section (`collapse`); one on the branch's name hides it (`toggle-branch`). The
 // head is quiet (the person: «too noisy … need to go on the git icon click»): the folder's path is words, and a LEFT
-// press on the branch's icon (Lucide's `git-branch`, `js/lucide`) is the one opener of the list under the head
+// press on the branch's icon (`git-branch`) is the one opener of the list under the head
 // (`js/worktrees`), whose pick sends `worktree`; while the session's repository has more than one worktree, or the
 // session worked in another checkout (`files.worktrees`), a dot on the icon says so, and a folder that is no repository
-// shows Lucide's `folders` in the branch's place (a left press only). Which folder Files shows is never changed on its
+// shows `folders` in the branch's place (a left press only). Which folder Files shows is never changed on its
 // own: only a pick changes it. A RIGHT press on the branch (its icon; its name too while shown) shows or hides the
 // branch's name (`toggle-branch`, the person: «One of the two should open the menu, while the other should expand the
 // name»), and the browser's own menu does not open; while the list is open that press only closes it (the list
@@ -19,27 +19,30 @@
 // nothing of the session before. A right press on a row opens its menu of read acts, Ctrl+click (or Meta+click) on a
 // row shows it in the file manager, and the Menu key opens the menu of the row under the pointer (`js/files_menu`).
 import { sendCommand } from "./api.js";                              // the one way out
+import { write } from "./aria.js";                                   // what a reader is told
 import * as loading from "./loading.js";                             // the sign while the tree is read
 import * as panels from "./panels.js";                              // `open-file`, closing an open panel first
 import { icon, kindIcon, span } from "./look.js";                    // the look's small builders
-import { lucide } from "./lucide.js";                                // the head's two Lucide drawings
 import * as filesMenu from "./files_menu.js";                       // a row's menu; Ctrl+click; the Menu key
 import { hold } from "./pointed.js";                                 // the highlighted file (`o`)
 import { changed } from "./same.js";                                 // what was drawn last
-import { fitMiddle } from "./middle_cut.js";                         // a worktree's folder cut in its middle
+import { fitBranch, fitMiddle } from "./middle_cut.js";              // a long branch, a worktree's folder: cut inside
 import { makeNativeList } from "./scroll_native.js";               // scrolled by the browser, no thumb drawn
 import * as worktrees from "./worktrees.js";                         // the list under the head
 
 const SVG = "http://www.w3.org/2000/svg";                            // the opener's hint and dot, in its drawing
 const LIST_TITLE = "Worktrees, and folders this session worked in: the list";  // `folders`' hint: a left press only
 const ICON_TITLE = `${LIST_TITLE}; right-click shows or hides the branch's name`;  // the branch's icon's hint
-const NAME_TITLE = "Branch: click or right-click to hide it";        // the branch's name's hint
-const DOT = { cx: 28.5, cy: -3, r: 3 };                              // 4 px across, 1 px after a 16 px icon, 4 px above
-                                                                     // it, in its 24-unit grid (1.5 units a pixel)
+const NAME_TITLE = "click or right-click to hide it";                // the branch's name's hint, after the whole name
+const OTHERS = "others exist";                                       // the dot, in words
+const LEADS_OUT = "a link that leads out of the checkout: listed, not followed";  // why such a row opens nothing
+const DOT = { cx: 18, cy: -2, r: 2 };                                // 4 px across, 1 px after a 15 px icon, 4 px above
+                                                                     // it, in units of a pixel of such an icon
 const MARKS = { added: "A", deleted: "D", modified: "M" };           // the mark's letter (look: `A` `D` `M`)
 const closed = new Set();                                            // folders the person folded away, on this page
-const parts = { region: null, head: null, problem: null, tree: null, list: null, where: null, branch: null,
-  branchName: null, whereText: null, other: null, folders: null, dots: [], sign: null };  // built once; updated in place
+const parts = { region: null, head: null, label: null, problem: null, tree: null, list: null, rows: null, where: null,
+  branch: null, branchName: null, whereText: null, other: null, folders: null, dots: [], sign: null,
+  fitted: { name: "", ahead: "", folder: null } };                   // built once; updated in place; the head's words, whole
 let current = null;                                                  // the last state drawn (a fold redraws it)
 let said = "";                                                       // the last command's refusal, until the next
 
@@ -57,7 +60,9 @@ export function mount(el) {
   parts.tree.className = "tree";                                     // 8 px under the head
   el.append(parts.head, parts.problem, parts.tree);                  // in the region
   parts.list = makeNativeList(parts.tree);                           // scrolled by the browser, says `… n more`
+  parts.rows = parts.tree.querySelector(".list-body");               // a tree to a reader, once there is one
   parts.sign = loading.sign();                                       // one sign, put back while the tree is read
+  new ResizeObserver(() => fitHead()).observe(parts.head);           // another width of the bar, another zoom
   worktrees.mount(parts.head, (item) => (item.showName ? send("toggle-branch")   // the name's row: shown again
     : send("worktree", item.own ? {} : { path: item.folder })));     // a folder picked, under the head
   filesMenu.mount((path) => send("open-file", { path }));            // «Open» is a plain click's act
@@ -83,6 +88,8 @@ export function render(state) {
   if (!files && !signed) return;                                     // nothing selected, or no read under way
   const collapsed = state.view.collapsed.includes("files");          // the label folded it
   parts.region.classList.toggle("collapsed", collapsed);             // gives its room to the others
+  write(parts.label, { "aria-expanded": !collapsed });               // folded, or not
+  write(parts.rows, { role: files ? "tree" : null, "aria-label": files ? "Files" : null });  // not while it is read
   if (!files) return drawSign(collapsed);                            // its read under way: the title and the sign
   drawHead(state, files);                                            // path, branch
   parts.problem.textContent = [...files.notes.map((n) => n.message), said].filter(Boolean).join("\n");  // said
@@ -99,6 +106,7 @@ export function render(state) {
  */
 function drawSign(collapsed) {
   parts.whereText.textContent = parts.other.textContent = parts.branchName.textContent = "";  // no words of before
+  parts.fitted = { name: "", ahead: "", folder: null };              // nothing to cut
   parts.where.title = "";                                            // no path on hover
   parts.branch.hidden = parts.folders.hidden = true;                 // no branch, no folders' opener
   parts.dots.forEach((dot) => dot.toggleAttribute("hidden", true));  // no dot
@@ -114,43 +122,49 @@ function drawSign(collapsed) {
  * hides it; a right press on either shows or hides the name).
  */
 function buildHead() {
-  const label = span("label label-files", "Files");                  // the blue box
-  label.addEventListener("click", () => send("collapse", { section: "files",
+  parts.label = span("label label-files", "Files");                  // the blue box
+  parts.label.addEventListener("click", () => send("collapse", { section: "files",
     collapsed: !(current && current.view.collapsed.includes("files")) }));  // the other way from now
+  write(parts.label, { role: "button", "aria-label": "Files" });     // a press folds the section
   parts.where = span("root");                                        // the folder: words, dim, cut with …
   parts.whereText = span("root-text");                               // (in their middle with a list),
   parts.other = span("root-other");                                   // «other worktree» while another is shown
   parts.where.append(parts.whereText, parts.other);                  // in that order
   parts.folders = span("wt-folders");                                // a folder that is no repository: `folders`
-  parts.folders.append(opener("folders", "icon folder-icon", LIST_TITLE));  // the list's opener in the branch's place
+  parts.folders.append(opener("folders", "folder-icon", LIST_TITLE));  // the list's opener in the branch's place
   parts.branch = span("branch");                                     // dim, at the right of the path
   parts.branchName = span("");                                       // its name and `↑n`
-  parts.branchName.title = NAME_TITLE;                               // its hint
+  write(parts.branchName, { role: "button" });                       // named in `drawHead`
   parts.branchName.addEventListener("click", () => send("toggle-branch"));  // hidden by a click on it
-  parts.branch.append(opener("git-branch", "icon branch-icon", ICON_TITLE), parts.branchName);  // the icon, the words
+  parts.branch.append(opener("git-branch", "branch-icon", ICON_TITLE), parts.branchName);  // the icon, the words
   parts.branch.addEventListener("contextmenu", (ev) => { ev.preventDefault(); send("toggle-branch"); });  // a right
                                                                      // press: the name shown or hidden, never the menu
-  parts.head.append(label, parts.where, parts.folders, parts.branch);  // left to right, for good
+  parts.head.append(parts.label, parts.where, parts.folders, parts.branch);  // left to right, for good
+  parts.head.addEventListener("mousedown", (event) => event.preventDefault());  // the keys stay where they are
 }
 
 /**
- * The list's opener: a Lucide drawing with its hint and the dot that says other worktrees or folders exist; a left
+ * The list's opener: a sign with its hint and the dot that says other worktrees or folders exist; a left
  * press opens or closes the list (`worktrees.fromIcon`).
  * @param {string} name `git-branch` or `folders`
- * @param {string} cls its classes (`icon` is 16 px, stroked)
+ * @param {string} cls its class (files.css)
  * @param {string} hint its hint: what its presses do
  * @returns {SVGElement} the opener
  */
 function opener(name, cls, hint) {
-  const svg = lucide(name, cls);                                     // 16 px, on its 24-unit grid
+  const svg = icon(name, cls), over = document.createElementNS(SVG, "svg");  // a bar's sign; the dot's own grid over it
   const title = document.createElementNS(SVG, "title");              // its hint (an SVG's own)
   title.textContent = hint;                                          // what its presses do
   const dot = document.createElementNS(SVG, "circle");               // the dot, in the drawing's units
   dot.setAttribute("class", "opener-dot");                           // filled in the text's colour (files.css)
   for (const [key, value] of Object.entries(DOT)) dot.setAttribute(key, String(value));  // its place and size
   svg.prepend(title);                                                // the hint first
-  svg.append(dot);                                                   // over the drawing, past its box
+  over.setAttribute("class", "opener-over");                         // as large as the icon (files.css)
+  over.setAttribute("viewBox", "0 0 15 15");                         // its units, whatever cells the sign is drawn on
+  over.append(dot);                                                  // past its box
+  svg.append(over);                                                  // over the drawing
   parts.dots.push(dot);                                              // shown while others exist
+  write(svg, { "aria-hidden": null, role: "button", "aria-label": LIST_TITLE, "aria-haspopup": "listbox" });  // named
   svg.addEventListener("click", () => worktrees.fromIcon());         // the one opener
   return svg;                                                        // placed by `buildHead`
 }
@@ -170,9 +184,22 @@ function drawHead(state, files) {
   parts.branch.hidden = !name;                                       // only when the backend knows it
   parts.folders.hidden = !!name || !wt;                              // no branch, and a list to open: `folders`
   parts.dots.forEach((dot) => dot.toggleAttribute("hidden", !wt));   // other worktrees or folders exist
-  parts.branchName.textContent = name ? name + (files.ahead ? ` ↑${files.ahead}` : "") : "";  // as pushed
+  parts.dots.forEach((dot) => write(dot.closest(".icon"), { "aria-description": wt ? OTHERS : "" }));  // and so said
+  parts.fitted = { name, ahead: files.ahead ? ` ↑${files.ahead}` : "", folder: wt ? wt.head : null };  // as pushed
+  parts.branchName.title = name ? `Branch ${name}: ${NAME_TITLE}` : "";  // whole, at a rest of the pointer
+  write(parts.branchName, { "aria-label": `branch ${name}${files.ahead ? `, ${files.ahead} ahead` : ""}` });  // said
   parts.branchName.hidden = !state.view.branch_shown;                // hidden: only the icon stays
-  if (wt && parts.where.offsetParent) fitMiddle(parts.whereText, "", wt.head, "");  // last: its room is known
+  fitHead();                                                         // last: the room is known
+}
+
+/**
+ * The branch's name, then the folder's path, each cut in its middle to the room it has: at a draw, and when the head's
+ * room is another one (the bar's width, the zoom).
+ */
+function fitHead() {
+  const { name, ahead, folder } = parts.fitted;                      // as last pushed
+  fitBranch(parts.branchName, name, ahead);                          // the path gives its room first (files.css)
+  if (folder && parts.where.offsetParent) fitMiddle(parts.whereText, "", folder, "");  // in what is left
 }
 
 /**
@@ -200,7 +227,7 @@ function lines(files, session, shown) {
 }
 
 /**
- * One line of the tree: the chevron column (Lucide's `chevron-right` or `chevron-down` for a folder, empty for a file),
+ * One line of the tree: the chevron column (`chevron-right` or `chevron-down` for a folder, empty for a file),
  * the icon (`folder` or `folder-open`, or the file kind's glyph, `look.kindIcon`), the name, the mark.
  * @param {object} node `model/state.NodeState`
  * @param {number} depth its level, 0 at the top
@@ -220,11 +247,16 @@ function line(node, depth, open, session, shown) {
   if (folder) chev.append(icon(open ? "chevron-down" : "chevron-right"));  // open or folded
   const glyph = folder ? icon(open ? "folder-open" : "folder") : kindIcon(node.file_kind);  // its kind's glyph
   el.append(chev, glyph, span("name", node.name), span("mark", MARKS[node.mark] || ""));
-  if (node.outside) el.title = "a link that leads out of the checkout: listed, not followed";  // why it is inert
+  if (node.outside) el.title = LEADS_OUT;                            // why it is inert
+  write(el, { role: "treeitem", "aria-level": depth + 1,             // at its level, its mark in a word
+    "aria-label": node.mark ? `${node.name}, ${node.mark}` : node.name,
+    "aria-expanded": folder && !node.outside ? open : null,          // a folder's state
+    "aria-selected": folder ? null : node.checkout_path === shown });  // the file the pane shows
   filesMenu.row(el, node);                                           // its values for the Menu key; its band kept
   el.addEventListener("contextmenu", (ev) => filesMenu.press(ev, node));  // a right press: the row's menu
   el.addEventListener("click", (ev) => {                             // Ctrl or Meta: shown in the file manager
-    if (filesMenu.click(ev, node) || node.outside) return;           // taken; an outside row is inert otherwise
+    if (filesMenu.click(ev, node)) return;                           // taken
+    if (node.outside) { said = `${node.name}: ${LEADS_OUT}`; render(current); return; }  // it opens nothing: said
     if (folder) toggle(node.path, open, session); else send("open-file", { path: node.checkout_path });  // the path
   });                                                                // the commands take
   if (!node.outside && !folder) hold(el, node.checkout_path);        // `o` opens it while the pointer rests here
@@ -254,7 +286,7 @@ function cut(more, depth) {
   el.className = "tree-line cut";                                    // dim
   el.style.paddingLeft = `calc(var(--s16) * ${depth} + var(--icon) + var(--s8))`;  // under the names
   el.textContent = `… ${more} more not listed`;                      // the backend's count
-  return el;                                                         // placed by the list
+  return write(el, { role: "treeitem", "aria-level": depth + 1 });   // placed by the list; read with its listing
 }
 
 /**

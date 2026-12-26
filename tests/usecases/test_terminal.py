@@ -4,8 +4,9 @@ and a person's start that ends with several new sessions, none, or after the per
 """
 import asyncio                                                               # the use cases are async
 
-from ade.adapters.claude_cli import CliError, CliResult, CommandLine         # a failing list
+from ade.model.command_line import CliError, CliResult, CommandLine          # a failing list
 from ade.model.view import select                                            # the selection
+from ade.usecases.lifecycle import UNLISTED                                  # a launch after which nothing is listed
 from ade.usecases.terminal_types import NOTE_ENDED                           # the note beside an ended attach
 from ade.usecases.commands.table import PAGE_CALLER                          # the page's caller
 from tests.usecases.rig import JOIN_SIZE, Rig, Sink, entry                   # the real wiring over the fakes
@@ -33,7 +34,7 @@ def test_a_pid_gone_since_the_last_poll_is_never_attached_by_passing_over(tmp_pa
         await rig.clock.advance(0.4)                                         # the rest
         assert rig.ptys == [] and rig.hub.state()["terminal"]["card"] == {  # never on a guess
             "kind": "unread", "title": "Not attached", "opens": True, "control": None,
-            "lines": ["the list could not be read, so it was not attached"]}
+            "lines": ["The list could not be read, so it was not attached."]}
         rig.cli.list_error = None                                            # it reads
         await rig.table.call("select", {"session": A}, PAGE_CALLER)          # and again
         await rig.clock.advance(0.39)                                        # not rested yet
@@ -131,7 +132,7 @@ def test_a_persons_start_with_several_new_sessions_or_none(tmp_path):
         started = await start                                                # one read, no wait
         assert (started.row, started.error) == (None, "not started (exit code 1)")
         state = rig.hub.state()["terminal"]                                  # the launch's output stays
-        assert (state["kind"], state["note"]) == ("launch", "not started: no new session is listed for /home/user/project-1")
+        assert (state["kind"], state["note"]) == ("launch", UNLISTED.format(cwd="/home/user/project-1"))
     asyncio.run(body())
 
 

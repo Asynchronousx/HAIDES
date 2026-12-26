@@ -5,13 +5,15 @@ from __future__ import annotations
 
 from typing import Awaitable, Callable, Mapping                              # who builds what; handlers
 
-from ade.model.about import about_state                                     # the About panel's rows
+from ade.model.about import about_state                                      # the About panel's rows
 from ade.model.command import Arg, Kind, Spec                                # an entry
 from ade.model.session import Row                                            # the row a command names
+from ade.model.source import LOGS                                            # the act asked of a CLI
 from ade.model.state import ArtifactState, ItemState, StripState             # the answers' shapes
 from ade.usecases.commands.table import Caller, Deps, Handler, Table, actionable, named_row  # the table
 from ade.usecases.filepane import folded_file                                # the file a fold put away
-from ade.usecases.links import Links                                         # `link`: what a click would open
+from ade.usecases.history import history                                     # what was hidden
+from ade.usecases.commands.windows import IN_ITS_WINDOW, links_of            # `link`: what a click would open
 from ade.usecases.own import elsewhere, refuse_outside                       # outside the app; its refusal
 
 FAMILY = "see"                                                               # this file's name in a stub's message
@@ -38,9 +40,10 @@ SPECS: tuple[Spec, ...] = (
          "the one its Files show marked"),                                   # the worktree switch's list
     Spec("history", Kind.OPEN, (), "the hidden sessions, the last hidden first (fifty at most), each with its first "
          "prompt's opening words"),                                          # the new-session panel's lower half
-    Spec("link", Kind.OPEN, (Arg("text", "str", help="a string of the terminal's screen, as it stands"),),
+    Spec("link", Kind.OPEN, (Arg("text", "str", help="a string of the terminal's screen, as it stands"),
+         IN_ITS_WINDOW),
          "what a click on that string would open (a file of the selected session's checkout, or an http or https "
-         "address), or null; nothing is opened"),                           # the page underlines only these
+         "address), or null; nothing is opened"),                            # the page underlines only these
     Spec("elsewhere", Kind.OPEN, (), "the listed sessions that run outside the app (another terminal, or started "
          "elsewhere), as the new-session panel draws them: not in the list until adopted"),  # the panel's last section
     Spec("about", Kind.OPEN, (), "the app's name, version, creator, repository and licence, from its own product "
@@ -81,8 +84,8 @@ async def _items(deps: Deps, args: Mapping[str, object]) -> object:
 
 async def _logs(deps: Deps, args: Mapping[str, object]) -> object:
     """`claude logs <id>` of a background session, as written."""
-    row = actionable(await _row(deps, args), "logs")                         # an interactive row has none
-    result = await deps.cli.logs(row.id, row.cwd)                            # in its own folder
+    row = actionable(await _row(deps, args), LOGS, deps.sources)             # an interactive row has none
+    result = await deps.sources.act(LOGS, row)                               # in its own folder
     return {"code": result.code, "stdout": result.stdout, "stderr": result.stderr}  # as written
 
 
@@ -98,7 +101,7 @@ HANDLERS: Mapping[str, Bound] = {                                            # n
     "fonts": lambda deps, args: deps.settings.fonts(),                       # the monospace families
     "folded-file": lambda deps, args: _now(folded_file(deps.hub)),           # a read of the view
     "worktrees": lambda deps, args: _worktrees(deps, args),                  # the worktree switch's list
-    "history": lambda deps, args: _history(deps),                            # the app's record
+    "history": lambda deps, args: history(deps.sessions, deps.clock.now()),  # the last hidden first; none: no record
     "link": lambda deps, args: _link(deps, args),                            # what a click would open
     "elsewhere": lambda deps, args: _now(elsewhere(deps.sessions)),          # every listed row minus own
     "about": lambda deps, args: _about(deps),                                # the product's own files, read now
@@ -119,7 +122,7 @@ def register(table: Table, deps: Deps) -> None:
     """Enter this family's commands. A handler resolves its session with `model.session.find_row` over
     `deps.sessions.rows()` and answers with a shape of `model.state`: `deps.hub.state()`, `table.listing()`,
     `deps.changes.groups`, `.file_diff`, `deps.tree.listing`, `.file_text`, `deps.transcripts.artifacts`,
-    `.subagents`, `.subagent_items`, `deps.cli.logs`, `deps.settings.themes`, `.profiles`, `.fonts`,
+    `.subagents`, `.subagent_items`, the source's `LOGS`, `deps.settings.themes`, `.profiles`, `.fonts`,
     `usecases.filepane.folded_file`, `model.about.about_state` of `deps.product.read()`. None of them moves the
     selection."""
     for spec in SPECS:                                                       # every command of the family
@@ -153,18 +156,11 @@ async def _worktrees(deps: Deps, args: Mapping[str, object]) -> object:
     return await deps.worktrees.listed(await _row(deps, args))               # as read now
 
 
-async def _history(deps: Deps) -> object:
-    """`history`: the record's hidden entries as the panel draws them (`Recorder.history`); none with no
-    record."""
-    record = deps.sessions.record                                            # the app's own record, if any
-    return [] if record is None else await record.history()                  # the last hidden first
-
-
 async def _link(deps: Deps, args: Mapping[str, object]) -> object:
     """`link text`: what a click on the string would do, with its one check (`Links.would_open`), nothing
     opened: a file of the checkout, an address, a path outside it that exists (`outside`), or None when both
     `open-link` and `reveal-link` would refuse it."""
-    links = Links(deps.hub, deps.sessions, deps.changes, deps.browser, deps.file_manager)  # as `open-link` builds it
+    links = links_of(deps, args)                                             # as `open-link` reads it
     return await links.would_open(str(args["text"]))                         # file, browser, outside, or None
 
 

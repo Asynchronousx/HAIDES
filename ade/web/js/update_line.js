@@ -1,5 +1,6 @@
-// The update line at the key menu's left (the place chosen on pictures): `0.1.1 is available • install`, then what
-// the install answered. Page-local state, as
+// The update line at the key menu's left (the place chosen on pictures): `0.1.1 is available  install`, or `download`
+// where the app only opens the release's page (the check's answer says which: `page`), then what the press answered.
+// Page-local state, as
 // `js/notify`'s is: nothing of it is sent to the backend, another page shows nothing of it. `js/main` mounts it on the
 // menu's left cell (`.menu-left`, built and kept empty by `js/keymenu`, which does not import this module) and hands it
 // each pushed state. It is the ONE page module that calls `shell_bridge.checkForUpdates` and `installUpdate`: only in
@@ -10,12 +11,12 @@
 // again with no call, and an install's answer that arrives while `off` is kept, not drawn. A failed CHECK is silent
 // (the person did not ask for it); a failed INSTALL is said once on the message line, the line back as after the check.
 // The progress comes on the listener given at the check (the install takes none) and is drawn, as a whole percent,
-// only while an install this page started is pending. With the menu hidden by the setting `key_menu`, an answer that
-// arrives (`available`, `installed`) is said once on the message line; the peeked menu shows the line whole. The line
+// only while an install this page started is pending. Unless the line at the foot is always there (`quick_commands`),
+// an answer that arrives (`available`, `installed`) is said once on the message line; opened, the foot has it. The line
 // is rebuilt only when what it shows changes (`js/same`): nine to eleven pushes follow one click, and a control rebuilt
 // under a pressed pointer loses the press. The version is drawn as text, never as markup. The page compares no version,
 // reads no feed, builds no address, and never draws, links or opens the `url` of a `page` answer: the shell opens it.
-import { say } from "./keymenu.js";                                  // the menu's message line
+import { done, news, say } from "./keymenu.js";                      // the menu's message line
 import { control, span } from "./look.js";                           // the small builders
 import { changed } from "./same.js";                                 // what was drawn last
 import { checkForUpdates, has, installUpdate } from "./shell_bridge.js";  // the host window's two calls
@@ -28,12 +29,12 @@ const WORDS = {                                                      // what the
   installed: (v) => `${v} is installed: it runs from the next start`,  // put in place by this run
   page: (v) => `${v} is available: its page was opened in the browser`,  // the package installs nothing itself
 };
-const INSTALL = "install";                                           // the one control's word
-const HINTS = {                                                      // the control's hint, where it is drawn
-  available: "Install this version: it runs from the next start",    // offered
-  page: "Open its page in the browser again",                        // what a second press does there
+const CONTROLS = {                                                   // the one control, its word and its hint, by what a press does
+  install: ["install", "Install this version: it runs from the next start"],  // the app replaces itself
+  page: ["download", "Open the page to download it from"],           // the app opens the release's page and no more
+  again: ["download", "Open its page in the browser again"],         // it was opened: what a second press does
 };
-const s = { el: null, asked: false, pending: false, offered: null, shown: null };  // the module's page-local state
+const s = { el: null, asked: false, pending: false, offered: null, page: false, shown: null };  // the module's page-local state
 
 /**
  * Keep the menu's left cell for the line (`.menu-left`, which `js/keymenu` builds and keeps empty).
@@ -51,7 +52,7 @@ export function mount(el) {
 export function render(state) {
   const on = allowed(state);                                         // the app's window, and the person allows it
   if (on && !s.asked) ask();                                         // one check for this page's life
-  if (!changed("update_line", { on, shown: s.shown })) return;       // the same line as drawn: kept, not rebuilt
+  if (!changed("update_line", { on, shown: s.shown, page: s.page })) return;  // the same line as drawn: kept, not rebuilt
   s.el.replaceChildren(...(on && s.shown ? [line(s.shown)] : []));   // the line, or no node at all
 }
 
@@ -74,26 +75,28 @@ function ask() {
 
 /**
  * The check's answer: `available` offers its version, `installed` says it is in place; anything else is silent.
- * @param {{state: string, version: (string|undefined)}} answer as `shell_bridge.checkForUpdates` passes it on
+ * @param {{state: string, version: (string|undefined), page: (boolean|undefined)}} answer as
+ *   `shell_bridge.checkForUpdates` passes it on
  */
 function checked(answer) {
-  if (answer.state === "available") s.offered = answer.version;      // the version an install would put in place
+  if (answer.state === "available") Object.assign(s, { offered: answer.version, page: answer.page === true });  // which; how
   if (answer.state === "available" || answer.state === "installed") arrived({ kind: answer.state, version: answer.version });
 }                                                                    // off, none, error, other: nothing drawn or said
 
 /**
- * An answer to draw has arrived: kept, said once when the person's setting hides the menu, drawn.
+ * An answer to draw has arrived: kept, said once where the foot is not always there, drawn.
  * @param {{kind: string, version: string}} shown what the line shows from now on
  */
 function arrived(shown) {
   s.shown = shown;                                                   // kept for the page's life
   const state = getState();                                          // the last pushed state
-  if (state && allowed(state) && state.settings.values.key_menu === "hidden") say(WORDS[shown.kind](shown.version));
+  const seen = state?.settings.values.quick_commands === "always";   // the foot is there, and says it
+  if (state && allowed(state) && !seen) (shown.kind === "installed" ? done : news)(WORDS[shown.kind](shown.version));
   redraw();                                                          // drawn now, before any push
 }
 
 /**
- * A press on «install»: one install at a time; the words stay, the control goes until the answer.
+ * A press on the control: one install at a time; the words stay, the control goes until the answer.
  */
 function press() {
   if (s.pending) return;                                             // one running: a second press does nothing
@@ -138,7 +141,7 @@ function redraw() {
 
 /**
  * The line: its words (dim, clipped with an ellipsis, the whole words in its `title`), then, where it has one, the
- * menu's bullet and the one control, which are never cut.
+ * one control, which is never cut.
  * @param {{kind: string, version: string, percent: (number|undefined)}} shown what it shows
  * @returns {HTMLElement} the line
  */
@@ -148,18 +151,19 @@ function line(shown) {
   el.className = "update-line";                                      // centre.css, the key menu's block
   el.title = text;                                                   // the whole words, when they are clipped
   el.append(span("update-words", text));                             // never markup
-  const hint = HINTS[shown.kind];                                    // a control while offered, or after `page`
-  if (hint) el.append(span("bullet", "•"), installControl(hint));    // the menu's bullet, the one control
+  const which = { available: s.page ? "page" : "install", page: "again" }[shown.kind];  // none while it runs, nor once done
+  if (which) el.append(theControl(...CONTROLS[which]));               // the one control
   return el;                                                         // placed by `render`
 }
 
 /**
- * The one control, «install»: a press never takes the focus.
+ * The one control, «install» or «download»: a press never takes the focus.
+ * @param {string} word what it says
  * @param {string} hint its hint and accessible name
  * @returns {HTMLElement} the control
  */
-function installControl(hint) {
-  const el = control(INSTALL, hint, press);                          // the install, or the page again
+function theControl(word, hint) {
+  const el = control(word, hint, press);                             // the install, or the page, for the first time or again
   el.classList.add("update-install");                                // in the text's role (centre.css)
   el.addEventListener("mousedown", (event) => event.preventDefault());  // a press never takes the focus
   return el;                                                         // placed in the line

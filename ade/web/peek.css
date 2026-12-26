@@ -22,26 +22,27 @@
 }
 
 /* The left bar: down the window's left edge from the top bar's bottom (nothing of a peek is drawn over the top bar),
-   its rows where they are when it is shown (the room under the top bar, 4, and the window's margins, 24 at the side,
-   16 at the bottom: style.css's `#app`), the line at its right. Its width is bar.css's. */
+   its rows where they are when it is shown (the room under the top bar, 4, and the window's margin of 24 at the side:
+   style.css's `#app`; what is left under the last line: bar.css's `--foot`), the line at its right. Its width is
+   bar.css's. */
 #bar.peek[hidden] {
   display: flex !important;
   top: var(--topbar);
   bottom: 0;
   left: 0;
-  padding: var(--s4) var(--s16) var(--s16) var(--s24);
+  padding: var(--s4) var(--s16) var(--foot) var(--s24);
   border-right: 1px solid var(--line);
 }
-/* The three lists reach the peek's two edges, so that the band under the pointer (accent.css) runs across the whole
+/* The two lists reach the peek's two edges, so that the band under the pointer (accent.css) runs across the whole
    peek as across the bar shown: each list's scroller goes out by the peek's side margins (above) and is padded in by
    as much again, its rows where they were; the Sessions region, which clips as every list does (style.css), lets
    them through at its sides only. */
-#bar.peek[hidden] :is(#sessions > .rows, #files > .tree, #artifacts > .pages) > .list-body {
+#bar.peek[hidden] :is(#sessions > .rows, #files > .tree) > .list-body {
   margin-left: calc(-1 * var(--s24));
   margin-right: calc(-1 * var(--s16));
 }
 #bar.peek[hidden] #sessions > .rows > .list-body { padding-left: var(--s24); padding-right: var(--s16); }
-#bar.peek[hidden] :is(#files > .tree, #artifacts > .pages) > .list-body {
+#bar.peek[hidden] #files > .tree > .list-body {
   padding-left: calc(var(--s12) + var(--s24));
   padding-right: calc(var(--s12) + var(--s16));
 }
@@ -57,21 +58,19 @@
   bottom: 0;
   left: 0;
   right: 0;
-  padding: var(--s12) var(--s24);
-  border-top: 1px solid var(--line);
+  margin: 0;
 }
 
-/* The file a fold put away: down the right edge from the top bar's bottom, its width settings.css's, its own frame
-   (diff.css) the line toward the centre. A look: the controls that act on an open file (the copy, × and «file alone»)
-   are not drawn. */
+/* The file a fold put away: down the right edge from the top bar's bottom, its width settings.css's, its own
+   line (diff.css) the one toward the centre. A look: the controls that act on an open file (a Markdown file's other view,
+   the copy, × and «file alone») are not drawn. */
 #filepane.peek[hidden] {
   display: flex !important;
   top: var(--topbar);
   right: 0;
   bottom: 0;
 }
-#filepane.peek[hidden] .file-copy, #filepane.peek[hidden] .file-close,
-#filepane.peek[hidden] .file-alone { display: none; }
+#filepane.peek[hidden] :is(.file-view, .file-copy, .file-close, .file-alone) { display: none; }
 
 /* The slide: a peek comes in from fully outside its edge
    and goes back to it, 150 ms each way, ease-out in and ease-in out, on `transform` alone (nothing is laid out again,
@@ -84,12 +83,12 @@
 @keyframes peek-out-right { from { transform: none; } to { transform: translateX(100%); } }
 @keyframes peek-in-bottom { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes peek-out-bottom { from { transform: none; } to { transform: translateY(100%); } }
-#bar.peek.peek-in[hidden] { animation: peek-in-left 150ms ease-out; }
-#bar.peek.peek-out[hidden] { animation: peek-out-left 150ms ease-in forwards; }
-#filepane.peek.peek-in[hidden] { animation: peek-in-right 150ms ease-out; }
-#filepane.peek.peek-out[hidden] { animation: peek-out-right 150ms ease-in forwards; }
-#keymenu.peek.peek-in[hidden] { animation: peek-in-bottom 150ms ease-out; }
-#keymenu.peek.peek-out[hidden] { animation: peek-out-bottom 150ms ease-in forwards; }
+#bar.peek.peek-in[hidden] { animation: peek-in-left var(--comes); }
+#bar.peek.peek-out[hidden] { animation: peek-out-left var(--goes) forwards; }
+#filepane.peek.peek-in[hidden] { animation: peek-in-right var(--comes); }
+#filepane.peek.peek-out[hidden] { animation: peek-out-right var(--goes) forwards; }
+#keymenu.peek.peek-in[hidden] { animation: peek-in-bottom var(--comes); }
+#keymenu.peek.peek-out[hidden] { animation: peek-out-bottom var(--goes) forwards; }
 @media (prefers-reduced-motion: reduce) {
   #bar.peek[hidden], #keymenu.peek[hidden], #filepane.peek[hidden] { animation: none !important; }
 }

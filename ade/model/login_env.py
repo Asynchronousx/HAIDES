@@ -54,10 +54,11 @@ def merged(own: Mapping[str, str], login: Mapping[str, str]) -> dict[str, str]:
     return out                                                               # a new mapping
 
 
-def joined_path(first: str, then: str) -> str:
-    """`first`'s entries, then `then`'s that are not among them, none twice and none empty."""
+def joined_path(first: str, then: str, separator: str = SEPARATOR) -> str:
+    """`first`'s entries, then `then`'s that are not among them, none twice and none empty; `separator` is what stands
+    between two of them on the host whose PATH it is."""
     entries: list[str] = []                                                  # in order
-    for entry in first.split(SEPARATOR) + then.split(SEPARATOR):             # both, the first one first
+    for entry in first.split(separator) + then.split(separator):             # both, the first one first
         if entry and entry not in entries:                                   # not empty, not seen
             entries.append(entry)                                            # kept
-    return SEPARATOR.join(entries)                                           # one PATH
+    return separator.join(entries)                                           # one PATH

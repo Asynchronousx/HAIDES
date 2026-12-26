@@ -15,8 +15,8 @@ from __future__ import annotations
 
 from pathlib import Path                                                     # the app's folder
 
-from ade.adapters.claude_cli import CommandLine                              # the redacted line
 from ade.adapters.pty_bridge import Pty                                      # the real pty adapter
+from ade.model.command_line import CommandLine                               # the redacted line
 from tests.fakes.app import CatPty                                           # the app's own stand-ins
 
 FOLDER = "/home/user/project-1"                                              # the fixture's sessions' folder

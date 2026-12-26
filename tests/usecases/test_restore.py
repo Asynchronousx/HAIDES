@@ -25,13 +25,13 @@ def record_of(rig):
 
 def hold(rig) -> asyncio.Event:
     """Every resume waits until the event is set."""
-    gate, resume = asyncio.Event(), rig.cli.resume                           # held; the fake's own
+    gate, resume = asyncio.Event(), rig.cli.run_resume                       # held; the fake's own
 
-    async def held(session_id, cwd, settings):
+    async def held(line):
         """Recorded once let go."""
         await gate.wait()
-        return await resume(session_id, cwd, settings)
-    rig.cli.resume = held                                                    # this rig's `claude` only
+        return await resume(line)
+    rig.cli.run_resume = held                                                # this rig's `claude` only
     return gate
 
 
@@ -61,7 +61,8 @@ def test_restore_of_an_unlisted_entry_draws_it_at_its_place_selects_it_and_wakes
         return answer["ok"], shown, selected, resumed(rig), record_of(rig).entries[SID_L].state
     ok, shown, selected, lines, state = asyncio.run(body())
     assert ok and shown == ["0000000a", L, KEY_I, "0000000b"] and selected == L
-    assert lines == [(["claude", "--resume", SID_L, "--bg", "--settings", DARK], "/home/user/project-9")]
+    assert lines == [(["claude", "--resume", SID_L, "--bg", "--name", "made-up text 0000000c", "--settings", DARK],
+                      "/home/user/project-9")]
     assert state != HIDDEN
 
 
@@ -103,20 +104,21 @@ def test_restore_while_a_wake_runs_changes_nothing(tmp_path):
     assert asyncio.run(body()) == ({"ok": False, "error": "a bring is running: wait for its end"}, HIDDEN, False)
 
 
-def test_an_outside_caller_never_restores_an_unlisted_entry_and_is_held_by_the_quiet_period(tmp_path):
+def test_an_outside_caller_brings_an_unlisted_entry_back_asleep_and_is_held_by_the_quiet_period(tmp_path):
     # Catches: an outside caller waking a session (a resume is a person's), or moving the selection while
     # the person types.
     async def body():
         rig = await asleep_hidden(tmp_path)
+        calls = len(rig.cli.calls)
         lost = await rig.table.call("restore", {"session_id": SID_L}, OUTSIDE)  # no quiet period here
+        state, ran = record_of(rig).entries[SID_L].state, [c for c in rig.cli.calls[calls:] if c[0] != "list_raw"]
         page = rig.terminal.join(Sink())
         rig.terminal.report(page, "input", False)                            # the person pressed a key
         quiet = await rig.table.call("restore", {"session_id": SID_L}, OUTSIDE)
-        return lost, quiet, record_of(rig).entries[SID_L].state
-    lost, quiet, state = asyncio.run(body())
-    assert lost == {"ok": False, "error": "restore: waking a session that is asleep is a person's, refused at the "
-                                          "control endpoint"}
-    assert quiet == {"ok": False, "error": "the person is typing: inside the quiet period"} and state == HIDDEN
+        return lost, quiet, state, ran
+    lost, quiet, state, ran = asyncio.run(body())
+    assert lost["ok"] and ran == []                                          # in the list again, and nothing was started
+    assert quiet == {"ok": False, "error": "the person is at the keys of HAIDES now: try again in a few seconds"} and state != HIDDEN
 
 
 def test_forget_of_an_unlisted_entry_drops_it_and_sends_nothing_to_claude_code(tmp_path):
@@ -154,7 +156,7 @@ def test_forget_of_a_listed_entry_deletes_it_first_then_drops_it_and_a_refused_d
 
 
 def test_delete_still_deletes_and_its_entry_leaves_the_list_into_the_history(tmp_path):
-    # Also holds (as in `tests/usecases/test_record.py`): an outside caller's accepted delete hides its
+    # Also holds (as in `tests/usecases/test_record.py`): an accepted delete hides its
     # entry; it is never drawn asleep again and the history holds it until it is forgotten.
     async def body():
         rig = await three(tmp_path)
@@ -165,7 +167,7 @@ def test_delete_still_deletes_and_its_entry_leaves_the_list_into_the_history(tmp
             rig.cli.entries = [entry(TOP), entry(MID)]
             return await remove(session, cwd)
         rig.cli.remove = removed
-        answer = await rig.table.call("delete", {"session": LOW}, OUTSIDE)
+        answer = await rig.table.call("delete", {"session": LOW}, PAGE_CALLER)
         return answer["ok"], drawn(rig), record_of(rig).entries[sid(LOW)].state
     assert asyncio.run(body()) == (True, [TOP, MID], HIDDEN)
 

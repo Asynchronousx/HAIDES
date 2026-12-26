@@ -17,7 +17,7 @@ import json                                                                  # t
 from pathlib import Path                                                     # the app's folder
 
 from ade.adapters.highlighter import Highlighter                             # the real colours: their cost is the point
-from tests.usecases.changes_rig import TOOLS, edit                           # recorded line shapes, re-aimed
+from tests.usecases.changes_rig import TOOLS, answered, edit                 # recorded line shapes, re-aimed
 
 HOME = "/home/user"                                                          # the fake app's home (FIXTURE_HOME)
 ATLAS, LEDGER, MANY = f"{HOME}/atlas", f"{HOME}/ledger", f"{HOME}/many"      # the large rows' folders
@@ -56,23 +56,26 @@ def _line(line: dict) -> bytes:
     return json.dumps(line).encode() + b"\n"                                 # JSON lines
 
 
-def _result(cwd: str, size: int) -> dict:
-    """The recorded tool-result line, its content `size` characters of made-up output, run in `cwd`."""
+def _result(cwd: str, size: int, call: dict) -> dict:
+    """The recorded tool-result line as the answer to `call`, `size` characters of made-up output, run in `cwd`."""
     line = json.loads(json.dumps(TOOLS[2]))                                  # a deep copy of the recorded shape
     body = "".join(f"made-up output line {n}\n" for n in range(size // 24 + 1))[:size]  # long, as real results are
     line["message"]["content"][0]["content"], line["cwd"] = body, cwd        # re-aimed
+    line["message"]["content"][0]["tool_use_id"] = call["message"]["content"][0]["id"]  # what it answers
     return line                                                              # one line
 
 
 def _block(cwd: str) -> bytes:
     """A prompt, an edit of a file of `cwd`, a long tool result: the block the large conversation repeats."""
     prompt = {**json.loads(json.dumps(TOOLS[0])), "cwd": cwd}                # a prompt a person typed
-    return _line(prompt) + _line(edit(f"{cwd}/src/made_up.py", cwd)) + _line(_result(cwd, 4000))
+    call = edit(f"{cwd}/src/made_up.py", cwd)                                # the same file each time
+    return _line(prompt) + _line(call) + _line(_result(cwd, 4000, call))     # three lines
 
 
 def _talk(cwd: str, n: int) -> bytes:
     """A subagent's transcript: a prompt, an edit, its result."""
-    return _line({**json.loads(json.dumps(TOOLS[0])), "cwd": cwd}) + _line(edit(f"{cwd}/sub/made_up_{n}.py", cwd))
+    lines = {**json.loads(json.dumps(TOOLS[0])), "cwd": cwd}, *answered(edit(f"{cwd}/sub/made_up_{n}.py", cwd))
+    return b"".join(map(_line, lines))                                       # three lines
 
 
 def _subagents(reader, path: Path, cwd: str, count: int) -> None:

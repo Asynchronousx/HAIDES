@@ -6,11 +6,14 @@
 // Ctrl or Alt closes it and goes on as anywhere else (zoom, the reserved chord). A click on an entry shows it and
 // closes the list; a click anywhere else closes it and does nothing else. On closing, the focus goes back where it
 // was. The page decides nothing here: which entries, their order and their marks are the backend's.
-import { span } from "./look.js";                                    // the look's small builders
+// A screen reader is given a box named by what it holds, its rows as buttons (no arrow moves over them).
+import { marked } from "./aloud.js";                                 // a mark in a word
+import { write } from "./aria.js";                                   // what a reader is told
+import { drawMark, span } from "./look.js";                          // the look's small builders
 import { place } from "./same.js";                                   // rows kept in the page
 import { makeList } from "./scroll.js";                              // no native scroll bar
 
-const parts = { box: null, list: null, pick: null };                // built once; what a press on an entry does
+const parts = { box: null, list: null, pick: null, told: null };     // built once; a press on an entry; an opening
 const rows = new Map();                                              // agent → its row, kept while listed
 const state = { open: false, back: null, down: null, items: [], swallow: false, pressed: null };  // open; the focus
 
@@ -18,12 +21,14 @@ const state = { open: false, back: null, down: null, items: [], swallow: false, 
  * Build the list inside the strip's region, once, hidden.
  * @param {HTMLElement} strip the strip's region (`#strip`), above which the list opens
  * @param {function(string): void} pick what a press on an entry does (`show-subagent`, the panels' rule)
+ * @param {function(boolean): void} told called when the list opens or closes
  */
-export function mount(strip, pick) {
-  parts.pick = pick;                                                 // the strip's own
+export function mount(strip, pick, told) {
+  Object.assign(parts, { pick, told });                              // the strip's own
   parts.box = document.createElement("div");                         // the list's box
   parts.box.className = "strip-list";                                // above the strip (files.css)
   parts.box.tabIndex = -1;                                           // takes the focus while open
+  write(parts.box, { role: "dialog", "aria-label": "More subagents" });  // what it holds
   parts.box.hidden = true;                                           // until «… n more» is pressed
   const body = document.createElement("div");                        // the rows and their `… n more`
   body.className = "strip-rows";                                     // at most eight rows high
@@ -65,6 +70,7 @@ export function toggle() {
   parts.box.hidden = false;                                          // above the strip
   draw();                                                            // its rows
   parts.box.focus({ preventScroll: true });                          // out of the terminal
+  parts.told(true);                                                  // open, to a reader too
 }
 
 /**
@@ -74,6 +80,7 @@ export function close() {
   if (!state.open) return;                                           // closed already
   state.open = false;                                                // from now on
   parts.box.hidden = true;                                           // gone
+  parts.told(false);                                                 // and said so
   const back = state.back;                                           // the focus before
   state.back = null;                                                 // used
   if (back && back.isConnected && typeof back.focus === "function") back.focus({ preventScroll: true });
@@ -97,18 +104,17 @@ function row(item) {
   let el = rows.get(item.agent);                                     // kept since the last draw
   if (!el) {                                                         // a new one
     el = document.createElement("div");                              // one line
-    el.setAttribute("role", "button");                               // read as a button
+    write(el, { role: "button" });                                   // read as a button
     el.dataset.agent = item.agent;                                   // read by the listener and the harness
     el.append(span("words"), span("mark"));                          // the label; the mark
     rows.set(item.agent, el);                                        // kept
   }
   const cls = `strip-row${item.on ? " on" : ""}`;                    // inverse while shown
   if (el.className !== cls) el.className = cls;                      // when it changed
+  write(el, { "aria-label": marked(item.words, item.mark), "aria-current": item.on ? true : null });  // as the strip's
   const [words, mark] = el.children;                                 // its two parts
   if (words.textContent !== item.words) words.textContent = item.words;  // the label
-  const markCls = `mark${item.mark === "◐" ? " running alive" : ""}`;  // the accent, breathing, while running
-  if (mark.className !== markCls) mark.className = markCls;          // its colour
-  if (mark.textContent !== item.mark) mark.textContent = item.mark;  // the mark
+  drawMark(mark, item.mark);                                         // how it stands
   return el;                                                         // placed by the list
 }
 
@@ -137,7 +143,7 @@ function choose(agent) {
  * @param {KeyboardEvent} event the key
  */
 function onKey(event) {
-  if (!state.open) return;                                           // the page's keys as always
+  if (!state.open) return void (state.down = null);                  // the page's keys as always; no press opens it now
   const chord = event.ctrlKey || event.altKey || event.metaKey;      // zoom, the reserved chord, the browser's
   if (chord) return close();                                         // closed; the chord acts as anywhere else
   event.preventDefault();                                            // nothing typed, nothing scrolled

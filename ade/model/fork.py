@@ -4,7 +4,7 @@ there»). Pure.
 
 Claude Code's `/fork` «copies your conversation into a new background session» (changelog 2.1.212): the list shows it
 as a background row named `<the parent's name> ⑂` (U+2442), in the parent's folder, and no field of the list names
-the parent; its job file does (`forkParentSessionId`, read by `adapters/fork_source`, given here as `JobFile`).
+the parent; its job file does (`forkParentSessionId`, read by `adapters/claude/fork_source`, given here as `JobFile`).
 
 - **Arrived while the app runs** (`first_listed`, `arrived`): the recorder keeps, in memory for the run, when a whole
   read first listed each background row (None: by the run's FIRST whole read, so it existed before the app started).
@@ -22,6 +22,7 @@ from __future__ import annotations
 from dataclasses import dataclass                                            # a job file's answer
 from typing import Mapping, Sequence                                         # read-only inputs
 
+from ade.model.begun import begun_outside                                    # who started it
 from ade.model.own import CLAIM_S                                            # a new row's time to be claimed
 from ade.model.record import HIDDEN, OPEN, Record, checked_label, labelled, owns  # the states; the label's rules
 from ade.model.session import Row                                            # a listed row
@@ -105,7 +106,7 @@ def fork_claimed(record: Record, rows: Sequence[Row], files: Mapping[str, JobFil
 def _accepted(text: str, row: Row, rows: Sequence[Row]) -> bool:
     """Whether `model.record.checked_label` keeps `text` as it is for `row` (a refusal is «not accepted»)."""
     try:
-        return checked_label(text, row, rows) == text                        # kept unchanged
+        return checked_label(text, row, rows, "") == text                    # kept unchanged; no refusal is shown
     except ValueError:                                                       # too long, a leading `-`, a handle
         return False                                                         # not accepted
 
@@ -129,9 +130,11 @@ def fork_label(record: Record, row: Row, rows: Sequence[Row], parent: str) -> st
 
 def fork_labelled(record: Record, rows: Sequence[Row], forks: Mapping[str, str]) -> Record:
     """The record with each claimed fork's label set (`fork_label`; `forks` key → parent), the oldest first, each
-    seeing the label the one before took."""
+    seeing the label the one before took. The fork of a session that was begun outside HAIDES is one too
+    (`model.begun`): it was started with the same `PATH`."""
     by_key = {row.key: row for row in rows}                                  # the claimed rows by key
     for key in sorted(forks, key=lambda k: (_start(by_key[k]), k)):          # oldest first, the key as tie-break
         row = by_key[key]                                                    # the fork
         record = labelled(record, row.session_id, fork_label(record, row, rows, forks[key]))  # its name, or none
+        record = begun_outside(record, row.session_id) if forks[key] in record.outside else record
     return record                                                            # the labels set

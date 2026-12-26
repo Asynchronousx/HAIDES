@@ -1,0 +1,33 @@
+name = "madeup"
+label = "Made up"
+program = "madeup"
+versions = []
+marks = ["MADEUP_SESSION"]
+
+[lines]
+start = ["--tells"]
+prompt = ["--tells", "--prompt={prompt}"]
+resume = ["--tells", "--session", "{id}"]
+overview = ["overview", "--tells"]
+interrupt = ["\u001b"]
+end_commands = "/stop"
+
+[server]
+start = ["server", "start"]
+check = ["server", "status"]
+running = "is running"
+
+[id]
+from = "report"
+shape = "{hex:8}"
+
+[models]
+list = ["models"]
+read = "lines"
+model = ["--model", "{model}"]
+
+[account]
+variable = "MADEUP_HOME"
+folder = ".madeup"
+login = ["login"]
+status = ["login", "status"]

@@ -1,4 +1,5 @@
-"""`model/transcript`: transcript lines → prompts, edited paths, artifacts, permission mode.
+"""`model/claude/transcript`: transcript lines → prompts, artifacts, permission mode; and, on the recorded calls, the files
+that `model.worked_paths` says a tool writes (its rules are in `test_worked_paths.py`).
 
 Shapes from `tests/fixtures/transcript-tools.json` and `transcript-lines.json` (Claude Code 2.1.322). The three
 lines labelled `NotebookEdit` in the second carry made-up tool names: no test reads tool names from them.
@@ -8,8 +9,10 @@ from pathlib import Path                                                     # t
 
 import pytest                                                                # tables of cases
 
-from ade.model import transcript                                             # under test
-from ade.model.transcript import Artifact, TranscriptShapeError              # an artifact, the typed error
+from ade.model.claude import transcript                                      # under test
+from ade.model.claude.transcript import TranscriptShapeError                 # the typed error
+from ade.model.conversation import Artifact                                  # a page a session published
+from ade.model.worked_paths import WRITE_FIELDS, work_calls                  # the calls that write a file
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"                  # recorded, not produced by the code
 
@@ -77,14 +80,19 @@ def test_has_prompt_line_shapes(line, prompt):
     assert transcript.has_prompt([line]) is prompt                           # written out above
 
 
+def edited_paths(lines) -> tuple:
+    """The files that the calls of these lines would write, each once, in order of the first."""
+    return tuple(dict.fromkeys(path for line in lines for _id, path in work_calls(line, WRITE_FIELDS)))
+
+
 def test_edited_paths_on_the_recorded_calls():
     """Every `Write` and `Edit` path, absolute as written, each once, in order of first edit."""
     # Catches: a path missed (a session's file falls into «other changes»), a duplicate, or a result line read.
-    assert transcript.edited_paths(line for _kind, line in TOOLS) == (
+    assert edited_paths(line for _kind, line in TOOLS) == (
         "/home/user/project-1/designs/made-up-design.md",
         "/home/user/project-1/records/made-up-questions.md",
         "/home/user/project-1/Task/made-up-notes.md")                        # the two Edits hit the same file
-    assert transcript.edited_paths(of({"prompt", "tool-result"})) == ()      # no tool call there
+    assert edited_paths(of({"prompt", "tool-result"})) == ()                 # no tool call there
 
 
 def test_edited_paths_reads_only_tool_use_blocks_of_assistant_lines():
@@ -96,9 +104,9 @@ def test_edited_paths_reads_only_tool_use_blocks_of_assistant_lines():
              line("assistant", call("Write", {"content": "x"}), call("Edit", {"file_path": ""})),  # no path given
              line("assistant", call(["Write"], {"file_path": "/p/odd.py"}), "a stray string"),  # odd shapes
              line("assistant", {"type": "text", "text": "x"}, call("Edit", {"file_path": "/p/b.py"}))]
-    assert transcript.edited_paths(lines) == ("/p/b.py",)                    # only the real edit
+    assert edited_paths(lines) == ("/p/b.py",)                               # only the real edit
     again = [line("assistant", call("Edit", {"file_path": p})) for p in ("/p/a", "/p/b", "/p/a", "/p/c")]
-    assert transcript.edited_paths(again) == ("/p/a", "/p/b", "/p/c")        # a re-edit keeps its first place
+    assert edited_paths(again) == ("/p/a", "/p/b", "/p/c")                   # a re-edit keeps its first place
 
 
 def test_artifacts_one_entry_per_link():

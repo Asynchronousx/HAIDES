@@ -1,13 +1,13 @@
 """H4 (task p9c2e1): the left bar's heads' icons on their labels' line (the person, 9 December: «sessions label and
-icons are disaligned»), in headless Chrome on the fake app with the scene `whole`, the guide attached (its Files and
-Artifacts drawn). No session is started.
+icons are disaligned»), in headless Chrome on the fake app with the scene `whole`, the guide attached (its Files
+drawn). No session is started.
 
 In each head of the bar, each icon (`svg.icon`: the Sessions head's controls and its chevron, the Files head's branch
 opener) has its box vertically centred on the label's caps, within half a pixel, at 1440×900 and 1920×1154. The caps
 are read from the pixels the browser drew (`Page.captureScreenshot`): the rows of the label's box where its ink stands
 more than half-way from the palette's ground toward the text; their middle is the caps' middle. «Within half a pixel»
 is strict: on BASE every icon stands exactly 0.5 px under the caps (a 9 px cap height on a whole-pixel line), the
-offset the person saw. The Artifacts head holds no icon (its label and a dim count): nothing to align there.
+offset the person saw.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_head_icons.py [--shots DIR]
 """
@@ -47,18 +47,17 @@ async def heads(page) -> list:
         await page.eval("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))")
         shot = await page.send("Page.captureScreenshot", {"format": "png", "clip": box}, timeout=60)
         out.append(await page.eval(f"{HEAD}({json.dumps(shot['data'])}, {json.dumps(box)}, {id_!r})"))
-    out.append(await page.eval("document.querySelectorAll('#artifacts .section-head svg.icon').length"))  # none
-    return out                                                               # Sessions, Files, the Artifacts count
+    return out                                                               # Sessions, Files
 
 
 async def two_sizes(person, _app) -> dict:
-    """The manager with the three heads drawn, at 1440×900 then 1920×1154."""
+    """The manager with the two heads drawn, at 1440×900 then 1920×1154."""
     page, seen = person.page, {}                                             # the page; per size
     await page.viewport(1440, 900)                                           # the drawn window's size
-    await attach_guide(page)                                                 # the guide: its Files and Artifacts
+    await attach_guide(page)                                                 # the guide: its Files
     await person.key("q", CTRL)                                              # the manager
-    await until(page, "!document.getElementById('bar').hidden && !document.getElementById('files').hidden && "
-                      "!document.getElementById('artifacts').hidden", 10.0)  # the three heads drawn
+    await until(page, "!document.getElementById('bar').hidden && "
+                      "!document.getElementById('files').hidden", 10.0)      # the two heads drawn
     for w, h in ((1440, 900), (1920, 1154)):                                 # both sizes
         await page.viewport(w, h); await asyncio.sleep(0.8)                  # drawn, fitted
         seen[str(w)] = await heads(page)                                     # every head
@@ -70,10 +69,8 @@ def test_the_heads_icons_stand_on_their_labels_caps(tmp_path, request):
     """H4: every value read once, then judged."""
     seen = run_pair(tmp_path, request, ("whole",), two_sizes)                # one run
     print(f"seen: {json.dumps(seen, ensure_ascii=False)}")                   # every value, before any is judged
-    for size, (sessions, files, artifacts) in seen.items():                  # 1440, 1920
+    for size, (sessions, files) in seen.items():                             # 1440, 1920
         # Catches: a head with no caps or no icon to measure (the check would pass on nothing).
-        assert sessions["caps"] and files["caps"] and len(sessions["icons"]) == 5 and files["icons"], (size, seen)
+        assert sessions["caps"] and files["caps"] and len(sessions["icons"]) == 6 and files["icons"], (size, seen)
         # Catches: icons centred on the label's whole line box instead of its caps (BASE: 0.5 px under them).
         assert all(abs(off) < 0.5 for head in (sessions, files) for _n, off in head["icons"]), (size, sessions, files)
-        # Catches: an icon added to the Artifacts head that this check does not measure.
-        assert artifacts == 0, (size, artifacts)

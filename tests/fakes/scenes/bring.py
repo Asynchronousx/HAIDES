@@ -23,7 +23,7 @@ from __future__ import annotations
 import asyncio                                                               # a held step waits
 from pathlib import Path                                                     # the app's folder
 
-from ade.adapters.claude_cli import CliResult                                # a resume's answer
+from ade.model.command_line import CliResult, CommandLine                    # a resume's line, its answer
 from ade.usecases import wake                                                # its bound, shortened for `STAYS`
 from tests.fakes.claude_cli import FakeClaudeCli                             # replays a list
 from tests.fakes.process_end import FakeProcessEnd                           # signals nothing
@@ -117,9 +117,10 @@ class BringCli(FakeClaudeCli):
             self.moved = True                                                # listed as a background row from now on
         return await super().respawn(session, cwd)                           # recorded with its line
 
-    async def resume(self, session_id: str, cwd: str, settings) -> CliResult:
+    async def run_resume(self, line: CommandLine) -> CliResult:
         """Held until let go; then as the row's case says, the entry listed from the next read on."""
         await self.gate.wait()                                               # the check lets it go
+        session_id = line.argv[line.argv.index("--resume") + 1]              # the conversation it continues
         n = self.resumes[session_id] = self.resumes.get(session_id, 0) + 1   # the how-manieth
         if session_id == NO_RESUME_SID and n == 1:                           # the first one fails, with words
             self.outcomes["resume"] = (1, "", NOT_CONTINUED)                 # nothing listed
@@ -130,7 +131,7 @@ class BringCli(FakeClaudeCli):
             key = {HERE_SID: HERE_BG, NO_RESUME_SID: NO_RESUME_BG}.get(session_id, "000000ff")  # its short id
             self.outcomes["resume"] = (0, f"backgrounded · {key} (idle — send a prompt to start)\n", "")
             self.brought.append(background(key, session_id, 970, 7300 + int(key, 16) % 256, "blocked"))
-        return await super().resume(session_id, cwd, settings)               # recorded with its line
+        return await super().run_resume(line)                                # recorded
 
 
 class BringEnd(FakeProcessEnd):

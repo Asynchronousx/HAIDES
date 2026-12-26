@@ -7,7 +7,8 @@ the bar's row: 28 px high, 4 px from the top, its middle within 1 px of the wind
 neither the mark nor any control. Three events in a row leave ONE line, the last, in the manager and in the session
 alone (one line in every layout: a second would stand over the tabs or the terminal). The boxes of the tabs, the
 terminal and the list are the same before, during and after a line. At 900 and 1000 px, with the sixty-character name,
-the line meets neither the bar's name nor any control. A click on a line opens its row.
+the line meets neither the bar's name nor any control, nor, with the session alone, the words that say how to reach the
+others. A click on a line opens its row.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_topbar_notice.py [--shots DIR]
 """
@@ -97,6 +98,9 @@ async def checks(person, _app) -> dict:
         await until(page, f"(b => b.width === {width})({BAR})")              # drawn
         seen[f"long@{width}"] = await shown(page, FOURTH)                    # the sixty characters
         await person.shot(f"topbar-notice-long-{width}")
+        await alone(page); seen[f"words@{width}"] = await shown(page, FOURTH)  # beside the bar's group
+        await person.shot(f"topbar-notice-long-alone-{width}")
+        await manager(page)                                                  # the manager again
     await page.viewport(1440, 900)                                           # back
     await event(page, FIRST)                                                 # a line to click
     line = (await lines_until(page, [FIRST]))[0]                             # where it is
@@ -119,6 +123,7 @@ def test_one_line_in_the_bar_row_in_every_layout(tmp_path, request):
             bar = got["bar"]                                                 # the bar then
             hits = [c["label"] for c in bar["controls"] if meets(got["line"]["box"], c["box"])]
             assert not meets(got["line"]["box"], bar["mark"]) and hits == [], (name, width, hits)
+            assert not meets(got["line"]["box"], bar["right"]), (name, width, bar["right"])  # nor over the group
     # Catches: a second or third line stacked under the bar, over the tabs or the terminal.
     assert [line["key"] for line in seen["three@manager"]] == [THIRD]
     assert [line["key"] for line in seen["three@alone"]] == [THIRD]
@@ -130,5 +135,8 @@ def test_one_line_in_the_bar_row_in_every_layout(tmp_path, request):
         # Catches: a line measured from the mark only, standing over the bar's name, or over a control.
         assert bar["name"] is not None and not meets(got["line"]["box"], bar["name"]), (width, got)
         assert [c for c in bar["controls"] if meets(got["line"]["box"], c["box"])] == [], (width, got)
+        got = seen[f"words@{width}"]                                         # the session alone
+        # Catches: a line that stands over the group with the session alone.
+        assert got["bar"]["right"] is not None and not meets(got["line"]["box"], got["bar"]["right"]), (width, got)
     # Catches: a click on a line that no longer opens its row.
     assert seen["opened"] == FIRST

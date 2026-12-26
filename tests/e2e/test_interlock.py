@@ -23,12 +23,17 @@ def state(kind="attach", alive=True, session="0000000a", selected="0000000a", ro
             "rows": rows if rows is not None else [row("0000000a"), row("0000000p", cwd="/home/user/project")]}
 
 
+def box(model="haiku · low", folder=FOLDER, edits="this folder"):
+    """New session's values as the box says them."""
+    return {"in": folder, "with": "personal", "model": model, "edits": edits}
+
+
 class FakePage:
     """A page that records every key, text and click, and answers the two reads the interlock makes."""
 
-    def __init__(self, focus="term", panel_open=True, line=f"claude --bg · {FOLDER} · haiku · low · edits in place"):
-        """Where the focus is; whether the panel is shown; the panel's command line, whole (its `data-line`)."""
-        self.focus, self.panel_open, self.line, self.sent = focus, panel_open, line, []  # what it answers; what it got
+    def __init__(self, focus="term", panel_open=True, values=None):
+        """Where the focus is; whether the panel is shown; New session's values, in words."""
+        self.focus, self.panel_open, self.values, self.sent = focus, panel_open, values or box(), []  # what it answers; what it got
 
     async def eval(self, expression):
         """The reads of the interlock."""
@@ -36,8 +41,8 @@ class FakePage:
             return f"getElementById('{self.focus}')" in expression           # true for that region only
         if "panel').hidden" in expression:                                   # is the panel shown
             return self.panel_open                                           # as set
-        if "dataset.line" in expression:                                     # the command line, whole
-            return self.line                                                 # as set
+        if "dataset.whole" in expression:                                    # New session's values
+            return self.values                                                 # as set
         return [10, 10]                                                      # a box
 
     async def key(self, key, modifiers=0, text=None):
@@ -112,7 +117,7 @@ def test_text_and_focus_and_the_panel_are_checked_before_sending(monkeypatch):
         refused(person.session_type(text))                                   # refused
     person, page = guarded(state(), FakePage(focus="sessions"))              # the focus is in the list
     refused(person.session_key("Enter"))                                     # not into the list
-    person, page = guarded(state(kind=None), FakePage(focus="panel", line="claude --bg · /home/user/project · haiku · low · edits in place"))
+    person, page = guarded(state(kind=None), FakePage(focus="panel", values=box(folder="/home/user/project")))
     refused(person.panel_start())                                            # another folder
     person, page = guarded(state(kind=None), FakePage(focus="panel"), started=[f"k{i}" for i in range(CAP)])
     refused(person.panel_start())                                            # the cap
@@ -224,17 +229,14 @@ def test_the_cards_control_is_clicked_only_on_a_session_of_the_runs_own_pty():
 
 def test_the_panel_starts_only_haiku_with_an_effort():
     # Catches: a real run's start on another model than Haiku (a cost the run did not plan), or with the model or
-    # the effort on auto (nothing named); a folder line that ends the way the run's does while naming another folder.
-    for line in (f"claude --bg · {FOLDER} · sonnet · low · edits in place",   # another model
-                 f"claude --bg · {FOLDER} · low · edits in place",            # the model auto (Claude Code's own)
-                 f"claude --bg · {FOLDER} · haiku · edits in place",          # the effort auto
-                 f"claude --bg · {FOLDER} · haiku · ultra · edits in place",  # an effort of no list
-                 f"claude --bg · {FOLDER} · edits in place",                  # both auto
-                 f"claude --bg · {FOLDER}-other · haiku · low · edits in place"):  # another folder
-        person, page = guarded(state(kind=None), FakePage(focus="panel", line=line))  # our folder's panel
+    # the effort on auto (nothing named); another folder than the run's, or a worktree of it.
+    for values in (box("sonnet · low"), box("low"), box("haiku"),            # another model; the model auto; the effort
+                   box("haiku · ultra"), box("Auto"),                        # an effort of no list; both auto
+                   box(folder=f"{FOLDER}-other"), box(edits="a copy of it")):  # another folder; a worktree
+        person, page = guarded(state(kind=None), FakePage(focus="panel", values=values))  # our folder's panel
         refused(person.panel_start())                                        # refused
-        assert page.sent == [] and person.guard.launching is False, line     # nothing sent
+        assert page.sent == [] and person.guard.launching is False, values     # nothing sent
     for effort in ("low", "medium", "high", "xhigh", "max"):                 # every effort, on Haiku
-        person, page = guarded(state(kind=None), FakePage(focus="panel", line=f"claude --bg · {FOLDER} · haiku · {effort} · edits in place"))
+        person, page = guarded(state(kind=None), FakePage(focus="panel", values=box(f"haiku · {effort}")))
         asyncio.run(person.panel_start())                                    # allowed
         assert page.sent == [("key", "Enter")], effort                       # Enter only

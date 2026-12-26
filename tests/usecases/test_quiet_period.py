@@ -1,4 +1,4 @@
-"""An outside command that changes the shared view, and `keys`, are refused inside the quiet period and
+"""An outside command that changes the shared view is refused inside the quiet period and
 accepted after it; reads, stop, restart, delete and a start that does not select never are. The checks
 live in `Table.call`; a press reaches the backend as the `input` report of a page's terminal socket.
 """
@@ -8,16 +8,15 @@ from ade.usecases.commands.table import PAGE_CALLER, Caller, Via             # t
 from tests.usecases.rig import Rig, Sink, entry                              # the real wiring over the fakes
 from tests.start_choice import CHOICE                                        # every start's model and effort
 
-QUIET = "the person is typing: inside the quiet period"                      # `model.driving.Refusal.QUIET`
-CALLER = Caller(Via.CONTROL, "00000000-0000-4000-8000-0000000000ff", "made-up caller")  # an outside session
+QUIET = "the person is at the keys of HAIDES now: try again in a few seconds"                      # `model.driving.Refusal.QUIET`
+CALLER = Caller(Via.CONTROL, None, "made-up caller")                 # the person's own terminal
 VIEW_COMMANDS = {                                                            # the twelve that change the view, and their arguments
     "select": {"session": "0000000b"}, "tab": {"tab": "diff"}, "open-file": {"path": "a.py"},
     "open-link": {"text": "./a.py"}, "close-file": {}, "wing": {"wing": "bar", "shown": True}, "fold": {},
     "unfold": {}, "collapse": {"section": "files", "collapsed": True}, "show-subagent": {"agent": "a1"},
     "toggle-branch": {}, "widths": {"bar": 300},
 }
-REFUSED_TOO = {"keys": {"session": "0000000a", "text": "x"},                 # typing
-               "start": {"folder": "/home/user/project-1", "select": True}}  # a start that selects
+REFUSED_TOO = {"start": {"folder": "/home/user/project-1", "select": True}}  # a start that selects
 
 
 async def pressed(tmp_path):
@@ -30,9 +29,9 @@ async def pressed(tmp_path):
     return rig                                                               # inside the quiet period now
 
 
-def test_view_commands_and_keys_refused_inside(tmp_path):
+def test_view_commands_refused_inside(tmp_path):
     # Catches: an outside command moving the selection, the tab, a wing or a panel while the person is typing,
-    # so that keys meant for one session land in another; and `keys` typed under the person's hands.
+    # so that keys meant for one session land in another.
     async def body():
         rig = await pressed(tmp_path)                                        # the person just pressed a key
         view, lines = rig.hub.view, list(rig.cli.lines)                      # the view and the commands run so far
@@ -65,8 +64,8 @@ def test_accepted_after(tmp_path):
 
 
 def test_reads_never_refused(tmp_path):
-    # Catches: a quiet period that also blocks reads or the session commands that change no view: a managing
-    # session could not see the state, or stop a runaway session, while the person types.
+    # Catches: a quiet period that also blocks reads or the session commands that change no view: a script could not
+    # see the state, or stop a runaway session, while the person types.
     async def body():
         rig = await pressed(tmp_path)                                        # the person just pressed a key
         never = {"state": {}, "commands": {}, "artifacts": {"session": "0000000b"},

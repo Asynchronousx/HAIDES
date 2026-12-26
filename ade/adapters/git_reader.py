@@ -6,6 +6,13 @@ of a repository's hands: a file monitor, its hooks, a repository that is an ordi
 git's manual, `safe.bareRepository`), and fetching what it lacks (`ALONE`: these calls read the disk, never the
 network). Whether git is asked in a folder at all is `usecases._asked`'s to say.
 
+Hooks are looked for in `NOWHERE`, which holds nothing because it is no folder: `/dev/null`, as git's manual says
+(`core.hooksPath`). Git on the third host takes that for an ordinary path on whatever drive it stands on
+(`compat/mingw.c`), so there it is a file that is known to be one: this program's own.
+
+Which program stands for git is asked before each call (`GitProgram`): the word itself on the first host; where that word
+may stand for something else, that host's half says which, or that there is none (`GitMissing`: nothing is run).
+
 What the app was started with may point git at one repository whatever the folder, as git itself says it to a hook or an
 alias. None of that is handed on (`POINTING`): each folder is answered for by its own repository. Settings given through
 the environment are, like those of the person's file: they are the person's, and never say where a repository is. It is
@@ -21,8 +28,11 @@ changed, whatever is said of optional locks (`refresh_index_quietly`, `builtin/d
 from __future__ import annotations
 
 import asyncio                                                               # the concurrency bound
+import os                                                                    # the system's empty device
+import sys                                                                   # this program's own file
 from dataclasses import dataclass                                            # a result
-from typing import Mapping                                                   # the environment's part
+from pathlib import Path                                                     # a path's slashes
+from typing import Callable, Mapping                                         # the host's own run; the environment's part
 
 from ade.adapters import _process                                            # bounded runs, always reaped
 from ade.adapters.env import Env                                             # what every call inherits
@@ -30,9 +40,11 @@ from ade.model.git_settings import CARRIED, carried                          # w
 
 EXECUTABLE = "git"                                                           # found on the PATH
 ALLOWED = ("status", "diff", "rev-parse", "merge-base", "worktree list", "show")  # read-only; the guard holds the same list
+NOWHERE = os.devnull if os.path.isabs(os.devnull) else sys.executable        # a whole path that is no folder
+NO_PLACE = f"{NOWHERE}/none"                                                 # below it: never there
 BASE_OPTIONS = ("--no-optional-locks", "-c", "core.fsmonitor=",              # no optional lock; no monitor: any word here,
                                                                              # `false` too, is a program before git 2.36
-                "-c", "core.hooksPath=/dev/null",                            # no hook (git's manual, `core.hooksPath`)
+                "-c", f"core.hooksPath={NOWHERE}",                           # no hook
                 "-c", "safe.bareRepository=explicit")                        # never a repository with no `.git`
 ALONE: Mapping[str, str] = {"GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": ""}  # nothing is fetched; no protocol,
                                                                              # for a git older than the first (2.45)
@@ -42,11 +54,10 @@ POINTING = frozenset({                                                       # n
     "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_CONFIG", "GIT_INTERNAL_SUPER_PREFIX",  # (`environment.c`)
     "GIT_REFERENCE_BACKEND"})                                                # and, since 2.54, where its branches are
 CEILING = "GIT_CEILING_DIRECTORIES"                                          # where git stops looking upwards
-NOWHERE = "/dev/null/none"                                                   # below what is no folder: never there
 APART: Mapping[str, str] = {                                                 # nothing that holds for every repository:
-    "HOME": NOWHERE, "XDG_CONFIG_HOME": NOWHERE,                             # the person's files, for a git of any age;
+    "HOME": NO_PLACE, "XDG_CONFIG_HOME": NO_PLACE,                           # the person's files, for a git of any age;
     "GIT_CONFIG_NOSYSTEM": "1", "GIT_ATTR_NOSYSTEM": "1",                    # the machine's;
-    "GIT_CONFIG_GLOBAL": NOWHERE, "GIT_CONFIG_SYSTEM": NOWHERE}              # and both by their names since 2.32
+    "GIT_CONFIG_GLOBAL": NO_PLACE, "GIT_CONFIG_SYSTEM": NO_PLACE}            # and both by their names since 2.32
 UNWRITTEN = ("-c", "diff.autoRefreshIndex=false")                            # and the index is left as it is
 THEIRS = ("config", "--null", "--get-regexp", f"^({'|'.join(CARRIED)})$".replace(".", "\\."))  # what a person set
 CARRIED_FOR_S = 10.0                                                         # it is read again after this long
@@ -56,6 +67,10 @@ _WRITING_OPTION = "--output"                                                 # `
 
 class GitRefused(ValueError):
     """A subcommand outside `ALLOWED`: nothing was run."""
+
+
+class GitMissing(FileNotFoundError):
+    """There is no git on this machine: nothing was run. A folder that is not there is not said by this one."""
 
 
 @dataclass(frozen=True)
@@ -93,18 +108,40 @@ def _apart() -> dict[str, str]:
     return {**kept, **APART, **ALONE}                                        # nobody's settings; nothing fetched
 
 
+def _home(environ: Mapping[str, str]) -> str:
+    """The folder that git calls the person's home, with forward slashes: `HOME`; on the third host, which seldom sets it,
+    the home share where it can be reached now, else the profile (`setup_windows_environment`, `compat/mingw.c`). "" where
+    nothing says one. It may wait for another computer's disk."""
+    drive, below = environ.get("HOMEDRIVE"), environ.get("HOMEPATH")         # the home share's two halves
+    share = drive + below if drive and below else ""                         # one is not enough
+    home = environ.get("HOME") or (share if os.path.isdir(share) else environ.get("USERPROFILE", ""))  # the first there is
+    return Path(home).as_posix() if home else ""                             # as git writes a path
+
+
+class GitProgram:
+    """Which program stands for git (`adapters.hosted`, the row `git_program`): on the first host the word itself, which the
+    run finds on the PATH."""
+
+    async def now(self, environ: Mapping[str, str]) -> str:
+        """The program a call with `environ` starts, asked before each one; `GitMissing` where it is known that there is
+        none."""
+        return EXECUTABLE                                                    # nothing is looked up before the run
+
+
 class GitReader:
     """Runs git; never writes with it."""
 
-    def __init__(self):
-        """No call yet; the bound on calls at once is made on the first one, on the running loop."""
+    def __init__(self, run: Callable | None = None, program: GitProgram | None = None):
+        """No call yet; the bound on calls at once is made on the first one, on the running loop. `run`: the host's own
+        (`adapters.hosted`); None: `_process`'s, read at each call. `program`: the host's own too; None: the word."""
+        self._run, self._program = run, program or GitProgram()              # what starts one; which one
         self._slots: tuple[asyncio.AbstractEventLoop, asyncio.Semaphore] | None = None  # (loop, semaphore)
         self._along: tuple[float, tuple[str, ...]] | None = None             # when it was read, and what goes along
 
     async def run(self, cwd: str, subcommand: str, *args: str) -> GitResult:
         """`git <BASE_OPTIONS> <subcommand> <args…>` in `cwd`. `subcommand` is one entry of `ALLOWED` (two words for
-        `worktree list`); anything else raises `GitRefused`. A non-zero exit is a result, not an error. No `git`
-        on the PATH, or no such folder, raises the `OSError` that says so."""
+        `worktree list`); anything else raises `GitRefused`. A non-zero exit is a result, not an error. No git on this
+        machine raises `GitMissing`; no such folder, the `OSError` that says so."""
         return await self._ran(cwd, _argv(subcommand, args), _inherited())   # git looks for its repository upwards too
 
     async def run_at(self, top: str, above: str, subcommand: str, *args: str) -> GitResult:
@@ -125,16 +162,23 @@ class GitReader:
     async def _read_along(self) -> tuple[str, ...]:
         """What of the person's settings goes along, as options: as git says it of all their settings outside any
         repository (`GIT_DIR` leads nowhere). Nothing when git does not answer."""
-        ran = await self._ran("/", (EXECUTABLE, *THEIRS), {**_inherited(), "GIT_DIR": NOWHERE})  # it reads, no more
+        given = {**_inherited(), "GIT_DIR": NO_PLACE}                        # as the person's own git, of no repository
+        ran = await self._ran(os.path.abspath(os.sep), (EXECUTABLE, *THEIRS), given)  # it reads, no more
         if ran.code not in (0, 1) or ran.cut:                                # 1: none of them is set
             return ()                                                        # never a part of it
-        env = Env()                                                          # where the person's files are
-        return carried(ran.stdout, env.home().as_posix(), env.environment().get("XDG_CONFIG_HOME"))  # as options
+        home = await asyncio.to_thread(_home, given)                         # nothing else waits for that disk
+        return carried(ran.stdout, home, given.get("XDG_CONFIG_HOME"))       # as options
 
-    async def _ran(self, cwd: str, argv: tuple[str, ...], given: Mapping[str, str]) -> GitResult:
-        """One bounded call of this line, in this folder, with this environment."""
+    async def _ran(self, cwd: str, line: tuple[str, ...], given: Mapping[str, str]) -> GitResult:
+        """One bounded call of this line, in this folder, with this environment, of the program that stands for git."""
         async with self._semaphore():                                        # at most CONCURRENCY at once
-            ran = await _process.run(argv, cwd, given, TIMEOUT_S, MAX_BYTES)  # bounded in time and bytes
+            argv = (await self._program.now(given), *line[1:])               # the word, or this system's own answer
+            try:
+                ran = await (self._run or _process.run)(argv, cwd, given, TIMEOUT_S, MAX_BYTES)  # bounded in time and bytes
+            except FileNotFoundError as error:                               # the program, or the folder
+                if error.filename == cwd:                                    # the folder is gone
+                    raise                                                    # as the system says it
+                raise GitMissing(error.errno, error.strerror, EXECUTABLE) from error  # no git
         return GitResult(ran.code, ran.stdout, ran.stderr.decode("utf-8", "replace"), ran.cut)  # raw
 
     def _semaphore(self) -> asyncio.Semaphore:

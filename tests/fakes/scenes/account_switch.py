@@ -1,7 +1,8 @@
 """The scene `account_switch` (`--scene shell --scene account_switch`): the window's account before and after a
 login. `auth status` answers signed out at every read until the login's line (`… auth login`, run in the pane) has
 opened in a pty, and signed in with a made-up address at every read from then on, however many reads the page makes
-(after its first frame, at each opening of the menu, after each login). The login's pty is a stand-in that ends at the
+(after its first frame, at each opening of the menu, after each login); the start's check, told «signed out» by
+another scene, reads signed in then too. The login's pty is a stand-in that ends at the
 first byte typed into it (a test types ctrl+d), as a login ends once the person has answered it; every other line
 keeps the fake composition's stand-in. No `claude` and no shell of the person is run; every value is made up.
 """
@@ -35,6 +36,7 @@ class LoginPty(CatPty):
         if tuple(argv[1:]) == ("auth", "login"):                             # the account's login
             self.CAT = ENDS                                                  # this pty's stand-in alone
             self._cli.outcomes["auth_status"] = answer(AFTER)                # signed in from now on, at every read
+            self._cli.outcomes["login"] = True                               # and to the start's check
         await super().open(argv, cwd, env, cols, rows)                       # the real adapter does the rest
 
 

@@ -7,8 +7,8 @@ import os                                                                    # l
 
 import pytest                                                                # the fixtures
 
-from ade.adapters import claude_cli as cli_module                            # its runner, replaced by a recorder
-from ade.adapters.claude_cli import ClaudeCli                                # under test
+from ade.adapters.claude import cli as cli_module                            # its runner, replaced by a recorder
+from ade.adapters.claude.cli import ClaudeCli                                # under test
 from ade.adapters.env import Env                                             # a made-up environment
 from ade.adapters.fs_reader import FsReader                                  # under test
 from tests.fakes.claude_cli import FakeClaudeCli                             # the same names, in memory

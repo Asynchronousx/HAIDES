@@ -39,11 +39,11 @@ APP = "/src/packaging/smoke_update_app.py"                                   # t
 PAGE = "https://release-page.test/ade"                                       # the smoke's own release page (RFC 2606)
 IMAGES = {"appimage": "localhost/ade-build:smoke-appimage-fedora", "deb": "localhost/ade-build:smoke-deb-jammy",
           "rpm": "localhost/ade-build:smoke-rpm-fedora"}                     # the build's smoke images
-# Over the image's own 0.1.0. The rpm: the image's package removed first (replaced at the same version, the old one's
-# removal script runs after the new one's install script and takes `/usr/bin/<slug>` away), and the file installed
-# with no signature check (the packages carry none, a non-goal on Linux; dnf does not ask one of a local file either)
+# Over the image's own package, as a person does it, so that each proof starts by `/usr/bin/<slug>` after an update: the
+# old rpm's removal script runs after the new one's install script and takes that command away; `rpm-after-update.sh`
+# puts it back. No signature check (the packages carry none, a non-goal on Linux; dnf asks none of a local file either)
 INSTALL = {"deb": "dpkg -i {file} > /tmp/install.log 2>&1",
-           "rpm": "{{ rpm -e --nodeps haides && rpm -i --nosignature {file}; }} > /tmp/install.log 2>&1"}
+           "rpm": "rpm -U --replacepkgs --nosignature {file} > /tmp/install.log 2>&1"}
 
 
 def said(text: str) -> None:

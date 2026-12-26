@@ -4,8 +4,8 @@ rows of the last poll, nothing is read, so a used folder is offered whether or n
 one that is gone is answered as any start is).
 
 Their one order, the field's everywhere (an empty field's list, a bare name's matches, a path's best match): the most
-sessions first, then the latest start, then the path. The new-session panel's table (`model.session.folder_counts`)
-orders equal counts by path alone: it is not this module's.
+sessions first, then the latest start, then the path. What New session shows before anything is typed goes by the
+latest start alone (`model.session.known_folders`).
 """
 from __future__ import annotations
 

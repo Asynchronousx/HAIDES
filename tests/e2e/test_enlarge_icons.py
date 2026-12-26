@@ -3,14 +3,13 @@ the correct one for enlarging would be the one that we have when opening a file�
 file we need the rectangular box with the expansion to the left like expanding a column»), in headless Chrome on the
 fake app with the scene `whole`. No session is started.
 
-- The fold in the line draws Lucide's `maximize-2` while it means «Session alone» and `minimize-2` while it means
+- The fold in the line draws `maximize-2` while it means «Session alone» and `minimize-2` while it means
   «Back» (a panel open over the session alone: the line is drawn and nothing is open to fold); the icon follows what
   a click does.
 - The way back in the window's top bar, the session alone, draws `minimize-2`.
 - The file control draws `panel-right-open` (its arrow points left) with the session shown, hint «Show the file
   alone», and `panel-right-close` (its arrow points right) with the file alone, hint «Bring the session back».
-- Each of the four drawings equals Lucide 1.88.0's `icons/<name>.svg`, element for element and attribute for
-  attribute (written out here, as the files hold them).
+- The four drawings are four, each of cells; which way each arrow points: tests/unit/test_page_icons.py.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_enlarge_icons.py [--shots DIR]
 """
@@ -28,17 +27,9 @@ pytestmark = pytest.mark.browser                                             # c
 ALONE = "document.getElementById('app').hasAttribute('data-alone')"           # the session alone
 FACE = """((sel) => { const c = document.querySelector(sel); if (!c) return null; const s = c.querySelector('svg');
   return {name: s ? s.dataset.icon || null : null, hint: c.title, label: c.getAttribute('aria-label'),
-    drawing: s ? [...s.children].map((e) => [e.tagName, Object.fromEntries([...e.attributes].map((a) => [a.name, a.value]))])
-      : null}; })"""                                                         # a control's drawing, element by element
-BOX = {"width": "18", "height": "18", "x": "3", "y": "3", "rx": "2"}          # the panels' frame, as Lucide writes it
-LUCIDE = {                                                                   # Lucide 1.88.0's icons/<name>.svg
-    "maximize-2": [["path", {"d": "M15 3h6v6"}], ["path", {"d": "m21 3-7 7"}], ["path", {"d": "m3 21 7-7"}],
-                   ["path", {"d": "M9 21H3v-6"}]],
-    "minimize-2": [["path", {"d": "m14 10 7-7"}], ["path", {"d": "M20 10h-6V4"}], ["path", {"d": "m3 21 7-7"}],
-                   ["path", {"d": "M4 14h6v6"}]],
-    "panel-right-open": [["rect", BOX], ["path", {"d": "M15 3v18"}], ["path", {"d": "m10 15-3-3 3-3"}]],
-    "panel-right-close": [["rect", BOX], ["path", {"d": "M15 3v18"}], ["path", {"d": "m8 9 3 3-3 3"}]],
-}
+    drawing: s ? [...s.querySelectorAll('.cells-rest path')].map((e) => e.getAttribute('d')).join() : null}; })"""  # a control's drawing: the outline of its cells
+
+PAINTED = "!!document.querySelector('%s .cells-rest path')?.getAttribute('d')"
 
 
 async def face(page, selector: str) -> dict:
@@ -53,6 +44,7 @@ async def faces(person, _app) -> dict:
     seen["fold-alone"] = await face(page, "#controls .fold-ctl")             # something to fold away
     path = await until(page, "(d => d && d.first.length && d.first[0].path)(window.__ade.state().panels.diff)")
     await command(page, "open-file", {"path": path}); await until(page, "!document.getElementById('filepane').hidden")
+    await until(page, PAINTED % "#filepane .file-alone")                     # a sign is painted once it has its size
     seen["file-shown"] = await face(page, "#filepane .file-alone")           # the session beside the file
     await command(page, "centre", {"shown": False})                          # the file alone
     await until(page, "window.__ade.state().view.centre === false"); await asyncio.sleep(0.4)
@@ -83,5 +75,7 @@ def test_the_enlarge_icons_follow_what_a_click_does(tmp_path, request):
         # Catches: the old aggressive arrows (`maximize`, `minimize`, `expand`) still drawn, an icon that does not
         # follow the control's meaning, or a hint and a name that say another thing than the drawing.
         assert (got["name"], got["hint"], got["label"]) == (name, hint, hint), (place, got)
-        # Catches: a drawing copied by hand with a slip (an arrow pointing the other way, a missing stroke).
-        assert got["drawing"] == LUCIDE[name], (place, got["drawing"])
+    # Catches: one drawing for two meanings, or two for one.
+    drawn = {place: seen[place]["drawing"] for place in want}                # each control's cells
+    assert all(drawn.values()) and drawn["fold-back"] == drawn["alone"], drawn
+    assert len(set(drawn.values())) == 4, drawn

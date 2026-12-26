@@ -34,4 +34,10 @@ WORDS = "runs Claude Code 2.1.346; 2.1.347 is installed"                     # t
 ])
 def test_the_words_only_for_a_lower_version_on_both_readable_sides(running, installed, expected):
     # Catches: words for an equal, newer or unreadable version; a comparison as text; a ` (deleted)` that hides one.
-    assert behind(running, installed) == expected                            # one assertion a row
+    assert behind(running, installed, "Claude Code") == expected             # one assertion a row
+
+
+def test_the_words_name_the_cli_the_session_runs_on():
+    # Catches: another CLI's session said to run Claude Code.
+    assert behind(OLD, NEW, "Made-up CLI") == "runs Made-up CLI 2.1.346; 2.1.347 is installed"
+    assert behind(NEW, NEW, "Made-up CLI") == ""                             # nothing to update

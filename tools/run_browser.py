@@ -1,9 +1,10 @@
 """The whole browser suite, once, then each failed test again alone: a page that never reached its first drawn state
 fails a test inside a long run and passes alone, and the run names those tests instead of turning red on them.
 
-    .venv/bin/python tools/run_browser.py [pytest arguments…]
+    .venv/bin/python tools/run_browser.py [--part K/N] [pytest arguments…]
 
-One whole run, `pytest -q --e2e tests/e2e/` with the arguments given; then each test it lists as `FAILED` or `ERROR`
+One whole run, `pytest -q --e2e tests/e2e/` with the arguments given, or with `--part 2/3` the second of three parts of
+it, each on a machine of its own: every third test file, no file in two parts and none in no part; then each test it lists as `FAILED` or `ERROR`
 in its short summary runs alone, in a process of its own, up to twice (one more try than a single rerun: two checks
 have passed only at their second try alone). A test that passes alone is a start-up failure; one that fails twice
 alone is a failure. The number passed is read from pytest's own summary line, never counted here. The last line is
@@ -85,9 +86,27 @@ def verdict(code: int, text: str, run) -> "tuple[bool, str]":
     return True, f"BROWSER PASS: {passed} passed, {len(startup)} start-up failures"  # every failure passed alone
 
 
+def part_of(files: "list[str]", part: str) -> "list[str]":
+    """The files of `part`, `K/N`: each N-th of them from the K-th on, so that every file is in one part and in one
+    alone. `SystemExit` for a part that is none: it would run no test, or leave some to nobody."""
+    match = re.fullmatch(r"(\d+)/(\d+)", part)                              # which, of how many
+    which, of = (int(match.group(1)), int(match.group(2))) if match else (0, 0)  # two numbers, or neither
+    if not 1 <= which <= of <= len(files):                                   # outside, or parts with no file
+        raise SystemExit(f"run_browser: no such part: {part} of {len(files)} test files")  # said, nothing run
+    return files[which - 1::of]                                              # in the files' own order
+
+
+def suite(args: "list[str]") -> "list[str]":
+    """What pytest is given: the whole suite, or the files of the part that `args` names first; then the rest."""
+    if args[:1] != ["--part"]:                                               # the whole suite
+        return [SUITE, *args]                                                # one folder
+    files = sorted(file.relative_to(REPO).as_posix() for file in (REPO / SUITE).glob("test_*.py"))  # the same everywhere
+    return [*part_of(files, "".join(args[1:2])), *args[2:]]                  # this part's
+
+
 def main(argv: "list[str] | None" = None, run=pytest_run) -> int:
     """The whole run with `argv`, the reruns, the last line; 0 for a pass, 1 otherwise."""
-    code, text = run([SUITE, *(sys.argv[1:] if argv is None else argv)])     # the whole suite, once
+    code, text = run(suite(sys.argv[1:] if argv is None else argv))          # the suite, or its part, once
     ok, last = verdict(code, text, run)                                      # the reruns, the verdict
     print(last)                                                              # the last line
     return 0 if ok else 1                                                    # gating

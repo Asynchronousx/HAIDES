@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import asyncio                                                               # the disk off the loop
 import json                                                                  # the file is JSON
-import os                                                                    # fsync, replace, unlink
+import os                                                                    # fsync, unlink
 import tempfile                                                              # the temporary name beside the file
 from pathlib import Path                                                     # the file
 from typing import NamedTuple, Sequence                                      # what is stored
 
+from ade.adapters._moved import moved                                        # over the old file
 from ade.adapters.env import Env                                             # where the data folder is
 
 READY_FILE = "ready.json"                                                    # under the data folder, beside `seen.json`
@@ -105,7 +106,7 @@ def _write(path: Path, ready: Sequence[str], working: Sequence[str]) -> None:
             handle.write(text)                                               # the whole content
             handle.flush()                                                   # out of Python's buffer
             os.fsync(handle.fileno())                                        # onto the disk
-        os.replace(temporary, path)                                          # atomic on one file system
+        moved(temporary, path)                                               # atomic on one file system
     except BaseException:                                                    # anything went wrong
         try:
             os.unlink(temporary)                                             # no temporary file is left behind

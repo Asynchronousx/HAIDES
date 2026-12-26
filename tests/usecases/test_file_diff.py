@@ -7,7 +7,7 @@ import asyncio                                                               # t
 import pytest                                                                # refusals
 
 from ade.model.paths import OutsideRoot                                      # the checkout itself
-from ade.model.settings import DIFF_MAX_LINES                                # the per-file cap
+from ade.model.settings import DIFF_MAX_BYTES, DIFF_MAX_LINES                # the caps per file
 from tests.usecases.changes_rig import DIFF, STATUS, DiffRig, ordinary, status, untracked  # the rig
 
 
@@ -37,6 +37,57 @@ def test_long_files_are_capped_and_the_cut_said():
     assert (len(gen["lines"]), gen["cut"], gen["lines"][0]) == (DIFF_MAX_LINES, True,
                                                                 {"kind": "+", "old": None, "new": 1, "text": "0",
                                                                  "pieces": [["", "0"]]})
+
+
+def test_a_new_file_that_is_cut_says_whether_another_program_may_open_the_whole_of_it():
+    # Catches: «… more lines» as the end of a new file, with no way to the rest, while the same file offers «Open
+    # outside» once it is committed; the offer to open a script; a change of a long file taken for the file.
+    rig, long = DiffRig(), "a line\n" * (DIFF_MAX_LINES + 5)
+    rig.repository()
+    for path in ("new.txt", "new.sh"):
+        rig.fs.add_file(path, long)
+        asked(rig, path, untracked(path.encode()))
+    rig.fs.add_file("short.txt", "a line\n"), asked(rig, "short.txt", untracked(b"short.txt"))
+    asked(rig, "old.txt", ordinary(b"old.txt"))
+    change = b"@@ -1,1 +1,2006 @@\n kept\n" + b"+a line\n" * (DIFF_MAX_LINES + 5)
+    rig.git.answer(*DIFF, ":(literal)old.txt", stdout=change)
+    assert [diff_of(rig, path).get("outside") for path in ("new.txt", "new.sh", "short.txt", "old.txt")] == [
+        True, False, None, None]
+
+
+def test_a_change_without_a_line_is_said():
+    # Catches: an open file with nothing in it: a script made executable, a new file that is empty.
+    rig = DiffRig()
+    rig.repository()
+    for path, said in (("run.sh", b"old mode 100644\nnew mode 100755\n"),
+                       ("mark", b"new file mode 100644\nindex 0000000..e69de29\n")):
+        asked(rig, path, ordinary(path.encode()))
+        rig.git.answer(*DIFF, f":(literal){path}", stdout=b"diff --git a/x b/x\n" + said)
+    rig.fs.add_file("new", ""), asked(rig, "new", untracked(b"new"))
+    assert [diff_of(rig, path)["note"] for path in ("run.sh", "mark", "new")] == [
+        "no line changed, only its mode: 644 → 755", "an empty file", "an empty file"]
+
+
+def test_a_new_file_s_number_is_its_own_or_none():
+    # Catches: +10700 beside a new file of 30,000 lines: the part that was read, told as the whole of it.
+    rig, line = DiffRig(), "a made-up line of a long file\n"
+    rig.repository(untracked(b"long.txt"), untracked(b"short.txt"))
+    rig.fs.add_file("long.txt", line * (DIFF_MAX_BYTES // len(line) * 3)), rig.fs.add_file("short.txt", line * 3)
+    panel = asyncio.run(rig.changes.groups(rig.session()))
+    counts = {one["path"]: one["counts"] for part in ("first", "second") for one in panel[part] or ()}
+    assert counts == {"long.txt": None, "short.txt": {"added": 3, "removed": 0}}
+
+
+def test_what_git_says_nothing_of_is_told_apart():
+    # Catches: a new file that was deleted while it was open, and a link to a folder, both «no change against HEAD».
+    rig = DiffRig()
+    rig.repository()
+    rig.fs.add_dir("docs"), rig.fs.add_link("shown", "docs")
+    for path in ("docs", "gone.txt"):
+        asked(rig, path)
+    assert diff_of(rig, "shown")["note"] == "docs: a folder, not a file"
+    with pytest.raises(FileNotFoundError, match="^gone.txt: no such file or folder in the checkout$"):
+        diff_of(rig, "gone.txt")
 
 
 @pytest.mark.parametrize("record, note", [

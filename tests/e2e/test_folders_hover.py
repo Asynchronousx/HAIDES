@@ -4,7 +4,7 @@ the page, the pixels 2 px inside the bar's two edges at the line's middle.
 
 1. (C1) Scene `folders_offer`, the line open: the second folder line under the pointer has the ground, the shadow and
    the clip a session row has under the pointer (`--row-hover`, a band from edge to edge of the bar), its words and
-   icon keep their colours, the hand is shown; the keys' highlight with the pointer on it stays the highlight's look.
+   icon take the pointer's colour, the hand is shown; the keys' highlight with the pointer on it stays the highlight's look.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_folders_hover.py
 """
@@ -25,8 +25,8 @@ EXTRA = """(sel => { const e = document.querySelector(sel), c = getComputedStyle
   const probe = (v) => { const p = document.createElement('i'); p.style.color = v; document.body.append(p);
     const got = getComputedStyle(p).color; p.remove(); return got; };
   return {cursor: c.cursor, color: c.color, icon: i ? [getComputedStyle(i).color, i.getBoundingClientRect().width,
-    i.getBoundingClientRect().height] : null, dim: probe('var(--dim)'), accent: probe('var(--accent)'),
-    text: probe('var(--text)')}; })"""                                       # the hand, the colours, the icon's size
+    i.getBoundingClientRect().height] : null, dim: probe('var(--dim)'), touch: probe('var(--touch)'), accent: probe('var(--accent)'),
+    text: probe('var(--text)'), raised: probe('var(--raised)')}; })"""                                       # the hand, the colours, the icon's size
 
 
 async def under(page, sel: str) -> dict:
@@ -64,8 +64,8 @@ def test_a_folder_line_under_the_pointer_stands_on_a_rows_band(tmp_path, request
         assert (line["on"]["shadow"], line["on"]["clip"]) == (row["on"]["shadow"], row["on"]["clip"]), name
         band = channels(row["on"]["ground"])                                 # the row's band
         assert all(max(abs(a - b) for a, b in zip(px, band)) <= 2 for px in line["px"]), name  # edge to edge
-        # Catches: words or icon recoloured by the pointer, the accent used, no hand.
-        assert line["on"]["words"] == line["rest"]["words"] and line["cursor"] == "pointer", name
-        assert line["accent"] not in (line["color"], line["icon"][0]), name
+        # Catches: words or icon that stay as they are under the pointer, one without the other, no hand.
+        assert line["color"] == line["icon"][0] == line["touch"] and line["cursor"] == "pointer", name
+        assert line["touch"] not in line["rest"]["words"], name
     # Catches: the band drawn over the keys' highlight.
-    assert out["chosen"]["on"]["ground"] == out["chosen"]["text"]
+    assert out["chosen"]["on"]["ground"] == out["chosen"]["raised"]           # chosen as in every list

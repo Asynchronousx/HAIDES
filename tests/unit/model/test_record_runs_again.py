@@ -6,8 +6,9 @@ merge took out of the hide. Pure: every expected value is written out here.
 from dataclasses import replace                                              # an entry changed
 
 from ade.model import record                                                 # under test
+from ade.model.claude.entry import row_from_entry                            # a row, from an entry
 from ade.model.record import HIDDEN, OPEN, Entry, Record                     # the states, an entry, the record
-from ade.model.session import Row, row_from_entry                            # what a read gives
+from ade.model.session import Row                                            # what a read gives
 
 T, HID = 1794508000000, 1_800_000_000.0                                      # a made-up start (ms); the hide's instant
 SHORT, SID = "0000000b", "00000000-0000-4000-8000-00000000000b"              # the session's short id and conversation

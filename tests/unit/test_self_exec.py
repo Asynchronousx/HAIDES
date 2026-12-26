@@ -1,5 +1,6 @@
 """`adapters.self_exec`: whether the app is packaged, and the command line that runs a helper in
 both forms. «Packaged» is given to the functions (or put on `sys` for the one reader); nothing is built or frozen."""
+import inspect                                                               # what a helper takes
 import sys                                                                   # the interpreter
 
 import pytest                                                                # an expected refusal
@@ -27,12 +28,21 @@ def test_packaged_is_read_from_the_interpreter(monkeypatch):
 
 def test_the_helpers_are_one_closed_tuple():
     # Catches: a helper name taken from outside reaching `importlib` (any module of the app could be run).
-    assert self_exec.HELPERS == (("watch", "ade.adapters._watch_helper"),)   # the one helper today
+    assert self_exec.HELPERS == (("watch", "ade.adapters._watch_helper"),    # every host's
+                                 ("folder-dialog", "ade.adapters.macos._folder_dialog_osascript"))  # the second host's
     for name in ("", "ade.adapters._watch_helper", "../watch", "launcher"):  # a module, a path, a word
-        with pytest.raises(self_exec.UnknownHelper, match="the helpers are watch"):
+        with pytest.raises(self_exec.UnknownHelper, match="the helpers are watch, folder-dialog"):
             self_exec.helper_argv(name, packaged=True)
         with pytest.raises(self_exec.UnknownHelper):
             self_exec.helper_main(name)
+
+
+@pytest.mark.parametrize("name, module", self_exec.HELPERS)
+def test_every_helper_can_be_loaded_here_and_takes_its_words(name, module):
+    # Catches: a helper that only its own host can load (the package of every host takes each of them in), or one
+    # without the `main(argv)` that the packaged app calls.
+    run = self_exec.helper_main(name)                                        # loaded now
+    assert run.__module__ == module and len(inspect.signature(run).parameters) == 1  # its own, with the words
 
 
 def test_a_helpers_main_is_its_own_module_main():

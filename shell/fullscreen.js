@@ -1,10 +1,11 @@
 'use strict';
 /**
  * Fullscreen, the shell's half: the key and the toggle. F11 pressed alone (a key down, no modifier, not a key held
- * down repeating) is the shell's on the first host and never reaches the page, nor a program in its terminal: the
- * window goes in or out of fullscreen. No other key is taken, Esc least of all. The page's own fullscreen (the HTML
- * one) stays refused by `guard.js`; the page asks through the bridge (`window_bridge.js`), and both hear what the
- * window did from its `enter-full-screen` and `leave-full-screen` events.
+ * down repeating) is the shell's and never reaches the page, nor a program in its terminal: the window goes in or out
+ * of fullscreen. Not on the second host, whose menu holds the full screen and its key (`menu.js`). No other key is
+ * taken, Esc least of all. The page's own fullscreen (the HTML one) stays refused by `guard.js`; the page asks through
+ * the bridge (`window_bridge.js`), and both hear what the window did from its `enter-full-screen` and
+ * `leave-full-screen` events.
  */
 const { MACOS } = require('./host');                                         // the second host's name
 
@@ -32,12 +33,12 @@ function toggle(win) {
 }
 
 /**
- * Take F11 from the window's page, on the first host only.
+ * Take F11 from the window's page, but on the second host.
  * @param {object} win the window
  * @param {string} [host] the host (`host.js`); none: the first
  */
 function watchKey(win, host) {
-  if (host === MACOS) return;                                                // the second host's keys are a later piece's
+  if (host === MACOS) return;                                                // the menu's entry has a key of its own
   win.webContents.on('before-input-event', (event, input) => {               // before the page sees it
     if (!isKey(input)) return;                                               // not ours: the page's
     event.preventDefault();                                                  // never the page's, nor the terminal's

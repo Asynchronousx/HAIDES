@@ -8,7 +8,7 @@ import subprocess                                                            # t
 
 from ade.adapters.fs_reader import FsReader                                  # the real disk, read only
 from ade.adapters.git_reader import GitReader                                # the real git, read only
-from ade.model.session import row_from_entry                                 # an entry → a row
+from ade.model.claude.entry import row_from_entry                            # an entry → a row
 from ade.usecases.changes import Changes                                     # under test
 from ade.usecases.transcripts import Transcripts                             # the touched paths (none here)
 from ade.usecases.view import ViewHub                                        # where the panel goes
@@ -17,6 +17,7 @@ from tests.fakes.fs_watch import FakeFsWatch                                 # n
 from tests.fakes.log import FakeLog                                          # in memory
 from tests.fakes.settings_store import FakeSettingsStore                     # in memory
 from tests.fakes.transcript_reader import FakeTranscriptReader               # no transcript
+from tests.usecases.history_rig import over                                  # Claude Code's history over a reader
 from tests.usecases.rig import entry                                         # a made-up entry
 
 A_TXT = [{"kind": " ", "old": 1, "new": 1, "text": "one"}, {"kind": "-", "old": 2, "new": None, "text": "two"},
@@ -50,7 +51,7 @@ def changes() -> Changes:
     """The use case over the real git and disk; everything else a fake."""
     clock, log = FakeClock(), FakeLog()                                      # stand still; in memory
     hub = ViewHub(clock, FakeSettingsStore(), log)                           # the one view state
-    return Changes(GitReader(), FsReader(), FakeFsWatch(), Transcripts(FakeTranscriptReader(), hub, log), clock,
+    return Changes(GitReader(), FsReader(), FakeFsWatch(), Transcripts(over(FakeTranscriptReader()), hub, log), clock,
                    hub, log)                                                 # as the launcher builds it
 
 

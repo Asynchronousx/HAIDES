@@ -108,6 +108,13 @@ def test_resolve_follows_every_link_for_the_confinement_check(checkout, tmp_path
             resolve(rel)
 
 
+def test_no_file_of_this_host_is_away(checkout):
+    """No file, folder or missing name is said to be somewhere else: on this host nothing is asked for it.
+    Would catch: numbers missing in the Diff tab for files that are there."""
+    reader, root = checkout                                                  # either side
+    assert not any(asyncio.run(reader.away(f"{root}/{rel}")) for rel in ("big.txt", "src", "inside-link", "none"))
+
+
 def test_kind_of_says_what_the_name_itself_is(checkout):
     """A file, a folder, a link whatever it leads to, there or not; a name under a link is looked at where that leads;
     nothing there, or a file on the way, is None; a folder seen from inside is one. Would catch: a link taken for what
@@ -117,6 +124,14 @@ def test_kind_of_says_what_the_name_itself_is(checkout):
              "dir-link/app.py": FILE, "absent": None, "absent/x": None, "src/app.py/x": None, "src/.": DIR,
              "src/app.py/.": None}                                           # each by its name
     assert {rel: asyncio.run(reader.kind_of(f"{root}/{rel}")) for rel in kinds} == kinds  # never followed
+
+
+def test_a_folder_has_one_spelling_here(checkout):
+    """`spelled` gives a folder's path as it is, whatever its letters: this host's disks know no other.
+    Would catch: a checkout looked for under a name that nobody gave it."""
+    reader, root = checkout                                                  # either side
+    assert asyncio.run(reader.spelled(f"{root}/src")) == f"{root}/src"       # as given
+    assert asyncio.run(reader.spelled(f"{root}/SRC")) == f"{root}/SRC"       # another name, there or not
 
 
 def test_resolve_shared_leaves_out_what_each_process_sees_as_its_own(checkout):
@@ -134,7 +149,7 @@ def test_resolve_shared_leaves_out_what_each_process_sees_as_its_own(checkout):
         link(name, target)                                                   # each a link of the checkout
     for rel in ("src/app.py", "inside-link", "dir-link/../src/./app.py", "chain/app.py", "src//app.py", ""):  # the same
         assert ask(f"{root}/{rel}") == asyncio.run(reader.resolve(f"{root}/{rel}")), rel  # for every program
-    for path in ("/proc/self/cwd", "/dev/fd/0", f"{root}/own", f"{root}/up/src", f"{root}/open",
+    for path in ("/proc/self/cwd", "/dev/fd/0", "/PROC/self/cwd", f"{root}/own", f"{root}/up/src", f"{root}/open",
                  f"{root}/over", f"{root}/again/src"):                       # each by another way
         with pytest.raises(Shifting):                                        # not looked at
             ask(path)

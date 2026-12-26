@@ -7,6 +7,7 @@
  * Two strings here are not the product's name: `python -m ade --stop` names the Python package `ade` (it is not
  * renamed with the product) and the environment variable of the run from source.
  */
+const { MACOS, WINDOWS } = require('./host');                                // the two hosts with no deb and no rpm
 
 const VARIABLE = 'ADE_SHELL_BACKEND';                                        // the run from source's backend command
 const SOURCE_STOP = 'python -m ade --stop';                                  // the Python package's own stop
@@ -91,11 +92,15 @@ function badAddress(name, stderr) {
 
 /**
  * The process was started with the browser's sandbox switched off (electron-builder's AppImage launcher does it by
- * itself where the system refuses user namespaces): the app does not run so.
+ * itself where the system refuses user namespaces): the app does not run so. On the other two hosts only the person's
+ * own switch does it: there is no other package to name.
  * @param {string} name the product's name
+ * @param {string} [host] the host (`host.js`); none: the first
  * @returns {string} the message
  */
-function noSandbox(name) {
+function noSandbox(name, host) {
+  if (host === MACOS || host === WINDOWS) return `${name} was started with the browser's sandbox switched off, and it `
+    + 'does not run without it. Start it again with no such switch. Nothing was started.';
   return `This package of ${name} cannot keep the browser's sandbox on this system, and ${name} does not run without `
     + 'it. The deb or the rpm package sets the sandbox up: install one of them instead. Nothing was started.';
 }
@@ -137,9 +142,19 @@ function updateInstalled(version) {
   return `version ${version} is installed; it runs from the app's next start`;  // nothing is restarted
 }
 
+/**
+ * What a screen reader says of the sign on the app's icon.
+ * @param {number} n how many sessions wait, one or more
+ * @returns {string} the window title's own words, whole
+ */
+function needYou(n) {
+  return n === 1 ? '1 session needs you' : `${n} sessions need you`;         // the number, past nine too
+}
+
 module.exports = {                                                           // read by the modules that speak
   VARIABLE, SOURCE_STOP, FOLDER_OPEN, FOLDER_FAILED, FOLDER_REFUSED,
   UPDATE_REFUSED, UPDATE_UNREACHABLE, UPDATE_NOT_CHECKED, UPDATE_NO_PAGE, UPDATE_STALLED, UPDATE_DOWNLOAD_FAILED,
   UPDATE_NOT_ENTRY, UPDATE_NOT_REPLACED,
-  anotherRuns, badAddress, ended, noAddress, noCommand, noSandbox, noWindow, pageLost, updateInstalled, updateNoAnswer,
+  anotherRuns, badAddress, ended, needYou, noAddress, noCommand, noSandbox, noWindow, pageLost, updateInstalled,
+  updateNoAnswer,
 };

@@ -17,14 +17,17 @@ import pytest                                                                # t
 
 from tests.e2e.pair_rig import run_pair, unfolded                            # the fake app, Chrome, the manager
 from tests.e2e.pane_page import (ENDS, FACTS, FAIL_LAUNCH, GONE, INTERACTIVE, NO_LAUNCH, attach_full, click_listed,
-                                 command, facts)                             # the scene's rows; the pane's facts
+                                 command, facts, settle)                     # the scene's rows; the pane's facts
+from tests.e2e.test_closing_page import FOCUS                                # who has the keys
+from tests.e2e.test_edit_mode import SENT, TAKE                              # the commands the page sent
 from tests.e2e.test_review_page import CLOSE_TERM, TERM_REOPENED, reload_recording_sockets  # the closed socket
 from tests.e2e.test_window import until                                      # a page condition
 from tests.start_choice import CHOICE                                        # every start's model and effort
 
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
-START = "n\nNew session\n,\nSettings\n↑↓\nChoose a session"  # the start card, no last session, list hidden: key then words
-ENDED_NOTE = "the attach ended · ↵ attaches again"                           # the note beside an ended attach
+START = ("n\nNew session\n~/pane-1 · Claude Code\n,\nSettings\n"               # the start card, no last session, list
+         "↑↓\nChoose a session\n2 need you")                                 # hidden: key, words, what each will do
+ENDED_NOTE = "the attach ended: ↵ attaches again"                           # the note beside an ended attach
 ABOVE = ("(() => { const n = document.querySelector('.term-note').getBoundingClientRect(); "
          "const c = document.querySelector('.pane-card').getBoundingClientRect(); return n.bottom <= c.top + 0.5; })()")
 RECORD = """(kind => { const tab = document.getElementById('session-tab'), end = performance.now() + 10000;
@@ -82,7 +85,8 @@ async def each_card(person, seen: dict) -> None:
 
 
 async def what_stays(person, seen: dict) -> None:
-    """A launch that ran and failed keeps its output; an ended attach keeps its last screen and its note."""
+    """A launch that ran and failed keeps its output; an ended attach keeps its last screen and its note, and ↵ pressed
+    in it does what the note says."""
     page = person.page                                                       # the page
     await command(page, "start", {"folder": FAIL_LAUNCH, **CHOICE})          # a launch that prints and fails
     await until(page, "window.__ade.screen().includes('made-up launch failure') && "
@@ -93,6 +97,11 @@ async def what_stays(person, seen: dict) -> None:
                       "window.__ade.screen().includes('made-up last screen')", 15.0)
     seen["ended"] = await facts(page)                                        # its last screen, its note, no card
     await person.shot("pane-cards-04-ended")
+    await page.eval(SENT); await person.click_cell(3, 3); await page.eval(TAKE)  # the keys in the pane, as after a stop
+    await person.type("a"); await settle(0.3)                                # any other key: nobody reads it
+    seen["letter"] = await page.eval(TAKE)
+    await person.key("Enter"); await settle(0.5)
+    seen["enter"] = [await page.eval(TAKE), await page.eval(FOCUS)]
 
 
 async def closed_socket(person, seen: dict) -> None:
@@ -131,13 +140,17 @@ def test_a_pane_with_no_terminal_is_a_card_and_holds_nothing_of_another_session(
         own = START if kind == "none" else pane["words"] + control          # nothing selected: the start card's actions
         assert pane["drawn"] == own and pane["note_shown"] is None, pane     # its words, or the start card; no note
     assert seen["elsewhere"]["drawn"].startswith("Open in another terminal\nThis session was started with claude")
-    assert seen["not_started"]["drawn"].startswith("Not started\n[Errno 2] No such file or directory")
+    assert seen["not_started"]["drawn"].startswith("Not started\nclaude could not start in ")  # and never a number
+    assert "Errno" not in seen["not_started"]["drawn"], seen["not_started"]
     # Catches: a card over a launch's own output or an ended attach's last screen (they are not another session's).
     for name, kind in (("failed_launch", "launch"), ("ended", "attach")):    # what stays
         pane = seen[name]                                                    # as drawn
         assert (pane["card"], pane["kind"], pane["term"], pane["blank"]) == (None, kind, "block", False), pane
-    assert seen["failed_launch"]["note_shown"] == f"not started: no new session is listed for {FAIL_LAUNCH}"
+    assert seen["failed_launch"]["note_shown"].startswith(f"not started: no new session is listed for {FAIL_LAUNCH}: ")
     assert seen["ended"]["note_shown"] == ENDED_NOTE                         # its note, beside its screen
+    # Catches: «↵ attaches again» beside a pane that has the keys and does nothing with ↵ (3 of 3, 26 December).
+    assert seen["letter"] == [] and [name for name, *_ in seen["enter"][0]] == ["select"], seen["enter"]
+    assert seen["enter"][0][0][1] == {"session": ENDS, "open": True} and seen["enter"][1] == "term", seen["enter"]
     # Catches: the page's own words for a closed socket hidden by a card, or drawn under it.
     assert seen["closed"]["card"] == "elsewhere" and seen["closed"]["note_shown"] is None
     assert seen["closed_above"] is True

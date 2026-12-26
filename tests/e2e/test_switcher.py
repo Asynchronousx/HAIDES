@@ -5,7 +5,7 @@ and scene `empty` with the same start (no session at all). No session is started
 
 W1. The session alone start, nothing selected, the keys on the page: ↓ opens the box with the mark on the first entry,
     ↑ on the last, the entries the pushed rows in the list's order; no command sent, nothing selected or attached.
-W2. ↑ ↓ move the mark and stop at the ends, sending nothing; ↵ sends what a press on that row sends (`select` with
+W2. ↑ ↓ move the mark and go round at the ends, sending nothing; ↵ sends what a press on that row sends (`select` with
     `now`), the box closes and the keys go to the terminal once it is live. A choice that gives a card (an interactive
     row): the keys on the page, never in the terminal.
 W3. Esc: closed, nothing sent, the keys where they were. A press outside the box: closed and swallowed (the start
@@ -20,7 +20,7 @@ W8. A push while open: a row added (the mark stays on its entry), the marked row
     every row removed (the box closes, the keys back on the page).
 W9. An open not answered yet: ↓ and the chord open nothing. No entry at all: ↓ and the chord open nothing, and the
     start card draws no fourth line.
-W10. While open, `d`, `s`, `r`, `n`, `f`, Ctrl+C and Ctrl+Shift+Tab send nothing and leave it as it was; Ctrl+Q
+W10. While open, `d`, `s`, `r`, `n`, `f` and Ctrl+C send nothing and leave it as it was; Ctrl+Q
     closes it and brings the manager back with the keys in the list, as without the box.
 
     .venv/bin/python -m pytest -q --e2e tests/e2e/test_switcher.py [--shots DIR]
@@ -83,12 +83,10 @@ async def moved_and_chosen(person) -> dict:
     """W2: the ends, then ↵."""
     page, seen = person.page, {}                                             # page 1; per step
     await person.key("ArrowDown"); await opened(page)                        # the first marked
-    for _ in range(7):                                                       # past the last
+    for _ in range(4):                                                       # to the last of five
         await person.key("ArrowDown")                                        # down
-    seen["bottom"] = (await page.eval(BOX))["mark"]                          # the last, kept
-    for _ in range(7):                                                       # past the first
-        await person.key("ArrowUp")                                          # up
-    seen["top"] = (await page.eval(BOX))["mark"]                             # the first, kept
+    seen["bottom"] = (await page.eval(BOX))["mark"]                          # the last
+    await person.key("ArrowDown"); seen["top"] = (await page.eval(BOX))["mark"]  # past it: the first
     await person.key("ArrowDown"); await person.key("ArrowDown")             # the third
     seen["marked"] = (await page.eval(BOX))["mark"]                          # by key
     seen["moved_sent"] = await sent(page)                                    # nothing
@@ -120,7 +118,7 @@ async def keys_while_open(person) -> dict:
     was = await page.eval(BOX)                                               # open, from W5
     for key in "dsrnf":                                                      # the list's letters
         await person.key(key)                                                # each pressed
-    await person.key("c", CTRL); await chord(page, shift=True)               # two chords that are no window's
+    await person.key("c", CTRL)                                              # a chord that is no window's
     seen["held"] = [await page.eval(BOX) == was, await sent(page)]           # unchanged, nothing sent
     await person.key("q", CTRL)                                              # the reserved chord
     seen["ctrl_q"] = [await stays_shut(page), await until(page, "!document.getElementById('bar').hidden"),
@@ -156,8 +154,9 @@ async def card_checks(person, _app) -> dict:
     seen["clicked"] = [await sent(page), await page.eval(SHUT), await until(page, LIVE, 15.0),
                        await until(page, f"{FOCUS} === 'term' && {FOCUS}", 10.0)]
     await blurred(page); await person.key("ArrowDown"); await opened(page)   # after the attached one
-    for key in ["ArrowUp"] * 6 + ["ArrowDown"] * seen["rows"].index(ELSEWHERE):  # the top, then the interactive row
-        await person.key(key)                                                # one step
+    here = seen["rows"].index((await page.eval(BOX))["mark"])                # the box goes round: from where it is
+    for _step in range((seen["rows"].index(ELSEWHERE) - here) % len(seen["rows"])):  # to the interactive row
+        await person.key("ArrowDown")                                        # one step
     seen["marked"] = (await page.eval(BOX))["mark"]                          # by key
     await person.key("Enter")                                                # chosen
     seen["card"] = [await sent(page), await until(page, f"{CARD} === 'elsewhere' && {CARD}", 15.0)]
@@ -180,7 +179,7 @@ async def push_checks(person, _app) -> dict:
     await person.key("ArrowDown"); await opened(page); await person.key("Enter")  # the first chosen
     await person.key("ArrowDown"); await chord(page)                         # while unanswered
     seen["unanswered"] = [await stays_shut(page), [n for n, _a in await sent(page)]]
-    await until(page, f"{SELECTED} === {rows[0]!r} && {FOCUS} === 'term'", 15.0)  # answered: live, the keys in it
+    await until(page, f"window.__answered && {SELECTED} === {rows[0]!r} && {FOCUS} === 'term'", 15.0)  # the keys in it
     await blurred(page); await person.key("ArrowDown")                       # the second marked
     seen["open"] = await opened(page)
     await command(page, "restart", {"session": TURN})                        # one more row listed
@@ -226,7 +225,7 @@ def judge_alone(seen: dict) -> None:
     # Catches: the card painted under the open box (a line cut by its edge), moved by it, or not painted again.
     card = seen["card_before"]                                               # visibility, then the rectangle
     assert card[0] == "visible" and seen["card_open"] == ["hidden", *card[1:]] and seen["card_back"] == card
-    # Catches: a mark that wraps or leaves the list, a move that selects, ↵ that does not press the row.
+    # Catches: a mark that stops at an end or leaves the list, a move that selects, ↵ that does not press the row.
     assert (seen["bottom"], seen["top"], seen["marked"], seen["moved_sent"]) == (rows[-1], rows[0], rows[2], [])
     assert seen["chosen_sent"] == [["select", {"session": rows[2], "now": True}]]
     assert seen["chosen"] == [True, rows[2], "term"]

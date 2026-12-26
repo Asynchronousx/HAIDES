@@ -69,8 +69,9 @@ def test_the_file_is_private_whole_and_beside_seen_json(tmp_path):
     # Catches: a file other users can read, a temporary file left behind, or the file written elsewhere.
     asyncio.run(RecordStore(Env(environ(tmp_path))).write(sample()))
     path = tmp_path / "data" / "haides" / "record.json"
-    assert files_under(tmp_path) == ["data/haides/record.json"]                 # alone, no temporary name left
+    assert files_under(tmp_path) == ["data/haides/record.json", "data/haides/record.json.whole"]  # no temporary name left
     assert stat.S_IMODE(os.stat(path).st_mode) == 0o600                      # the person's only
+    assert stat.S_IMODE(os.stat(path.with_name("record.json.whole")).st_mode) == 0o600  # its copy too
     assert stat.S_IMODE(os.stat(path.parent).st_mode) == 0o700              # its folder too
     data = json.loads(path.read_text(encoding="utf-8"))                      # the shape
     assert data == {"version": 2, "folder": "/made-up-config", "pending": [], "bring_over": False, "entries": {
@@ -93,8 +94,37 @@ def test_a_failed_write_leaves_no_temporary_file_and_the_old_file_whole(tmp_path
     monkeypatch.setattr(record_store.os, "fsync", refuse)                    # the store's own `os`
     with pytest.raises(OSError):                                             # raised as it is
         asyncio.run(store.write(Record("/made-up-config", {})))
-    assert files_under(tmp_path) == ["data/haides/record.json"]                 # no temporary name left
+    assert files_under(tmp_path) == ["data/haides/record.json", "data/haides/record.json.whole"]  # no temporary name left
     assert (tmp_path / "data" / "haides" / "record.json").read_text(encoding="utf-8") == before  # whole
+
+
+@pytest.mark.parametrize("text", ["", "{", '{"version": 2}', "\x00\x00"])
+def test_a_damaged_file_is_set_aside_and_its_last_whole_copy_takes_its_place(tmp_path, text):
+    # Catches: every session of the list lost to a file that was cut short; a copy read but not put back, so that a start
+    # that writes nothing leaves the next one with none.
+    async def body():
+        await RecordStore(Env(environ(tmp_path))).write(sample())            # one whole write
+        path.write_text(text, encoding="utf-8")                              # then the damage
+        first = await RecordStore(Env(environ(tmp_path))).read(STAMP)        # a start, which writes nothing
+        return first, await RecordStore(Env(environ(tmp_path))).read(STAMP)  # and the next
+    path = tmp_path / "data" / "haides" / "record.json"
+    first, second = asyncio.run(body())
+    assert (first.record, first.whole) == (sample(), True)                   # nothing of the list is missing
+    assert first.set_aside.startswith(f"record.json.unreadable-{STAMP}: ")   # said, with the file's new name
+    assert path.with_name(f"record.json.unreadable-{STAMP}").read_text(encoding="utf-8") == text  # as found
+    assert (second.record, second.set_aside, second.whole) == (sample(), None, False)  # a file like any other
+
+
+def test_a_copy_that_is_damaged_too_gives_an_empty_record_and_is_left_alone(tmp_path):
+    # Catches: a start ended by the second damaged file, or a copy believed without the check of the file itself.
+    async def body():
+        await RecordStore(Env(environ(tmp_path))).write(sample())
+        for name in ("record.json", "record.json.whole"):
+            (tmp_path / "data" / "haides" / name).write_text("{", encoding="utf-8")
+        return await RecordStore(Env(environ(tmp_path))).read(STAMP)
+    read = asyncio.run(body())
+    assert (read.record, read.whole) == (EMPTY, False) and read.set_aside is not None
+    assert files_under(tmp_path) == [f"data/haides/record.json.{end}" for end in (f"unreadable-{STAMP}", "whole")]
 
 
 GOOD_ENTRY = {"id": None, "pid": None, "kind": "interactive", "name": None, "label": None, "cwd": "/home/user/p",

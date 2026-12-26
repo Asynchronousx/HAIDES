@@ -1,19 +1,16 @@
 /*
-  The marks' sheet: the keys switch's mark, the notice of an outside command (#marks), and the HAIDES mark
+  The marks' sheet: the notice of an outside command (#marks), and the HAIDES mark
   (js/mark) as the top bar's control and in the help panel. Linked after settings.css (index.html).
   The region's frame is centre.css's (#marks: in the line over the session, before its controls, or in the top bar's
-  right group while the session is alone, topbar.css; gone when empty). Neither mark has a drawing of its own: each is a dim word and a box filled in a
+  right group while the session is alone, topbar.css; gone when empty). The notice has no drawing of its own: it is a dim word and a box filled in a
   role with the ground's ink and padding 0 8, written inline so that the space between them is the font's own.
 */
 
-/* A mark: one line, dim, never wrapped inside the 40 px tab row. */
-#marks .mark { white-space: nowrap; color: var(--dim); }
+/* A mark: one line, dim, never wrapped inside the 40 px tab row, cut with … where the tabs leave it less (centre.css). */
+#marks .mark { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
 
 /* The box of a mark: the ground's ink on the role's fill, the one corner (every filled block has it). */
 #marks .mark-box { padding: 0 var(--s8); border-radius: var(--radius); color: var(--ground); }
-
-/* The keys switch, on until its end: orange (a person's go that runs out). */
-#marks .mark-keys .mark-box { background: var(--orange); }
 
 /* The notice of an outside command: its name on yellow, a warning that the view moved from outside the window. */
 #marks .mark-outside .mark-box { background: var(--yellow); }
@@ -32,13 +29,38 @@
    with its aura at its own size (`card-first`), the name under it in the text colour. */
 .card-mark { width: var(--card-mark); height: var(--card-mark); overflow: visible; }
 .card-first { width: var(--first-mark); height: var(--first-mark); }
+/* The mark awake (js/start_mark): its stage of 36 × 27 cells, 32 of them the mark's box, the mark's centre in its column
+   18 and row 13; no part of the layout. The canvas is wider than the stage (its place is measured) and takes no touch;
+   its colour is the drawing's shade, between the body's tone and the ground. Its outline's colour, never drawn, is the
+   light parts' (the muzzles, the paws, the eyes): the text's on a dark ground; on a light one the text would be the
+   darkest tone there, so it is `raised` with as much of `dim` as leaves the contrast with the body that `haides` has
+   (1.9:1). */
+.start-stage {
+  --cell: calc(var(--first-mark) / 32);
+  position: absolute;
+  top: calc(3 * var(--cell));
+  left: calc(50% - 18 * var(--cell));
+  width: calc(36 * var(--cell));
+  height: calc(27 * var(--cell));
+  user-select: none;
+  touch-action: manipulation;
+}
+.start-stage canvas {
+  position: absolute;
+  pointer-events: none;
+  color: color-mix(in srgb, var(--dim) 65%, var(--ground));
+  outline-color: light-dark(color-mix(in srgb, var(--dim) 67%, var(--raised)), var(--text));
+}
 .pane-card .wordmark { height: var(--first-wordmark); fill: var(--text); }
 
-/* Its caller, dim: a long session name ends in an ellipsis rather than squeezing the tabs. */
-#marks .mark-caller {
-  display: inline-block;
-  max-width: 24ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  vertical-align: bottom;
-}
+/* Its parts give way one after the other where the line is short: `outside`, the command's box, `from`; who did it is cut
+   last. A part is there whole or not at all: one that has no room for its word breaks its line after the empty letter
+   before it, and the second line is out of sight. A long name ends in an ellipsis at 24 letters rather than squeezing
+   the tabs. */
+#marks .mark-outside { display: flex; }
+.mark-part { flex: 0 1e15 auto; min-width: 0; height: 1lh; overflow: hidden; white-space: normal; }
+.mark-part.mark-what { flex-shrink: 1e10; }
+.mark-part.mark-from { flex-shrink: 1e5; }
+.mark-part::before { content: "\200b"; }
+.mark-part > * { display: inline-block; margin-right: 1ch; white-space: nowrap; vertical-align: bottom; }
+.mark-caller { flex: 0 1 auto; min-width: 0; max-width: 24ch; overflow: hidden; text-overflow: ellipsis; }

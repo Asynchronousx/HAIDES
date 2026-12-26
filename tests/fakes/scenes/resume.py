@@ -18,7 +18,7 @@ import json                                                                  # t
 import time                                                                  # the record's and the files' instants
 from pathlib import Path                                                     # the app's folder
 
-from ade.adapters.claude_cli import CliResult                                # a resume's answer
+from ade.model.command_line import CliResult, CommandLine                    # a resume's line, its answer
 from ade.model.record import HIDDEN, Entry, Record                           # what the last run wrote
 from tests.fakes.claude_cli import FakeClaudeCli                             # replays a list
 
@@ -65,13 +65,14 @@ class ResumeCli(FakeClaudeCli):
                                   background(LEDGER, "7c1e22a0-1b6f-4c52-9a0e-5d3f8a1b2c0b", BOOKS, 700, 7403)])
         self.count = 0                                                       # resumes so far
 
-    async def resume(self, session_id: str, cwd: str, settings, name: "str | None" = None) -> CliResult:
-        """Recorded as the fake records it; the conversation listed from the next read on, in `cwd`."""
+    async def run_resume(self, line: CommandLine) -> CliResult:
+        """Recorded as the fake records it; the conversation listed from the next read on, in the line's folder."""
+        session_id, cwd = line.argv[line.argv.index("--resume") + 1], line.cwd  # which one, and where
         self.count += 1                                                      # one more
         key = f"0000e0{self.count:02x}"                                      # its own short id
         self.outcomes["resume"] = (0, f"backgrounded · {key}\n", "",         # its words
                                    background(key, session_id, cwd, 950 + self.count, 7500 + self.count, "blocked"))
-        return await super().resume(session_id, cwd, settings, name)         # recorded with its line
+        return await super().run_resume(line)                                # recorded
 
 
 def line(cwd: str, text: "str | None") -> bytes:

@@ -90,7 +90,7 @@ async def forget_and_esc(person) -> dict:
                       await page.eval(WHERE)]                                # the highlight where the row was
     await page.eval(f"document.querySelector('#panel .history-row .history-trash').click()"); await settle(0.3)
     await person.key("Escape"); await settle(0.3)                            # the pending press only
-    seen["esc_pending"] = [await page.eval(PANEL), "again to forget · esc" in [r[2] for r in await page.eval(ROWS)]]
+    seen["esc_pending"] = [await page.eval(PANEL), "again to forget · esc cancel" in [r[2] for r in await page.eval(ROWS)]]
     await person.key("Escape"); await settle(0.4)                            # then the panel
     seen["esc"] = [await page.eval(PANEL), await page.eval(WHERE), await page.eval(CONTROL)]
     return seen
@@ -135,7 +135,7 @@ def test_the_history_is_a_panel_that_lists_restores_and_forgets_with_its_own_key
                                                                              # close after a restore asked before
     # Catches: a pending press cancelled by a push, the entry left, the highlight lost after a forget.
     act = seen["act"]
-    assert act["by_control"] == ["history", [title, True, 1]] and act["armed"] == ["again to forget · esc"]
+    assert act["by_control"] == ["history", [title, True, 1]] and act["armed"] == ["again to forget · esc cancel"]
     assert act["forget"][0] == ["forget"] and act["forget"][1] is False and act["forget"][2] == act["forget"][3]
     assert act["forget"][4] == "history-list"
     # Catches: Esc that closes with a press pending, or that leaves the keys nowhere.

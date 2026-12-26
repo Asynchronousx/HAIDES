@@ -32,17 +32,20 @@ from ade.adapters.peer import Owner, PeerReader                              # w
 from ade.api import control, shell_socket, socket_log, term_socket           # the control route; the two sockets
 from ade.api.access import (CLIENT_REFUSED, NOT_FOUND, REFERRER_POLICY, Access, check_page_request,  # who may ask
                             redeem_code, same_account)                       # the code; the account rule
+from ade.model.apart import page_refusal                                     # what a session's own window may ask
 from ade.model.command import refused                                        # a malformed request's answer
 from ade.model.state import FRAME_STATE                                      # the state frame's type
+from ade.usecases.apart import NOT_OUT, Apart                                # the sessions in windows of their own
 from ade.usecases.commands.table import PAGE_CALLER, Table                   # the command table
 from ade.usecases.shell import Shells                                        # the person's own shells
 from ade.usecases.shell_tab import TabShells                                 # the Shell tab's shells
-from ade.usecases.sessions import Sessions                                   # the control route names its caller's row
+from ade.usecases.who_calls import WhoCalls                                  # the control route's callers
 from ade.usecases.terminal import Terminal                                   # the pane
 from ade.usecases.view import ViewHub                                        # the pushed tree
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"                     # the page, shipped with the package
 COMMAND_ROUTE, STATE_ROUTE = "command", "state"                              # under `/<secret>/`
+ANSWERED_AT = "X-Answered-At"                                                # a command's answer: the tree of that moment
 CONTENT_TYPES = {".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css"}  # what an asset may be
 ASSET_FOLDERS = ("js", "vendor")                                             # the page's modules; the pinned widget
 SHEET_NAME = r"[^/]+\.css"                                                   # a root sheet's address: never another route's
@@ -174,10 +177,13 @@ def _asset(assets: dict[str, tuple[Path, str]], layer: dict[str, Path]) -> Handl
     return asset                                                             # the route's handler
 
 
-def _command(table: Table) -> Handler:
+def _command(table: Table, hub: ViewHub) -> Handler:
     """`POST command`: the one place a command of the page arrives."""
     async def command(request: web.Request) -> web.StreamResponse:
-        """`{name, args}` as JSON → `table.call(name, args, PAGE_CALLER)` → its answer as JSON."""
+        """`{name, args}` as JSON → `table.call(name, args, PAGE_CALLER)` → its answer as JSON. With
+        `?of=<id>`, from a session's own window: refused in words unless it speaks of that session (`page_refusal`). The
+        answer and the push of what the command did reach the page by two ways, either of them first: the header
+        `ANSWERED_AT` is the number of the tree the answer was given at, as the state socket's frame has it (`n`)."""
         try:
             body = await request.json() if request.content_type == "application/json" else None  # JSON only
         except ValueError:                                                   # not JSON after all
@@ -185,17 +191,25 @@ def _command(table: Table) -> Handler:
         name, args = (body.get("name"), body.get("args", {})) if isinstance(body, dict) else (None, None)  # the two keys
         if not isinstance(name, str) or not isinstance(args, dict):          # a malformed request
             return web.json_response(refused("a command is {name, args} as JSON"), status=400)  # said plainly
-        return web.json_response(await table.call(name, args, PAGE_CALLER))  # the table's answer, unchanged
+        if "of" in request.query:                                            # a session's own window
+            key = term_socket.key_of(request)                                # the session there now
+            why = NOT_OUT if key is None else page_refusal(name, args, key)  # its few, of that session
+            if why is not None:                                              # nothing reaches another one
+                return web.json_response(refused(why))                       # said
+        answer = await table.call(name, args, PAGE_CALLER)                   # the table's answer, unchanged
+        await asyncio.sleep(0)                                               # a task it began, a wake, says so first
+        return web.json_response(answer, headers={ANSWERED_AT: str(hub.pushed)})  # and the tree of that moment
     return command                                                           # the route's handler
 
 
-async def _send_states(ws: web.WebSocketResponse, queue: asyncio.Queue) -> None:
-    """Send each pushed tree as one text frame; when several wait, only the newest is sent (each is whole)."""
+async def _send_states(ws: web.WebSocketResponse, queue: asyncio.Queue, hub: ViewHub) -> None:
+    """Send each pushed tree as one text frame with its number; when several wait, only the newest is sent (each is
+    whole)."""
     while True:                                                              # until cancelled with the socket
         state = await queue.get()                                            # the next tree
         while not queue.empty():                                             # newer ones arrived meanwhile
             state = queue.get_nowait()                                       # the newest replaces it
-        await ws.send_str(json.dumps({"type": FRAME_STATE, "state": state}))  # `{type: state, state}`
+        await ws.send_str(json.dumps({"type": FRAME_STATE, "state": state, "n": hub.pushed}))  # the newest: its number
 
 
 def _state_socket(hub: ViewHub) -> Handler:
@@ -207,7 +221,7 @@ def _state_socket(hub: ViewHub) -> Handler:
         request.app[term_socket.SOCKETS][ws] = request.transport             # closed by the backend's end
         queue: asyncio.Queue = asyncio.Queue()                               # trees waiting to be sent
         page = hub.subscribe(queue.put_nowait)                               # the tree at once, then every change
-        sender = asyncio.get_running_loop().create_task(_send_states(ws, queue))  # one sender per page
+        sender = asyncio.get_running_loop().create_task(_send_states(ws, queue, hub))  # one sender per page
         try:
             async for _message in ws:                                        # the page sends nothing here:
                 pass                                                         # whatever arrives is dropped
@@ -221,11 +235,11 @@ def _state_socket(hub: ViewHub) -> Handler:
 
 
 def build_app(access: Access, table: Table, hub: ViewHub, terminal: Terminal, clock: Clock,
-              web_dir: Path = WEB_DIR, sessions: Sessions | None = None) -> web.Application:
+              web_dir: Path = WEB_DIR, who: WhoCalls | None = None) -> web.Application:
     """The application: the guard first, then the routes, all under `/<secret>/`: the page, its assets, its
-    commands, its state socket and its terminal socket (`api.term_socket`). With `sessions`, also `POST /control`
+    commands, its state socket and its terminal socket (`api.term_socket`). With `who`, also `POST /control`
     (`api.control.handler`), the one route outside the secret."""
-    guard = _guard(access, clock, control_route=sessions is not None)        # the route only when it is served
+    guard = _guard(access, clock, control_route=who is not None)        # the route only when it is served
     app = web.Application(middlewares=[guard], client_max_size=MAX_BODY)     # the guard runs first
     app[term_socket.SOCKETS] = {}                                            # every open socket
     app[LAYER_FILES] = {}                                                    # a layer's page files: none until the seam
@@ -234,11 +248,11 @@ def build_app(access: Access, table: Table, hub: ViewHub, terminal: Terminal, cl
     app.router.add_get(f"{base}/", _page(web_dir))                           # the page
     app.router.add_get(f"{base}/{{name:{SHEET_NAME}}}", asset)               # its style sheets, each by name
     app.router.add_get(f"{base}/{{folder}}/{{name}}", asset)                 # its modules and the widget
-    app.router.add_post(f"{base}/{COMMAND_ROUTE}", _command(table))          # its commands
+    app.router.add_post(f"{base}/{COMMAND_ROUTE}", _command(table, hub))     # its commands
     app.router.add_get(f"{base}/{STATE_ROUTE}", _state_socket(hub))          # its state socket
     app.router.add_get(f"{base}/{term_socket.ROUTE}", term_socket.handler(terminal))  # its terminal socket
-    if sessions is not None:                                                 # outside callers
-        app.router.add_post(control.ROUTE, control.handler(access, table, sessions))  # its own check, then the table
+    if who is not None:                                                      # outside callers
+        app.router.add_post(control.ROUTE, control.handler(access, table, who))  # its own check, then the table
     return app                                                               # served by the launcher
 
 
@@ -253,6 +267,12 @@ def add_shell_tab_socket(app: web.Application, access: Access, tabs: TabShells) 
     """Add the Shell tab's socket (`api.shell_socket.tab_handler`) under the secret's path, behind the same guard,
     closed at the backend's end with the others: as `add_shell_socket` adds the drawer's, called by the launcher."""
     app.router.add_get(f"/{access.secret}/{shell_socket.TAB_ROUTE}", shell_socket.tab_handler(tabs))  # its route
+
+
+def add_own_windows(app: web.Application, apart: Apart) -> None:
+    """Serve the pages of sessions in windows of their own (`usecases/apart`): from then on the terminal socket and the
+    commands take `?of=<id>`. An added function, so that `build_app`'s frozen signature stays."""
+    app[term_socket.APART] = apart                                           # asked at each request
 
 
 def add_account_check(app: web.Application, peer: PeerReader, log: Log) -> None:

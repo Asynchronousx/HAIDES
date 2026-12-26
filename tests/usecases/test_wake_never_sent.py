@@ -74,7 +74,8 @@ def test_with_its_transcript_the_wake_resumes_as_before(tmp_path):
             await rig.clock.advance(1.0)                                     # the attach rule's rest
         return ok, running, resumed(rig), rig.hub.view.selected, [p.opened.argv for p in rig.ptys if p.opened]
     ok, _running, run, selected, argv = asyncio.run(case())
-    assert run == [(["claude", "--resume", SID_L, "--bg", "--settings", DARK], "/home/user/project-9")]
+    assert run == [(["claude", "--resume", SID_L, "--bg", "--name", "made-up text 0000000c", "--settings", DARK],
+                    "/home/user/project-9")]
     assert ok and selected == "0000000c" and argv == [("claude", "attach", "0000000c")]
 
 

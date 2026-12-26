@@ -9,8 +9,8 @@ written out here.
 """
 import asyncio                                                               # the use cases are async
 
-from ade.adapters.claude_cli import CliError, CliResult, CommandLine         # a read of the list that fails
 from ade.model import own as rules                                           # the real claim policy
+from ade.model.command_line import CliError, CliResult, CommandLine          # a read of the list that fails
 from ade.model.driving import PtyKind                                        # the pane's kinds
 from ade.model.view import select                                            # a selection moved with no attach
 from ade.usecases.commands.table import PAGE_CALLER                          # the page's caller

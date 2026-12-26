@@ -14,8 +14,10 @@ import json                                                                  # e
 
 import pytest                                                                # the `browser` marker
 
+from tests.e2e.lead_page import allows                                       # the sign that Settings allows
 from tests.e2e.pane_page import command                                      # a command from the page
 from tests.e2e.peek_page import attach_guide, window                         # the guide attached; the app and page
+from tests.e2e.sign_sizes import BAR, WIDE                                   # how large a sign is, by its place
 from tests.e2e.test_window import until                                      # a page condition
 from tests.e2e.topbar_page import alone, file_only, folded, leave, manager, settled, with_host  # the four layouts
 
@@ -35,6 +37,7 @@ async def checks(person) -> dict:
     page, seen = person.page, {}                                             # the page; what was found
     await with_host(page, "all")                                             # every call of the host window
     await page.viewport(1440, 900)                                           # the drawn window's size
+    await allows(page)                                                       # its sign is one of the bar's
     await attach_guide(page)                                                 # the guide's terminal
     for width, height in SIZES:                                              # each size
         await page.viewport(width, height)                                   # the window
@@ -72,7 +75,8 @@ def test_the_bar_stands_at_the_top_with_the_mark_at_one_place(tmp_path):
             assert (b["name"] is not None) == (width >= 900), (name, width, b["name"])
             # Catches: a control larger than the sessions' own icons, outside the window, or covered.
             for c in b["controls"] + b["line"]:                              # the bar's group and the pane's line
-                assert c["icon"][2:] == [16, 16] and c["inside"] and c["top"], (name, width, c)
+                wide = WIDE if "lead-ctl" in c["cls"] else BAR               # the leading session's sign: wider than high
+                assert c["icon"][2:] == [wide, BAR] and c["inside"] and c["top"], (name, width, c)
             assert b["mark_ctl"]["inside"] and b["mark_ctl"]["top"], (name, width, b["mark_ctl"])
             # Catches: a terminal (or the file) drawn under the bar.
             for region in ("term", "file", "pane", "bar_list"):              # whatever is shown
@@ -80,7 +84,8 @@ def test_the_bar_stands_at_the_top_with_the_mark_at_one_place(tmp_path):
                     assert b[region][1] >= 36, (name, width, region, b[region])
     inks = {round(ink(seen[f"{n}@{w}"]), 3) for w, _h in SIZES for n in LAYOUTS}  # the twelve
     assert len(inks) == 1, inks                                              # one place
-    assert [c["label"] for c in seen["manager@1440"]["line"]] == ["Help: what each part does", "Session alone"]
+    assert [c["label"] for c in seen["manager@1440"]["line"]] == [
+        "Let this session lead the others", "Help: what each part does", "Session alone"]
     zoom = seen["zoom"]                                                      # at 125 %
     # Catches: a bar that keeps 36 px when the window zooms, or a mark off the word at another zoom.
     assert zoom["bar"][3] == 45 and abs(ink(zoom) - zoom["sessions"][0]) <= 1, (zoom["bar"], zoom["mark"], zoom["sessions"])

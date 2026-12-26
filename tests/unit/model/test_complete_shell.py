@@ -43,11 +43,16 @@ TABLE = [
     ("tmp", "~/tmp-a", None, None, ["~/tmp-a", "~/tmp-b"], "~/tmp-a", None),
     ("zzz", "no folder matches", None, None, None, None, f"{H}/zzz"),        # its refusal is the start's own
     ("~", "~", None, "~/", HOME_NAMES, None, H),                             # starts in the home
+    ("~/", "choose one of your folders, or ~ for all of your home", None, None, HOME_NAMES, None, None),    # as the field begins: no folder yet
     ("~/Doc", "~/Documents", "uments", "~/Documents/", None, "~/Documents", None),
     ("~/Do", "~/Documents", "cuments", None, ["Documents", "Downloads"], "~/Documents", None),
     ("~/co", "~/code/billing", "de/billing", "~/code/", None, "~/code/billing", None),
     ("~/code", "~/code", None, "~/code/", None, None, f"{H}/code"),
     ("~/code/", "~/code", None, None, ["billing", "billing-old", "Docs-site", "shop-app"], None, f"{H}/code/"),
+    ("~/bil", "~/code/billing", None, None, ["~/code/billing", "~/work/billing-docs"], "~/code/billing", None),  # used
+    ("~/shop", "~/code/shop-app", None, "~/code/shop-app/", None, "~/code/shop-app", None),  # the one of that name
+    ("~/n", "~/nine", "ine", None, ["~/nine", "~/old-docs/notes"], "~/nine", None),  # the home's own first
+    ("~/zzz", "no folder matches", None, None, None, None, f"{H}/zzz"),
     ("~/code/b", "~/code/billing", "illing", "~/code/billing", ["billing", "billing-old"], "~/code/billing", None),
     ("~/code/billing", "~/code/billing", None, None, ["billing", "billing-old"], None, f"{H}/code/billing"),
     ("~/nowhere/x", "~/nowhere/: no such folder", None, None, None, None, f"{H}/nowhere/x"),
@@ -76,6 +81,16 @@ def test_after_enter_wrote_a_path_the_next_enter_starts(field):
     again = decide(written)                                                  # the field holding it
     assert again["suggested"] is None and again["absolute"] is not None      # the second Enter starts
     assert again["said"] == written                                          # the dim line names it
+
+
+def test_enter_takes_no_folder_that_is_not_there():
+    # Catches: a folder chosen for a session that can only be refused (a name nobody has, a directory that is not there,
+    # the home by habit), or one refused that is there and cannot be listed.
+    taken = {text: "nothing" not in decide(text) for text in ("zzz", "~/", "~/nowhere/x", "~", "~/code", "~/code/")}
+    assert taken == {"zzz": False, "~/": False, "~/nowhere/x": False, "~": True, "~/code": True, "~/code/": True}
+    typed = read_typed("~/locked/x", H)                                      # a directory only its owner reads
+    assert "nothing" not in answer(typed, USED, None, "not readable here", CAP)
+    assert answer(typed, USED, None, "not a folder", CAP)["nothing"] is True
 
 
 def test_how_well_one_step_at_a_time():

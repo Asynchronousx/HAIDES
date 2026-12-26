@@ -5,9 +5,10 @@ which shell the place shows, its numbered reset, and the pages whose tail is not
 Each place has its own `usecases.pages.Pages`, so its own owner, size and acknowledgements: a page's widget of one
 place types into that place's shell only, and is told that shell's size only. When the shell a place shows changes,
 every page of that place gets a numbered `reset`, the shell is told the place's size, then each page gets the shell's
-tail and a `{type: tail}` frame; a page's bytes may reach the shell once it acknowledged that reset, which it does
-once its widget wrote the tail: what the widget answers to the queries in a tail never reaches the shell. Nothing here
-writes to a pty: `Shells.type_in` does, after `may_type`.
+tail and a `{type: tail}` frame. A tail drawn on other grids than the place has now comes in parts, before each a
+`{type: grid, cols, rows}` frame (`usecases.shell_tail`). A page's bytes may reach the shell once it acknowledged that
+reset, which it does once its widget wrote the tail: what the widget answers to the queries in a tail never reaches the
+shell. Nothing here writes to a pty: `Shells.type_in` does, after `may_type`.
 """
 from __future__ import annotations
 
@@ -16,15 +17,18 @@ from typing import Protocol                                                  # w
 from ade.adapters.pty_bridge import Pty                                      # told its size
 from ade.model.state import FRAME_RESET, REPORT_INPUT                        # frames
 from ade.usecases.pages import Pages                                         # the pages, their owner, size, resets
+from ade.usecases.shell_tail import Tail                                     # a shell's last output, by its grids
 from ade.usecases.terminal_types import DEFAULT_COLS, DEFAULT_ROWS, PageSink  # a first size; a page's sink
 
 FRAME_TAIL = "tail"                                                          # backend → page: the tail ends here
+FRAME_GRID = "grid"                                                          # backend → page: what the tail's next bytes
+                                                                             # were drawn on, {cols, rows}
 
 
 class Shown(Protocol):
     """What a place needs of the shell it shows: its pty (told the size) and its tail (replayed)."""
     pty: Pty                                                                 # its pty
-    tail: bytearray                                                          # its last output, bounded
+    tail: Tail                                                               # its last output, bounded
 
 
 class ShellSlot:
@@ -59,7 +63,7 @@ class ShellSlot:
     def resize(self, page: int, cols: int, rows: int) -> None:
         """A page's size: taken from the owner (any page while none owns), told to the shown shell."""
         if self.pages.resize(page, cols, rows) and self.shown is not None:   # taken
-            self.shown.pty.resize(cols, rows)                                # SIGWINCH
+            self._fit(self.shown)                                            # SIGWINCH
 
     def report(self, page: int, kind: str) -> bool:
         """A page's report: `input` (a key or a press in this place's widget) makes it the owner. True when it did."""
@@ -89,7 +93,7 @@ class ShellSlot:
         self.shown, self._gen = shell, self._gen + 1                         # a new number
         self.pages.reset(self._gen)                                          # every widget of this place clears
         if shell is not None:                                                # a shell shown
-            shell.pty.resize(*self.pages.size)                               # told the size before its tail
+            self._fit(shell)                                                 # told the size before its tail
         for page in list(self._sinks):                                       # every page
             self._send_tail(page)                                            # its tail
 
@@ -98,10 +102,18 @@ class ShellSlot:
         if shell is self.shown:                                              # the pages show it
             self.pages.output(data)                                          # every page draws it
 
+    def _fit(self, shell: Shown) -> None:
+        """A shell told this place's size; what it draws from here on is drawn on that grid."""
+        shell.tail.sized(*self.pages.size)                                   # before its answer can come
+        shell.pty.resize(*self.pages.size)                                   # its terminal
+
     def _send_tail(self, page: int) -> None:
         """Send one page the shown shell's tail and the frame that ends it; its bytes wait for its acknowledgement."""
         self._replaying.add(page)                                            # until it writes the tail
         sink = self._sinks[page]                                             # its own socket
-        if self.shown is not None and self.shown.tail:                       # something to replay
-            sink.output(bytes(self.shown.tail))                              # one binary frame
+        parts = self.shown.tail.parts() if self.shown is not None else []    # something to replay, or nothing
+        for (cols, rows), drawn in parts:                                    # in order
+            if len(parts) > 1 or (cols, rows) != self.pages.size:            # not all on the grid the pages have
+                sink.frame({"type": FRAME_GRID, "cols": cols, "rows": rows})  # the one it was drawn on
+            sink.output(drawn)                                               # one binary frame
         sink.frame({"type": FRAME_TAIL})                                     # the tail ends here

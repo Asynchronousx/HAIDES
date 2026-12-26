@@ -1,7 +1,9 @@
 // The settings panel's small builders (a part of `js/panel_settings`, apart so that the panel stays
 // under its budget with room to grow): a group's head, one of the boxes, a 40 px line, a folding line and its end, a
 // field box, a button, a refusal's line and a div. Each builds one element styled by settings.css or panel.css and
-// decides nothing; the panel and its group modules place them.
+// decides nothing; the panel and its group modules place them. What a screen reader is told is written here for all of
+// them: a head is a heading, a row's controls a group named by its word, a choice one of a set.
+import { write } from "./aria.js";                                   // what a reader is told
 import { icon, span } from "./look.js";                              // the look's small builders
 
 /**
@@ -12,7 +14,7 @@ import { icon, span } from "./look.js";                              // the look
 export function head(text) {
   const el = div("field-head");                                      // panel.css
   el.append(span("", text));                                         // as worded
-  return el;                                                         // placed by the caller
+  return write(el, { role: "heading", "aria-level": 2 });            // under the panel's title; placed by the caller
 }
 
 /**
@@ -34,9 +36,33 @@ export function box(name, ...parts) {
  */
 export function row(word) {
   const box = div("settings-line");                                  // 40 px, padding 0 12, gap 12
-  const end = span("settings-end");                                  // the controls
+  const end = write(span("settings-end"), { role: "group", "aria-label": word });  // the controls, named by the word
   box.append(span("settings-word", word), end);                      // left to right
   return { box, end };                                               // by name
+}
+
+/**
+ * Draw a row's choice: one button a value, the chosen one inverse; built once, so that a push moves nothing under a
+ * pointer or a reader.
+ * @param {{box: HTMLElement, end: HTMLElement}} r the row
+ * @param {(string|Array)[]} offered each value, or a value, its word and a function that makes what stands before the
+ *   word, in order
+ * @param {string} chosen the value now
+ * @param {function(string): void} onChoose called with the value pressed, the chosen one too
+ */
+export function choices(r, offered, chosen, onChoose) {
+  const values = offered.map((one) => [one].flat());                 // each value, its word when it has another
+  if (!r.end.firstChild) r.end.append(...values.map(([value, word = value, before]) => {  // built once
+    const el = button("settings-btn", word, () => onChoose(value));  // a press sends it
+    if (before) el.prepend(...before());                             // its signs
+    return el;
+  }));
+  write(r.end, { role: "radiogroup" });                              // one of a set
+  values.forEach(([value], i) => {                                   // each button
+    const el = r.end.children[i], on = value === chosen;             // in the order built; the chosen one
+    if (el.classList.contains("chosen") !== on) el.classList.toggle("chosen");  // inverse
+    write(el, { role: "radio", "aria-checked": on });                // and told so
+  });
 }
 
 /**
@@ -49,7 +75,8 @@ export function row(word) {
 export function fold(word, onPress) {
   const r = row(word);                                               // one shape for every row
   r.box.classList.add("settings-fold");                              // pressed as a whole (settings.css)
-  r.box.setAttribute("role", "button");                              // read as a button
+  write(r.box, { role: "button" });                                  // read as a button, its value in its name
+  write(r.end, { role: null, "aria-label": null });                  // the value, no controls
   r.box.addEventListener("click", onPress);                          // opens or closes
   return r;                                                          // by name
 }
@@ -62,7 +89,7 @@ export function fold(word, onPress) {
  */
 export function foldEnd(r, open, ...value) {
   r.end.replaceChildren(...value, icon(open ? "chevron-down" : "chevron-right"));  // the value, the chevron
-  r.box.setAttribute("aria-expanded", String(open));                 // opened or closed
+  write(r.box, { "aria-expanded": open });                           // opened or closed
 }
 
 /**
@@ -96,7 +123,7 @@ export function field(cls, placeholder, onEnter) {
 export function button(cls, text, onClick, title) {
   const el = span(cls, text);                                        // styled by settings.css / panel.css
   el.setAttribute("role", "button");                                 // read as a button
-  if (title) { el.title = title; el.setAttribute("aria-label", title); }  // `−` and `+` say what they do
+  if (title) { el.title = title; el.setAttribute("aria-label", title); }  // a step's sign says what it does
   el.addEventListener("mousedown", (event) => event.preventDefault());  // a field keeps its focus
   el.addEventListener("click", onClick);                             // what it does
   return el;                                                         // placed by the caller

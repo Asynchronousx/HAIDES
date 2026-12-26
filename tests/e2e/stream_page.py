@@ -156,13 +156,18 @@ def told(tmp: Path) -> "dict[str, list[str]]":
 async def frames_while(page, action, seconds: float) -> "list[int]":
     """Run `action` while the browser sends every frame it paints (a screencast on a DevTools connection of its own),
     for `seconds`; how much of `#term` each frame shows drawn, in order (the frame before `action` first)."""
-    shots = []                                                               # (timestamp, JPEG in base64)
+    shots, before = [], []                                                   # JPEG in base64; how many came before `action`
+
+    async def act():                                                         # the action, marked in the film
+        before.append(len(shots))
+        await action()
+
     async with aiohttp.ClientSession() as http:                              # a second client of the same page
         ws = await http.ws_connect(page.ws_url, max_msg_size=64 << 20)      # its own socket
         ids = iter(range(1, 1 << 30))                                        # its own message ids
         await ws.send_str(json.dumps({"id": next(ids), "method": "Page.startScreencast",
                                       "params": {"format": "jpeg", "quality": 60, "everyNthFrame": 1}}))
-        task = asyncio.get_running_loop().create_task(_after(0.5, action))   # the action, once frames come
+        task = asyncio.get_running_loop().create_task(_after(0.5, act))   # the action, once frames come
         end = asyncio.get_running_loop().time() + seconds                    # bounded
         while (left := end - asyncio.get_running_loop().time()) > 0:         # until the deadline
             try:
@@ -177,7 +182,8 @@ async def frames_while(page, action, seconds: float) -> "list[int]":
         await task                                                           # the action ran
         await ws.send_str(json.dumps({"id": next(ids), "method": "Page.stopScreencast"}))  # no more frames
         await ws.close()                                                     # that client ends
-    return [await page.eval(f"{INK}({json.dumps(b)})") for b in shots]       # each frame read in the page
+    kept = shots[max(before[0] - 1, 0):]                                     # a screencast's own first frame can be empty
+    return [await page.eval(f"{INK}({json.dumps(b)})") for b in kept]        # each frame read in the page
 
 
 async def _after(delay: float, action) -> None:

@@ -9,6 +9,7 @@ import dataclasses                                                           # e
 import pytest                                                                # tables of cases
 
 from ade.model import session                                                # the model's words, unchanged
+from ade.model.claude.entry import row_from_entry                            # a row, from an entry
 from ade.model.state import row_state                                        # under test
 
 NO = object()                                                                # a field left out of the entry
@@ -26,14 +27,15 @@ def row(kind="background", state="working", status="busy", pid=4242, waiting_for
                  "startedAt": 1794508000000, "sessionId": "00000000-0000-4000-8000-00000000000a",
                  "name": "made-up text a", "status": status, "state": state, "waitingFor": waiting_for}
     entry = {k: v for k, v in entry.items() if v is not NO and v is not None}  # the left-out fields absent
-    parsed = session.row_from_entry(entry)                                   # as read from the list
+    parsed = row_from_entry(entry)                                           # as read from the list
     return dataclasses.replace(parsed, has_prompt=has_prompt, seen=seen, recorded=recorded)  # as judged
 
 
-RESTING = [  # (the row, the hover's first line): the model says «your turn», the row draws no words
+RESTING = [  # (the row, the hover's first line): the model says «your turn» or «at rest», the row no words
     (row(state="done", status="idle"), "your turn: it finished"),
     (row(state="done", status=NO, pid=NO), "your turn: it finished"),
-    (row(state="working", status="idle"), "your turn: nothing is running (interrupted, or just woken)"),
+    (row(state="working", status="idle"),
+     "at rest: nothing is running (interrupted, just woken, or it goes on by itself later)"),
     (row(state="blocked", status="idle", seen=True), "your turn: it asked a question you have seen"),
 ]
 OTHERS = [  # (the row, its pushed words): every other row keeps its words
@@ -45,7 +47,7 @@ OTHERS = [  # (the row, its pushed words): every other row keeps its words
     (row(state="failed", status=NO, pid=NO), "failed"),
     (row(state="stopped", status=NO, pid=NO), "stopped"),
     (row(kind="interactive", pid=5151), "open in another terminal"),
-    (row(state="done", status="idle", recorded=True), "asleep · a click wakes it"),
+    (row(state="done", status="idle", recorded=True), "asleep: a click wakes it"),
 ]
 
 
@@ -56,7 +58,7 @@ def test_a_resting_row_is_pushed_with_no_words(r, hint):
     pushed = row_state(r, 1)                                                 # as the page draws it
     assert (pushed["words"], pushed["orange"], pushed["group"], pushed["tone"], pushed["hint"]) == (
         "", False, "done", "dim", hint)
-    assert session.state_words(r).text == "your turn"                        # the model's words unchanged
+    assert session.state_words(r).text == hint.split(":")[0]                 # the model's words say which
 
 
 @pytest.mark.parametrize("r, words", OTHERS)
@@ -64,3 +66,18 @@ def test_every_other_row_keeps_its_words(r, words):
     # Catches: words dropped from a row that works, needs the person, waits for a first prompt, ended, runs elsewhere
     # or sleeps.
     assert row_state(r, 1)["words"] == words == session.state_words(r).text
+
+
+def test_a_row_that_never_had_a_turn_says_so():
+    # Catches: a line typed while the session opens that answers what its CLI asks first; or one kept from a session that
+    # had a turn, or of which nobody knows.
+    fresh = row(state="blocked", status="idle", has_prompt=False)            # it waits for its first prompt
+    again = dataclasses.replace(row(state="stopped", status=NO, pid=NO), unbegun="not begun yet")  # its CLI asked, and ended
+    assert row_state(fresh, 1)["unbegun"] is True and row_state(again, 1)["unbegun"] is True
+    for one in (row(state="blocked", status="idle"), row(state="blocked", status="idle", has_prompt=None), row()):
+        assert "unbegun" not in row_state(one, 1)                            # said only when it is so
+
+
+def test_a_row_for_which_a_list_would_open_takes_nothing_typed_early():
+    # Catches: a letter typed while it opens that is a key of its CLI's own list, and begins or opens something there.
+    assert row_state(dataclasses.replace(row(), nameless=True), 1)["unbegun"] is True

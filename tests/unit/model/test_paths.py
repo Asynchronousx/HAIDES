@@ -45,6 +45,8 @@ def test_relative_to_root_refuses_outside(path):
 @pytest.mark.parametrize("text, kind, value", [
     ("/home/user/project-1/src/a.py", "path", "/home/user/project-1/src/a.py"),  # a plain path
     ("src/a.py:12", "path", "src/a.py"), ("src/a.py:12:3", "path", "src/a.py"),  # a line, a line and a column
+    ("src/a.py:12-20", "path", "src/a.py"), ("(`src/a.py:12-20`).", "path", "src/a.py"),  # some lines, as HAIDES copies
+    ("src/a.py:12-", "path", "src/a.py:12-"), ("src/a-2.py", "path", "src/a-2.py"),  # half a range; a name with a dash
     ('"src/a.py:12",', "path", "src/a.py"), ("(src/a.py)", "path", "src/a.py"),  # quoted, bracketed
     ("`src/a.py`.", "path", "src/a.py"), ("[README.md]:", "path", "README.md"),  # backticks, punctuation after
     ("src/a.py)", "path", "src/a.py"), ("(src/a.py", "path", "src/a.py"),     # a bracket left alone at either end
@@ -58,6 +60,41 @@ def test_relative_to_root_refuses_outside(path):
 def test_clean_clicked(text, kind, value):
     """Quotes, brackets and trailing punctuation dropped; `:line[:col]` cut from a path; an address kept whole."""
     assert clean_clicked(text) == Clicked(kind, value)                       # written out above
+
+
+@pytest.mark.parametrize("text, value", [
+    ("Update(books/invoice.py)", "books/invoice.py"), ("Read(src/a.py)", "src/a.py"), ("Write(notes/b.md)", "notes/b.md"),
+    ("Read(src/a.py:12)", "src/a.py"), ("Read(src/a.py:12:3).", "src/a.py"),  # with a line; at the end of a sentence
+    ("Read(src/a.py", "src/a.py"), ("Read(src/a.py,", "src/a.py"),           # its end cut off by a space
+    ("read_file(\"src/a.py\")", "src/a.py"), ("`Edit2(src/a.py)`,", "src/a.py"),  # quoted, inside or around
+    ("\u00c9crire(\u00e9t\u00e9.py)", "\u00e9t\u00e9.py"), ("Read(~/x.md)", "~/x.md"), ("Read(/etc/hosts)", "/etc/hosts"),
+    ("Read(src/a(b).py)", "src/a(b).py"), ("Read(Read(a.py))", "a.py"),      # a name with brackets of its own; twice
+])
+def test_the_path_of_a_tools_line_is_between_its_brackets(text, value):
+    """A word followed at once by a bracket, whatever the word: what stands between the brackets is what is clicked."""
+    # Catches: nothing opened by a click on `Update(books/invoice.py)`, the line a session prints for each file it
+    # touches; or one tool's word known and the next one's not.
+    assert clean_clicked(text) == Clicked("path", value)                     # written out above
+
+
+@pytest.mark.parametrize("text, value", [
+    ("a(b).py", "a(b).py"), ("a(b).py:12", "a(b).py"), ("(a(b).py)", "a(b).py"), ("src/a(b).py", "src/a(b).py"),
+    ("src(old)/notes(v2)", "src(old)/notes(v2)"), ("app/(auth)/page.tsx", "app/(auth)/page.tsx"),  # a folder's own
+    ("main()", "main()"), ("main(", "main("), ("os.path(x)", "os.path(x)"),  # nothing between; no single word
+])
+def test_a_name_with_brackets_of_its_own_stays_whole(text, value):
+    """Brackets that are part of a name are no tool's line."""
+    # Catches: a file really named `a(b).py` that no click opens any more, or a folder's name cut in two.
+    assert clean_clicked(text) == Clicked("path", value)                     # written out above
+
+
+def test_a_tools_line_opens_no_more_than_what_it_holds():
+    """What stands between the brackets is judged as if it had been printed alone."""
+    # Catches: an address of another scheme let through because a word stands before it, or a web one kept from the
+    # browser.
+    assert clean_clicked("Fetch(https://example.com/a_(b))") == Clicked("url", "https://example.com/a_(b)")
+    for text in ("Read(file:///etc/passwd)", "Run(javascript:alert(1))", "Read(two words)", "Read(..)", "Read(())"):
+        assert clean_clicked(text) is None, text                             # nothing opened, as alone
 
 
 @pytest.mark.parametrize("text", [

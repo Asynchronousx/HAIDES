@@ -1,19 +1,16 @@
 """A pty running a command line it is given: read, write, resize, close. Knows nothing of `claude`.
 
-The only module that imports `pty` and calls `os.write` (guard). `feed_pty` is the one write, and the file
-descriptor is never handed out. Proven against real sessions: openpty, setsid with the slave as
-controlling terminal, loop reader, queued writes and hangup→TERM→KILL; the master is closed when the
-start fails, and what the child left in the pty is handed on before `on_exit` is called.
+The only module that calls `os.write` (guard). `feed_pty` is the one write, and the file descriptor is never handed
+out. The pseudo-terminal's own calls (a new pair, its size, the child's controlling terminal) are `posix/tty`'s. Proven
+against real sessions: openpty, setsid with the slave as controlling terminal, loop reader, queued writes and
+hangup→TERM→KILL; the master is closed when the start fails, and what the child left in the pty is handed on before
+`on_exit` is called.
 """
 from __future__ import annotations
 
 import asyncio                                                               # the loop's reader and the child's wait
-import fcntl                                                                 # the size ioctls and the controlling tty
 import os                                                                    # read, write, close, non-blocking
-import pty                                                                   # openpty
 import signal                                                                # TERM, then KILL, on close
-import struct                                                                # struct winsize
-import termios                                                               # TIOCSWINSZ, TIOCSCTTY
 from typing import Callable, Mapping, Sequence                               # callbacks, the environment, the line
 
 READ_SIZE = 65536                                                            # bytes per read
@@ -24,16 +21,6 @@ _LAST_READS = 64                                                             # r
 
 class PtyClosed(RuntimeError):
     """`feed_pty` after the child ended or the pty was closed: nothing was written, and the caller is told so."""
-
-
-def _make_controlling_tty() -> None:
-    """In the child, after setsid: the pty's slave (fd 0) becomes the controlling terminal."""
-    fcntl.ioctl(0, termios.TIOCSCTTY, 0)                                     # so the child gets SIGHUP and SIGWINCH
-
-
-def _set_size(fd: int, cols: int, rows: int) -> None:
-    """TIOCSWINSZ on the master; the kernel signals SIGWINCH to the pty's foreground group."""
-    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))  # rows first, as the struct is
 
 
 def _in_range(cols: int, rows: int) -> bool:
@@ -64,13 +51,14 @@ class Pty:
             raise RuntimeError("a Pty is used once: open, then close")       # refused: the message says why
         if not _in_range(cols, rows):                                        # no child starts at a size it cannot have
             raise ValueError(f"not a terminal size: {cols}x{rows}")          # refused before anything opens
+        from ade.adapters.posix import tty                                   # here: this module imports on every host
         self._used = True                                                    # from here, never again
-        master, slave = pty.openpty()                                        # a new pair
+        master, slave = tty.pair()                                           # a new pair
         try:
-            _set_size(master, cols, rows)                                    # the size before the child reads it
+            tty.set_size(master, cols, rows)                                 # the size before the child reads it
             self._proc = await asyncio.create_subprocess_exec(               # no shell: the argv as given
                 *argv, cwd=cwd, env=dict(env), stdin=slave, stdout=slave, stderr=slave,  # the pty is all three
-                start_new_session=True, preexec_fn=_make_controlling_tty)   # setsid, then the controlling tty
+                start_new_session=True, preexec_fn=tty.make_controlling)     # setsid, then the controlling tty
         except BaseException:                                                # it did not start
             os.close(master)                                                 # no descriptor is left behind
             raise                                                            # the cause, as raised
@@ -96,8 +84,24 @@ class Pty:
         from another client of the same session by it)."""
         return self._proc.pid if self._proc is not None else None            # read-only
 
+    def is_child(self, pid: int) -> bool:
+        """Whether that process is the child, or stands in its place: the program that a small script starts is in the
+        script's process group, while a command that a program runs has a group of its own. False once it is gone."""
+        try:
+            return self._proc is not None and os.getpgid(pid) == self._proc.pid  # setsid made the group
+        except OSError:                                                      # no such process any more
+            return False                                                     # nobody can say whose it was
+
+    def busy(self) -> bool:
+        """Whether another program than the child has the terminal in front: a command at work in a shell. One that was
+        sent to the background is not told: some shells keep helpers of their own there. False once the child ended."""
+        if self._fd is None or self._proc is None or self._exited.is_set():  # nothing runs in it
+            return False
+        from ade.adapters.posix import tty                                   # loaded by `open` already
+        return tty.in_front(self._fd) not in (None, 0, self._proc.pid)       # setsid made the child's own group
+
     def feed_pty(self, data: bytes) -> None:
-        """THE one write to the pty. Called from `usecases.terminal.Terminal.send_input` and `.agent_keys` only
+        """THE one write to the pty. Called from `usecases.terminal.Terminal.send_input` and `usecases.unseen` only
         (guard). Bytes the kernel does not take at once are kept and written in order; nothing after the
         child ended: then `PtyClosed` is raised and no byte is written."""
         if self._fd is None or self._proc is None or self._exited.is_set():  # closed, never opened, or ended
@@ -109,7 +113,8 @@ class Pty:
         """Tell the pty its size; a size outside `MIN_SIZE`..`MAX_SIZE` is ignored (a zero-size container)."""
         if self._fd is None or not _in_range(cols, rows):                    # closed, or a zero-size container
             return                                                           # nothing to tell
-        _set_size(self._fd, cols, rows)                                      # the ioctl; SIGWINCH follows
+        from ade.adapters.posix import tty                                   # loaded by `open` already
+        tty.set_size(self._fd, cols, rows)                                   # the ioctl; SIGWINCH follows
 
     async def close(self) -> int | None:
         """End the child: a hangup, then TERM, then KILL, and return its exit code. The session behind an attach

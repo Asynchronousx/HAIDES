@@ -7,7 +7,7 @@
  * here (its constructor reaches Electron, which from plain Node downloads a binary).
  */
 const { EventEmitter } = require('node:events');                             // the library's events
-const { FakeClock } = require('./fakes');                                    // a clock moved by the check
+const { FakeClock, slashed } = require('./fakes');                           // a clock moved by the check; a path as a made-up disk writes it
 
 const APPDIR = '/tmp/.mount_adeX1';                                          // the AppImage's mount, made up
 const APPIMAGE = '/home/made/Apps/ade-0.1.0-x86_64.AppImage';               // the file it runs from, made up
@@ -51,7 +51,10 @@ function fakeLibrary(answers = {}) {
     quitAndInstall() { lib.calls.push(['quitAndInstall']); throw new Error('quitAndInstall was called'); }
   }
   lib.AppImageUpdater = class extends Updater { constructor() { super('appimage'); } };
-  lib.DebUpdater = class extends Updater { constructor() { super('deb'); } };
+  lib.AppUpdater = class extends Updater { constructor() { super('common'); } };  // what all of them share
+  for (const own of ['DebUpdater', 'RpmUpdater', 'MacUpdater', 'NsisUpdater']) {  // each would install in its way
+    lib[own] = class { constructor() { throw new Error(`${own} was made`); } };
+  }
   Object.defineProperty(lib, 'autoUpdater', { get: () => { throw new Error('the automatic choice was asked'); } });
   return lib;                                                                // given through `load`
 }
@@ -82,12 +85,12 @@ function rig(over = {}) {
     load: () => { lib.loads += 1; calls.push(['load']); return lib; },
     timers: { setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout },
     fsys: {
-      existsSync: (file) => files.has(file),
-      statSync: (file) => { if (!files.has(file)) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); return { isFile: () => true }; },
+      existsSync: (file) => files.has(slashed(file)),
+      statSync: (file) => { if (!files.has(slashed(file))) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); return { isFile: () => true }; },
       accessSync: () => { if (!writable) throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); },
       readFileSync: (file, encoding) => {                                    // the feed file, wherever it is asked
-        reads.push([file, encoding]);                                        // recorded
-        if (feed === null || !String(file).endsWith('/app-update.yml')) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+        reads.push([slashed(file), encoding]);                               // recorded
+        if (feed === null || !slashed(file).endsWith('/app-update.yml')) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
         return feed;                                                         // its text
       },
     },

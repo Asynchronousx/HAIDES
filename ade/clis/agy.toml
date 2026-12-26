@@ -1,0 +1,82 @@
+# Antigravity CLI, by Google. Every line below was run with the versions named here; the format is described in
+# `ade/model/cli_description.py`. A line holds what follows the program: arguments, never text for a shell.
+name = "agy"
+label = "Antigravity"
+program = "agy"
+versions = ["1.6.1", "1.6.3"]
+
+# What stands for it in the window beside other CLIs: a drawing of this app's own, never its maker's logo.
+sign = "M2.9 11.7V7a4.1 4.1 0 0 1 8.2 0v4.7"
+
+# Where it stands among the CLIs a person can add.
+place = 3
+
+# It draws in the ordinary screen and writes the conversation again after a change of size: its terminal keeps lines.
+history = true
+
+# It says so each time it waits for a person: an approval, a question, whether a folder is trusted.
+waits = true
+
+# What it sets for the commands of a session. An app that has the first was started from one: it hands none of them on.
+marks = ["ANTIGRAVITY_CONVERSATION_ID", "ANTIGRAVITY_ROOT_CONVERSATION_ID", "ANTIGRAVITY_TRAJECTORY_ID",
+         "ANTIGRAVITY_PROJECT_ID", "ANTIGRAVITY_SOURCE_METADATA", "ANTIGRAVITY_AGENT", "ANTIGRAVITY_AGENTAPI_EXE",
+         "ANTIGRAVITY_APP_DATA_DIR", "ANTIGRAVITY_CSRF_TOKEN", "ANTIGRAVITY_LS_ADDRESS", "ANTIGRAVITY_LS_VERSION",
+         "PAGER", "GIT_PAGER", "GIT_EDITOR"]
+
+# `--server`: without it a session lives in its terminal, and ends with it. It fails when no server runs.
+[lines]
+start = ["--server"]
+prompt = ["--server", "--prompt-interactive", "{prompt}"]
+resume = ["--server", "--conversation", "{id}"]
+# Without `--needs-you`, Enter on a conversation opened nothing.
+overview = ["agentview", "--needs-you"]
+# Escape ends a turn and the command it runs, at work and at an approval: at rest 0.06 s later. At a question the turn
+# goes on for a moment without the answer. Measured with 1.6.1 on 22 December 2026.
+interrupt = ["\u001b"]
+
+# It refuses to start while nobody is signed in. The check exits 0 also when none runs, and then says «inactive».
+[server]
+start = ["server", "start"]
+check = ["server", "status"]
+running = "Status: running"
+needed = true
+
+# It never tells its terminal which conversation it shows, only its title: the conversation is found by it in this list,
+# where it stands 0.2 s after its first prompt and has the same title within 0.2 s of its terminal.
+[id]
+from = "list"
+shape = "{hex:8}-{hex:4}-{hex:4}-{hex:4}-{hex:12}"
+list = ["conversations", "list", "--limit", "0", "--sort", "age"]
+
+# Its own record of a session, below the person's home. Read in the files of 54 conversations of 1.6.1 on 22 December
+# 2026, and no session was given work by another yet.
+[answer]
+file = ".gemini/antigravity-cli/brain/{id}/.system_generated/logs/transcript_full.jsonl"
+prompt = { type = "USER_INPUT" }
+prompt_text = "content"
+words = { type = "PLANNER_RESPONSE" }
+words_text = "content"
+ended = { type = "PLANNER_RESPONSE", status = "DONE", tool_calls = false }
+cut = { type = ["PLANNER_RESPONSE", "ERROR_MESSAGE"], status = ["CANCELED", "ERROR"] }
+
+# An id and a name on each line, with the effort in both. A model it does not know is not refused: it runs its own.
+# A session opened again has its maker's default model, not the one it was started with, unless the line names it.
+# Measured with `--server --conversation <id>`, 3 times of 3, on 25 December 2026.
+[models]
+list = ["models"]
+read = "lines"
+model = ["--model", "{model}"]
+forgets = true
+
+[account]
+login = ["login"]
+status = ["login", "--status"]
+# No `logout`: its maker's page has it as `/logout`, typed in a session.
+
+# Its maker's own line, shown to a person who does not have it and never run by the app. Read on 24 December 2026 at
+# https://github.com/google-antigravity/antigravity-cli#readme;
+# the one for Windows is PowerShell's.
+[install]
+page = "https://antigravity.google/docs/cli/install"
+unix = "curl -fsSL https://antigravity.google/cli/install.sh | bash"
+windows = "irm https://antigravity.google/cli/install.ps1 | iex"

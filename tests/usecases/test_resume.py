@@ -60,12 +60,12 @@ def test_a_hidden_ones_pick_is_the_historys_restore(tmp_path):
     # would leave it hidden while it runs, or wake it twice).
     async def run(folder_name: str, command: str):
         rig, folder = await ready(tmp_path / folder_name)
-        gate, original = asyncio.Event(), rig.cli.resume                     # the resume held; the fake's own
-        async def held(*args, **named):
+        gate, original = asyncio.Event(), rig.cli.run_resume                 # the resume held; the fake's own
+        async def held(line):
             """The resume, once the test has looked."""
             await gate.wait()                                                # held here
-            return await original(*args, **named)                            # then as scripted
-        rig.cli.resume = held                                                # this rig's `claude` only
+            return await original(line)                                      # then as scripted
+        rig.cli.run_resume = held                                            # this rig's `claude` only
         rig.cli.outcomes["resume"] = (0, "", "", entry("00000a02", cwd=folder, sessionId=HID, state="blocked"))
         task = asyncio.ensure_future(resume(rig, HID, folder) if command == "resume" else
                                      rig.table.call("restore", {"session_id": HID}, PAGE_CALLER))  # pick, or ↵
@@ -117,12 +117,12 @@ def test_a_person_who_selected_another_row_meanwhile_keeps_it(tmp_path):
     # Catches: the selection taken from a person who moved on while the resume ran.
     async def case():
         rig, folder = await ready(tmp_path)
-        gate, original = asyncio.Event(), rig.cli.resume                     # held; the fake's own
-        async def held(session_id, cwd, settings):
+        gate, original = asyncio.Event(), rig.cli.run_resume                 # held; the fake's own
+        async def held(line):
             """The resume, once the person moved."""
             await gate.wait()                                                # held here
-            return await original(session_id, cwd, settings)                 # then as scripted
-        rig.cli.resume = held                                                # this rig's `claude` only
+            return await original(line)                                      # then as scripted
+        rig.cli.run_resume = held                                            # this rig's `claude` only
         rig.cli.outcomes["resume"] = (0, "", "", entry(KEY, cwd=folder, sessionId=NEW, state="blocked"))
         task = asyncio.ensure_future(resume(rig, NEW, folder))               # the pick
         await rig.settle()                                                   # it waits at the resume

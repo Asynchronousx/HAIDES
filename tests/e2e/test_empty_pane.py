@@ -1,7 +1,7 @@
 """The pane where nothing is selected, in headless Chrome on the fake app. No session is started. The start card's
 actions, keys and presses are `test_start_card`'s.
 
-E1. (scene `look`, nothing selected, none left to resume) the start card: the mark lit with its own aura, 64 px, above
+E1. (scene `look`, nothing selected, none left to resume) the start card: the mark lit with its own aura, 128 px, above
     the name, the name above its two actions; no title and no line drawn; no rule under the empty line; with the
     settings panel open the rule is back, in the accent (the panel has the keys).
 E2. (scene `no_claude`) the verdict's card keeps its words and takes no mark and no action.
@@ -70,7 +70,7 @@ def test_the_pane_where_nothing_is_selected(tmp_path, request):
     print(f"seen: {json.dumps(seen, ensure_ascii=False)}")                   # every value, before any is judged
     card = seen["card"]                                                      # E1
     # Catches: the pressed mark kept while the list has rows, a mark without its aura, or the parts out of order.
-    assert card["mark"] == {"cls": "card-mark card-first", "size": [64, 64], "aura": True, "order": True}
+    assert card["mark"] == {"cls": "card-mark card-first", "size": [128, 128], "aura": True, "order": True}
     # Catches: the old title or a line drawn on the page, or the actions missing (two: the scene left no session).
     assert (card["title"], card["lines"], card["acts"]) == (None, [], 2)
     # Catches: the rule left over nothing, or not drawn again under a panel's title (lit: the panel has the keys).

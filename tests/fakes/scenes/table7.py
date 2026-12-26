@@ -1,5 +1,5 @@
-"""The scene `table7` (`--scene table7`): seven folders sessions run in, one session each, one more
-than the new-session panel's folder table shows: six rows and `… 1 more`. The folders are on the fake disk under the
+"""The scene `table7` (`--scene table7`): seven folders sessions run in, one session each, for
+New session's list of folders, one more than the scene `table6` has. The folders are on the fake disk under the
 fake app's home. Every name and path is made up. Nothing else changes.
 """
 from __future__ import annotations

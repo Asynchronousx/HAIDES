@@ -27,9 +27,11 @@ STATE = "JSON.stringify([window.__ade.state().view.file, window.__ade.state().pa
 
 
 async def open_then_fold(page) -> str:
-    """Open the guide's first changed file in the file pane, then `fold`: the file put away, the terminal fitted to
-    the pane's box again (the page fits it one frame after the file's pane goes). Its path."""
-    path = await until(page, "(d => d && d.first.length && d.first[0].path)(window.__ade.state().panels.diff)")
+    """Open the guide's first changed file that is shown as its lines (a Markdown file is shown formatted) in the file
+    pane, then `fold`: the file put away, the terminal fitted to the pane's box again (the page fits it one frame after
+    the file's pane goes). Its path."""
+    path = await until(page, "(d => d && d.first.length && d.first.find((f) => !f.path.endsWith('.md')).path)"
+                             "(window.__ade.state().panels.diff)")
     await command(page, "open-file", {"path": path})                         # open
     await until(page, f"window.__ade.state().view.file === {json.dumps(path)} && !document.getElementById('filepane').hidden")
     await until(page, "document.querySelectorAll('#filepane .dline').length > 0")  # its lines drawn

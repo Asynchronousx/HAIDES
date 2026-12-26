@@ -7,11 +7,16 @@
  * probe code: everything that reads is here. No address is put in the report: origins are compared here, in memory.
  * A mode is `E2E_MODE` (the runner's): `refusal`; `files-first`, `files-every` and the opt-in `network`
  * (`meddle`, below); `launch` and `again` (the address held back, then a second start over the same folders); `swap`
- * (the window's frames across the swap from the launch page to the page: `swap.js`); none is the plain run. The window is made at ready on the launch page (a `data:` page drawing the mark, told from the
- * message's `data:` page by its `<svg`): its own navigation is counted apart, never among `statuses`.
+ * (the window's frames across the swap from the launch page to the page: `swap.js`); `asks…` (the question of a
+ * closing window: `asks.js`, which closes it by itself); `apart-…` (the windows of single
+ * sessions: `apart.js`); none is the plain run. The window is made at ready on the launch page (a `data:` page drawing
+ * the mark, told from the message's `data:` page by its `<svg`): its own navigation is counted apart, never
+ * among `statuses`.
  */
 const childProcess = require('node:child_process');                          // `ip`, in the `network` mode only
 const { app, BrowserWindow, screen, session } = require('electron');         // Electron's own parts
+const apart = require('./apart');                                            // `apart-…`: single sessions' windows
+const asks = require('./asks');                                              // `asks…`: the question of a closing window
 const swap = require('./swap');                                              // `swap`: the frames across the swap
 
 const BOUND_MS = 60000;                                                      // each wait, at most
@@ -108,11 +113,12 @@ function watchSessions() {
 /**
  * @param {object} details a request
  * @returns {boolean} a module file of the page: a script under its `js/`, never `js/main.js` (the page's own start)
- *   nor `js/first_paint.js` (its one classic script, in the head: its loss alone would end the load at once)
+ *   nor a classic script of the head (`first_paint.js`, the start screen's four: no load waits for a second try of one)
  */
 function moduleFile(details) {
   try {
-    return details.resourceType === 'script' && /^\/[^/]+\/js\/(?!main\.js$|first_paint\.js$)/.test(new URL(details.url).pathname);
+    const module = /^\/[^/]+\/js\/(?!main\.js$|first_paint\.js$|start_(mist|gate|scene)\.js$)/;  // no classic script
+    return details.resourceType === 'script' && module.test(new URL(details.url).pathname);
   } catch (error) {
     return false;                                                            // unreadable: not the page's
   }
@@ -297,7 +303,7 @@ async function changed() {
 
 /**
  * `launch`: while the address is held back (the runner's command sleeps first), the one window, shown, on the launch
- * page; then the page in that same window, the bridge's seven calls, the window's state, the title's rule, the
+ * page; then the page in that same window, the bridge's eight calls, the window's state, the title's rule, the
  * window dragged to `SIZE`, the card's mark as the page then draws it (with its inner size), and a look given LAST,
  * before it is closed (the runner reads the file written). The page gives its own look at each change of it
  * (`js/window_look`: a drag moves the empty pane's mark), and the shell keeps the last one given: this run's look comes
@@ -336,13 +342,13 @@ async function launchSeen() {
  */
 async function titles(win) {
   const shown = await win.webContents.executeJavaScript('document.title');   // the page's own: the name, a count or not
-  const name = shown.split(' \u00b7 ')[0];                                   // the product's name alone
+  const name = shown.split(', ')[0];                                         // the product's name alone
   const set = async (title) => {                                             // one title of the page's
     await win.webContents.executeJavaScript(`document.title = ${JSON.stringify(title)}; true`);  // set
     await wait(300);                                                         // its event, past
     return win.getTitle();                                                   // the window's
   };
-  return [await set(name), await set(`${name} \u00b7 2 need you`), await set('https://other.example/'), await set(name)];
+  return [await set(name), await set(`${name}, 2 need you`), await set('https://other.example/'), await set(name)];
 }
 
 /**
@@ -367,13 +373,23 @@ async function again() {
   report.done = true;                                                        // every step ran
 }
 
+/** `apart-…`: the steps of `apart.js`. */
+function apartSeen() {
+  return apart.seen({ report, until, wait, stateOf, mode: MODE });
+}
+
 const STEPS = { refusal, 'files-first': reloaded, 'files-every': givenUp, network: changed, launch: launchSeen, again,
+  'apart-two': apartSeen, 'apart-files': apartSeen, 'apart-drag': apartSeen,
   swap: () => swap.seen({ report, BrowserWindow, until, wait, stateOf, launchPage, LAUNCH_MARK, CARD_MARK }) };
 
+/** The report, for the runner. */
+const tell = () => process.stdout.write(`E2E-REPORT ${JSON.stringify(report)}\n`);
+
 app.whenReady().then(async () => {
+  if (MODE.startsWith('asks')) return asks.seen({ report, tell, until, wait, stateOf, mode: MODE });  // it ends there
   const steps = STEPS[MODE] || run;                                          // the runner's choice
   try { await steps(); } catch (error) { report.error = String(error && error.message); }  // said, not thrown
-  process.stdout.write(`E2E-REPORT ${JSON.stringify(report)}\n`);            // for the runner
-  const win = BrowserWindow.getAllWindows()[0];                              // the page's window
+  tell();                                                                    // for the runner
+  const win = BrowserWindow.getAllWindows().sort((a, b) => a.id - b.id)[0];  // the page's window: the first made
   if (win) win.close(); else app.exit(2);                                    // as a person closes it
 });

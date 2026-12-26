@@ -12,9 +12,9 @@ from __future__ import annotations
 import subprocess                                                            # the bounded wait for `open`'s answer
 
 from ade.adapters.browser import Browser, _checked, _started                 # the first host's window; its refusal
+from ade.adapters.macos.desktop import OPEN                                  # the system's opener, never the PATH's
 from ade.adapters.spawn import start                                         # started apart, reaped, handed back
 
-OPENER = "/usr/bin/open"                                                     # the system's opener, never the PATH's
 CHROMES = ("Google Chrome", "Chromium")                                      # by the names the system knows them
 WAIT_S = 5.0                                                                 # how long `open`'s answer is waited for
 
@@ -28,7 +28,7 @@ class MacBrowser(Browser):
         browser is not waited for. Raises `BrowserError` for an address that is not `http(s)` and when nothing can
         be started."""
         _checked(url)                                                        # before any process
-        lines = ([OPENER, "-n", "-a", name, "--args", f"--app={url}"] for name in CHROMES)  # in order
+        lines = ([OPEN, "-n", "-a", name, "--args", f"--app={url}"] for name in CHROMES)  # in order
         if not any(_opened(line) for line in lines):                        # the system knows neither
             open_default(url)                                                # the person's default browser
 
@@ -36,7 +36,7 @@ class MacBrowser(Browser):
 def open_default(url: str) -> None:
     """Open `url` in the person's default browser (`open <url>`), started apart and reaped, never waited for.
     Raises `BrowserError` for an address that is not `http(s)` and when `open` cannot be started."""
-    _started([OPENER, _checked(url)])                                        # checked before any process
+    _started([OPEN, _checked(url)])                                        # checked before any process
 
 
 def _opened(argv: list[str]) -> bool:

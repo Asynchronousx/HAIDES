@@ -5,7 +5,7 @@ is resynced, never closed. The real server over the fakes; the fake pty records 
 import asyncio                                                               # the in-process server
 import json                                                                  # text frames
 
-from aiohttp import ClientError, WSMsgType, WSServerHandshakeError          # frame kinds; a refused handshake; a reset
+from aiohttp import ClientError, WSMsgType, WSServerHandshakeError           # a reset; frame kinds; a refused handshake
 
 from ade.api.term_socket import MAX_MESSAGE, MAX_QUEUED                      # the bounds it shares
 from ade.model.view import select                                            # the selection
@@ -94,8 +94,8 @@ def test_a_frame_over_the_bound_closes_the_socket(tmp_path):
             await shown(backend, ws)                                         # a shell, owned, acknowledged
             try:
                 await ws.send_bytes(b"x" * (MAX_MESSAGE + 1))                # one frame too large
-            except (ConnectionError, ClientError):                           # the server shut the socket before the last
-                pass                                                         # byte left: macOS resets what is still unread
+            except (ConnectionError, ClientError):                           # shut before its last byte had left: the second
+                pass                                                         # host resets what is still unread
             message = await asyncio.wait_for(ws.receive(), 5)                # the answer
             return message.type, [p.fed for p in ptys if p.opened.argv[1:] == ("-l",)]
     kind, fed = asyncio.run(body())                                          # one run

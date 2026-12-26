@@ -8,6 +8,7 @@ import dataclasses                                                           # e
 import pytest                                                                # tables of cases
 
 from ade.model import session                                                # under test
+from ade.model.claude.entry import row_from_entry                            # a row, from an entry
 from ade.model.session import Group                                          # the groups
 
 DROP = object()                                                              # marks a field left out of an entry
@@ -20,7 +21,7 @@ def row(has_prompt=True, seen=False, **fields):
             "name": "made-up text a", "status": "idle", "state": "blocked"}  # the fixture's field order
     base.update(fields)                                                      # the case's own values
     entry = {k: v for k, v in base.items() if v is not DROP}                 # the dropped ones left out
-    return dataclasses.replace(session.row_from_entry(entry), has_prompt=has_prompt, seen=seen)
+    return dataclasses.replace(row_from_entry(entry), has_prompt=has_prompt, seen=seen)
 
 
 SEEN_CASES = [                                                               # (row) → (group, words, orange)
@@ -53,15 +54,15 @@ def test_a_question_at_the_end_of_a_turn_is_the_one_block_a_look_settles():
     assert not session.answer_awaited(row(waitingFor="input needed"))
     assert not session.answer_awaited(row(has_prompt=False))                 # the first-prompt wait
     assert not session.answer_awaited(row(state="done"))                     # your turn
-    interactive = session.row_from_entry({"pid": 5151, "cwd": "/home/user/project-2", "kind": "interactive",
-                                          "startedAt": 1794508100000})       # read-only, no state
+    interactive = row_from_entry({"pid": 5151, "cwd": "/home/user/project-2", "kind": "interactive",
+                                  "startedAt": 1794508100000})               # read-only, no state
     assert not session.answer_awaited(interactive)
 
 
 def test_seen_is_false_unless_the_use_case_says_so():
     # Catches: a row read from the list that starts seen (every question calm at start).
-    plain = session.row_from_entry({"pid": 4242, "id": "0000000a", "cwd": "/home/user/project-1",
-                                    "kind": "background", "startedAt": 1794508000000, "state": "blocked"})
+    plain = row_from_entry({"pid": 4242, "id": "0000000a", "cwd": "/home/user/project-1",
+                            "kind": "background", "startedAt": 1794508000000, "state": "blocked"})
     assert plain.seen is False and not hasattr(plain, "settled")             # `settled` went
 
 

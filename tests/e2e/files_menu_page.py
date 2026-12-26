@@ -17,10 +17,12 @@ CHECKOUT = "/home/user/project-1"                                            # t
 TOLD = ("REVEALED ", "OPENED ")                                              # the fake file manager's, the opener's
 FILE_MENU = ["Open", "Show in the file manager", "Open with the default program", "|", "Copy path",
              "Copy relative path"]                                           # a file's entries, the rule as `|`
+PAGE_MENU = ["Open", "Show as text", *FILE_MENU[1:]]                         # a file's with two views, shown formatted
 FOLDER_MENU = ["Show in the file manager", "|", "Copy path", "Copy relative path"]  # a folder's, a link out's
+OPEN_MENU, OPEN_PAGE_MENU = FILE_MENU[1:], PAGE_MENU[1:]                     # the same where the file is open
 GHOST_MENU = ["Open", "|", "Copy path", "Copy relative path"]                # a deleted file's
 MENU = """(() => { const b = document.querySelector('.popup-menu'); return b && !b.hidden ? [...b.children].map(
-  (e) => e.classList.contains('popup-rule') ? '|' : e.textContent) : null; })()"""  # the entries, or null when closed
+  (e) => e.classList.contains('popup-rule') ? '|' : (e.querySelector('.popup-words') || e).textContent) : null; })()"""  # the entries, or null when closed
 BOX = """(() => { const b = document.querySelector('.popup-menu'); if (!b || b.hidden) return null;
   const r = b.getBoundingClientRect(); return {left: r.left, top: r.top, right: r.right, bottom: r.bottom,
   w: innerWidth, h: innerHeight}; })()"""                                     # the box and the window
@@ -94,7 +96,8 @@ async def entry_at(person, label: str) -> "tuple[float, float]":
     """The middle of the open menu's entry `label`."""
     return await until(person.page, f"(e => {{ if (!e) return null; const r = e.getBoundingClientRect(); return "
                                     f"[r.left + r.width / 2, r.top + r.height / 2]; }})([...document.querySelectorAll("
-                                    f"'.popup-menu .popup-line')].find((e) => e.textContent === {json.dumps(label)}))", 5)
+                                    f"'.popup-menu .popup-line')].find((e) => (e.querySelector('.popup-words') || e)"
+                                    f".textContent === {json.dumps(label)}))", 5)
 
 
 async def choose(person, label: str) -> None:

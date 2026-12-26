@@ -8,7 +8,9 @@ every other state reads either that same colour (drawn) or the transparent one (
    onto the first row (drawn); ↑ ↑ ↵ on the sixth folder, read in the same evaluation as the ↵, before any push can
    land (not), then chosen, the field empty (not); a character typed (drawn, read before any push); deleted again
    (not); ⌫ lets the folder go (drawn); a press on the first folder line, read in the same evaluation (not), then
-   chosen (not).
+   chosen (not). Before all these, the pointer: resting on a folder line (not), on the line of the rest (not), a
+   character typed with it there, which takes the offer away (drawn), the character deleted and the offer back under it
+   (not), the pointer on a session's row (drawn).
 2. Scene `hidden`: the line opened and a text that hidden entries match (drawn); from the last row (its first row
    selected by the command, then ↓) ↓ onto the first hidden entry (not); ↑ back to the last row, the highlight ended
    (drawn).
@@ -61,11 +63,30 @@ async def palette(page, name: str) -> None:
     await until(page, f"window.__ade.state().settings.values.palette === {name!r}"); await frames(page)  # drawn
 
 
+async def rest(person, selector: str) -> None:
+    """The pointer moved onto the first element of `selector` and left there, the hover drawn."""
+    x, y = await person.page.eval(f"(r => [r.left + r.width / 2, r.top + r.height / 2])(document.querySelector("
+                                  f"{json.dumps(selector)}).getBoundingClientRect())")  # its middle
+    await person.page.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y}); await frames(person.page)
+
+
+async def pointer_states(person, seen: list) -> None:
+    """K2.1 with the pointer over the offer: two lines, the offer gone and back under it, a row."""
+    page, line = person.page, "#sessions .filter-folder"                     # the page; the offer's first line
+    await rest(person, "#sessions .filter-folders-more"); await read(page, seen, "pointer on the line of the rest")
+    await rest(person, line); await read(page, seen, "pointer on a folder line")
+    await person.type("m"); await until(page, f"!({OPEN})", 5.0)             # words typed: no offer
+    await until(page, f"!document.querySelector('{line}:hover')"); await frames(page); await read(page, seen, "typed under it")
+    await person.key("Backspace"); await until(page, f"!!document.querySelector('{line}:hover')", 5.0)  # back under it
+    await frames(page); await read(page, seen, "the offer back under it")
+    await rest(person, "#sessions .row"); await read(page, seen, "pointer on a row")  # and it stays there
+
+
 async def offer_states(person, shots: bool) -> list:
-    """K2.1 over the offer: opened, two highlights, a row, a folder chosen, typed, deleted, let go."""
+    """K2.1 over the offer: opened, the pointer, two highlights, a row, a folder chosen, typed, deleted, let go."""
     page, seen = person.page, []                                             # the page; each state
     await person.key("/"); await until(page, OPEN, 5.0); await frames(page)  # the line, the offer
-    await read(page, seen, "opened")
+    await read(page, seen, "opened"); await pointer_states(person, seen)
     await person.key("ArrowDown"); await read(page, seen, "first folder line")
     if shots:                                                                # a person's picture
         await person.shot("caret-folder-line-highlighted")
@@ -136,13 +157,18 @@ def test_the_caret_is_drawn_only_where_the_keys_act(tmp_path, request):
             "hidden": run_pair(tmp_path / "hidden", request, ("hidden",), hidden)}  # two runs
     print(f"seen: {json.dumps(seen, ensure_ascii=False)}")                   # every value, before any is judged
     off = {"first folder line", "line of the rest", "enter, same evaluation", "folder chosen, field empty",
-           "deleted again", "press, same evaluation", "chosen by a press", "hidden entry"}
+           "deleted again", "press, same evaluation", "chosen by a press", "hidden entry",
+           "pointer on the line of the rest", "pointer on a folder line", "the offer back under it"}
     for name in PALETTES:                                                    # each palette
         # Catches: a caret blinking beside a highlight elsewhere or after a chosen folder with nothing typed, or for the
         # round trip between ↵ or a press on a folder line and the push that draws the folder; a caret gone where
-        # typing goes (opened, a row, typed, let go, the highlight ended), or the keys taken from the field.
+        # typing goes (opened, a row, typed, let go, the highlight ended), or the keys taken from the field; a caret
+        # beside a line lit under the pointer, or still away once that line is gone or the pointer has left it.
         assert judged(seen["offer"][name], off) == [
-            ["opened", True, True], ["first folder line", False, True], ["line of the rest", False, True],
+            ["opened", True, True], ["pointer on the line of the rest", False, True],
+            ["pointer on a folder line", False, True], ["typed under it", True, True],
+            ["the offer back under it", False, True], ["pointer on a row", True, True],
+            ["first folder line", False, True], ["line of the rest", False, True],
             ["first row", True, True], ["enter, same evaluation", False, True],
             ["folder chosen, field empty", False, True], ["typed", True, True], ["deleted again", False, True],
             ["let go", True, True], ["press, same evaluation", False, True], ["chosen by a press", False, True]], name

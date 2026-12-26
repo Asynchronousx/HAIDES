@@ -19,17 +19,12 @@ EXTRA = ("attach rule", "starting", "corners", "access", "client", "built-in pal
 REAL = ("7", "8a", "15")                                                     # the gates that need a real session
 HOWS = {"automated", "browser", "real session", "a person"}                  # the four ways a row is checked
 STATE = re.compile(r"^(observed on \d{4}-\d{2}-\d{2}, Claude Code \d+\.\d+\.\d+: |not run)")  # what was seen, dated
-PLAN_IDS = (                                                                 # the first list of gate tests, as written
+PLAN_IDS = (                                                                 # the first list of gate tests, less the six
+                                                                             # that Remote typing took with it
     "tests/unit/model/test_session.py::test_row_carries_raw_state_status_waiting_for",
     "tests/unit/model/test_session.py::test_group_and_orange_for_each_state",
     "tests/api/test_rows.py::test_raw_entry_beside_row",
     "tests/usecases/test_terminal_bytes.py::test_record_equals_sent_bytes",
-    "tests/usecases/test_terminal_bytes.py::test_keys_refused_with_switch_off",
-    "tests/usecases/test_terminal_bytes.py::test_keys_refused_in_each_refused_state",
-    "tests/usecases/test_terminal_bytes.py::test_keys_refused_for_another_session",
-    "tests/usecases/test_terminal_bytes.py::test_reattach_before_keys_after_any_input",
-    "tests/usecases/test_terminal_bytes.py::test_switch_ends_on_time_and_with_the_last_page",
-    "tests/usecases/test_terminal_bytes.py::test_switch_not_restored_at_start",
     "tests/api/test_term_socket.py::test_text_frames_never_reach_the_pty",
     "tests/api/test_term_socket.py::test_only_the_owner_page_writes",
     "tests/usecases/test_delete.py::test_refused_delete_runs_nothing_further",

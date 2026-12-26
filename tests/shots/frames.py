@@ -1,4 +1,4 @@
-"""The pictures of the README and of `docs/guide.md`, as a table: one row per file of `docs/images/`. Pure: no I/O.
+"""The pictures of `docs/guide.md`, as a table: one row per file of `docs/images/`. Pure: no I/O.
 
 Each row names the fake app's scenes, the palette, the window's size, the session row pressed, and the steps that
 bring the window to its picture, in order. A step is a pair `(what, value)`:
@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from typing import NamedTuple                                                # one row of the table
 
-SIZE = (1280, 800)                                                           # a window's picture: the README shows it at 640
+SIZE = (1280, 800)                                                           # a window's picture
 LARGEST = (1440, 900)                                                        # no picture is bigger than this window
 ROW = "0000000d"                                                             # the scene's third row, «write the api guide»
 PALETTES = ("haides", "haides-light", "dark", "light")                       # the four built in, in the panel's order
@@ -28,6 +28,11 @@ LINES = ("> made-up prompt: write the api guide from the notes in docs/",
          "> made-up prompt: add a page on the links and run the tests")       # what the terminal shows
 TERMINAL = tuple(("type", line) for line in LINES)                           # the three lines, typed
 DRAWN_TREE = ("wait", "!!document.querySelector('#files .tree-line')")       # the Files tree drawn
+DRAWN_SUMS = ("wait", "['+80', '-48'].every((n) => document.querySelector('#sessions .row[data-key=\"%s\"]')"
+              ".textContent.includes(n))" % ROW)                             # and the row's own sums
+MORE = ".settings-box-more-row .settings-fold"                               # Settings' «More», which holds the import
+IMPORT = ".settings-box-more .settings-import"                               # the line that opens it
+SCENES = ("whole", "tests.shots.guide_rows")                                 # everything at once; a session of each CLI
 
 
 class Frame(NamedTuple):
@@ -45,20 +50,24 @@ def command(name: str, args: str) -> tuple[str, str]:
     return ("command", '{"name": "%s", "args": %s}' % (name, args))          # as the page posts it
 
 
+def into_view(selector: str) -> tuple[str, str]:
+    """The step that scrolls the first match to the panel's middle, where a press can reach it."""
+    return ("wait", f"(document.querySelector('{selector}').scrollIntoView({{block: 'center'}}), true)")
+
+
 def window(name: str, palette: str, *steps: tuple[str, str]) -> Frame:
-    """A picture of the scene `whole` at the README's size, its third row pressed, then `steps`."""
-    return Frame(name, ("whole",), palette, SIZE, ROW, (DRAWN_TREE, *steps))  # the same start for each
+    """A picture of the scenes `SCENES` at the guide's size, its third row pressed, then `steps`."""
+    return Frame(name, SCENES, palette, SIZE, ROW, (DRAWN_TREE, DRAWN_SUMS, *steps))  # the same start for each
 
 
 FRAMES: tuple[Frame, ...] = (
-    window("window.png", "haides", *TERMINAL),                               # the README's one picture
+    window("window.png", "haides", *TERMINAL),                               # the guide's first picture
     *(window(f"palette-{name}.png", name, *TERMINAL) for name in PALETTES),  # the same window, four palettes
-    window("import.png", "haides", ("click", ".menu-settings"),
+    window("import.png", "haides", ("click", ".tb-settings"),
            ("wait", "document.querySelectorAll('.settings-themes .settings-name').length === 4"),
-           ("click", ".settings-box-more-row .settings-fold"),             # «More» opened: the import is in it
-           ("wait", "(document.querySelector('.settings-import').scrollIntoView({block: 'center'}), true)"),
-           ("click", ".settings-import"),
-           ("wait", "!!(document.querySelector('.settings-imports') || {}).offsetParent")),  # Settings, Import open
+           into_view(MORE), ("click", MORE), into_view(IMPORT), ("click", IMPORT),  # «More» opened: the import is in it
+           ("wait", "!!(document.querySelector('.settings-imports') || {}).offsetParent"),  # Settings, Import open
+           into_view(".settings-imports")),                                  # and whole in the picture
     window("new-session.png", "haides", ("key", "n"),
            ("wait", "!!document.querySelector('.panel-new')")),               # the new-session panel
     window("session-alone.png", "haides", *TERMINAL, ("back", ""), ("key", "f"),

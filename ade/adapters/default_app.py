@@ -59,6 +59,11 @@ class DefaultApp:
         if code:                                                             # it said nothing opened
             raise DefaultAppError(unopened(code))                            # in words carrying the code
 
+    def for_window(self, path: Path) -> str | None:
+        """The path when only the app's own window can bring the program that opens it to the front, looked at as `open`
+        looks at it; None where the program comes forward by itself: here."""
+        return None                                                          # `open` does it
+
 
 def _answer(proc: subprocess.Popen) -> int:
     """The opener's exit code within `WAIT_S`, or 0 when it still runs then (opened; the reaper of `adapters/spawn`

@@ -7,13 +7,14 @@ it (a failed read, a move inside the folder, a poll). Every expected value is wr
 """
 import asyncio                                                               # the use cases are async
 
-from ade.adapters.claude_cli import CliError, CliResult, CommandLine         # a failing list, as the adapter raises it
+from ade.model.command_line import CliError, CliResult, CommandLine          # a failing list, as the adapter raises it
 from ade.usecases.commands.table import PAGE_CALLER                          # the page
 from tests.usecases.rig import Rig, entry                                    # the real wiring over the fakes
 
 A, B, C = "0000000a", "0000000b", "0000000c"                                 # three rows
 ONE, TWO = "/home/user/project-1", "/home/user/project-2"                    # their two folders
-NONE_CHOSEN = {"folders": [], "folders_more": 0, "folder": None, "folders_rest": []}  # no offer, no folder
+NONE_CHOSEN = {"folders": [], "folders_more": 0, "folder": None, "folders_rest": [],
+               "working": 0, "leading": 0}  # no offer, no folder
 WAITS = {"state": "blocked", "status": "waiting", "waitingFor": "permission prompt"}  # needs you
 
 
@@ -46,7 +47,8 @@ def test_the_results_follow_the_text_and_a_new_poll_and_the_text_never_reaches_t
     assert closed == {"text": None, "keys": [], "hidden": [], "count": "", **NONE_CHOSEN} and after == closed
     assert text is None                                                      # closed
     assert empty == {"text": "", "keys": [C, B, A], "hidden": [], "count": "3 of 3", "folder": None, "folders_more": 0,
-                     "folders_rest": [],
+                     "folders_rest": [], "working": 2, "leading": 0,  # A and B wait, C is calm
+                                                              # one account
                      "folders": [{"path": ONE, "label": "project-1", "sessions": 2},  # most sessions first
                                  {"path": TWO, "label": "project-2", "sessions": 1}]}
     assert typed == {"text": "project-1", "keys": [C, A], "hidden": [], "count": "2 of 3", **NONE_CHOSEN}
@@ -68,23 +70,31 @@ def test_hidden_entries_that_match_follow_the_rows_and_the_selection_is_left_alo
     assert selected == B                                                     # left alone
 
 
-def test_w_goes_over_the_rows_the_open_filter_draws(tmp_path):
-    # Catches: `w` selecting a row the filter does not draw.
+def test_w_goes_over_the_rows_the_open_filter_draws_then_leaves_it_for_the_others(tmp_path):
+    """The head counts every session that needs the person: `w` never says that nobody does while one is out of the
+    list by the words typed. Where it goes is in the list: the filter is closed on the way."""
+    # Catches: `w` selecting a row the filter does not draw; «no session needs you» under a head that says «1 needs you».
     async def body():
         rig = await rig_of(tmp_path)
         await rig.table.call("select", {"session": C}, PAGE_CALLER)
         await rig.table.call("filter", {"text": "project-2"}, PAGE_CALLER)   # only B drawn
-        first = (await rig.table.call("next-waiting", {}, PAGE_CALLER))["result"]["selected"]
-        second = await rig.table.call("next-waiting", {}, PAGE_CALLER)       # nowhere else drawn
-        return first, second
-    first, second = asyncio.run(body())
-    assert first == B and second == {"ok": False, "error": "no other session needs you"}
+        seen = []
+        for _ in range(3):
+            answer = await rig.table.call("next-waiting", {}, PAGE_CALLER)
+            seen.append((answer["result"]["selected"], answer["result"]["filter"]))
+        rig.cli.entries = [entry(A), entry(B, cwd=TWO), entry(C), entry("0000000d")]  # each answered
+        await rig.sessions.poll_once()
+        await rig.table.call("filter", {"text": "project-2"}, PAGE_CALLER)
+        return seen, await rig.table.call("next-waiting", {}, PAGE_CALLER), rig.hub.view.filter
+    seen, none, filter = asyncio.run(body())
+    assert seen[0] == (B, "project-2") and seen[1][0] != B and seen[1][1] is None and seen[2][1] is None
+    assert none == {"ok": False, "error": "no session needs you"} and filter == "project-2"  # truly nobody: left open
 
 
 
-def test_a_folder_chosen_draws_its_rows_and_history_alone_and_w_and_the_words_stay_inside(tmp_path):
-    # Catches: a folder that narrows nothing, words that reach outside it, its history mixed with another's, `w` and
-    # `hide-all` going over rows the folder does not draw, «n need you» narrowed by it, a closed line keeping it.
+def test_a_folder_chosen_draws_its_rows_and_history_alone_and_the_words_stay_inside(tmp_path):
+    # Catches: a folder that narrows nothing, words that reach outside it, its history mixed with another's, `w` first
+    # going over rows the folder does not draw, «n need you» narrowed by it, a closed line keeping it.
     async def body():
         rig = await rig_of(tmp_path)
         await rig.table.call("select", {"session": C}, PAGE_CALLER)
@@ -95,18 +105,20 @@ def test_a_folder_chosen_draws_its_rows_and_history_alone_and_w_and_the_words_st
         chosen = dict(rig.hub.state()["search"])                             # its rows alone
         await rig.table.call("filter", {"text": "made-up"}, PAGE_CALLER)     # words inside it
         typed = dict(rig.hub.state()["search"])
-        w = [(await rig.table.call("next-waiting", {}, PAGE_CALLER)) for _ in range(2)]  # D, then none
+        w = [(await rig.table.call("next-waiting", {}, PAGE_CALLER))["result"] for _ in range(2)]  # D, then B
         need = rig.hub.state()["need_you"]                                   # every listed row, by design
+        await rig.table.call("filter-folder", {"folder": ONE}, PAGE_CALLER)  # chosen again
         await rig.table.call("filter", {}, PAGE_CALLER)                      # closed: the folder goes too
         return opened, chosen, typed, w, need, rig.hub.view
     opened, chosen, typed, w, need, view = asyncio.run(body())
     assert (opened["filter"], opened["only_folder"]) == ("", ONE)                # opened; the rig reads it as written
-    assert chosen == {"text": "", "keys": ["0000000d", C], "hidden": [], "count": "2 of 3", "folders": [],
+    assert chosen == {"text": "", "keys": ["0000000d", C], "hidden": [], "count": "2 of 3", 
+                      "folders": [],
                       "folders_more": 0, "folder": {"path": ONE, "label": "project-1"},
-                      "folders_rest": []}                                    # no offer with a folder
+                      "folders_rest": [], "working": 0, "leading": 0}  # no offer with a folder
     assert typed["keys"] == ["0000000d", C] and [h["session_id"] for h in typed["hidden"]] == [
         "00000000-0000-4000-8000-00000000000a"] and typed["count"] == "2 of 3"  # B's folder never drawn
-    assert w[0]["result"]["selected"] == "0000000d" and w[1] == {"ok": False, "error": "no other session needs you"}
+    assert [(one["selected"], one["only_folder"]) for one in w] == [("0000000d", ONE), (B, None)]  # inside it first
     assert need == 2 and (view.filter, view.only_folder) == (None, None)     # B and D; closed, all gone
 
 

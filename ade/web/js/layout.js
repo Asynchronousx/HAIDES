@@ -2,17 +2,17 @@
 // key menu), of the tab and of the open file, and draws the controls at the right end of the line over the session:
 // the help control (`js/help_control`), then `fold` (the session alone, or back); the mark has its one place in the
 // window's top bar (`js/topbar`). The fold's icon follows what a click does:
-// Lucide's `maximize-2` while it hides all, `minimize-2` while it brings back (the arrows of a file's own enlarge).
+// `maximize-2` while it hides all, `minimize-2` while it brings back (the arrows of a file's own enlarge).
 // The bar's arrow (`‹` in the Sessions head, `›` at the line's left end) is built here too and placed by its modules.
 // The session alone is ONE predicate, decided here once from the pushed view and
 // this page's panel: no wing, no open file, the selected key names a pushed row, no panel open. It is the attribute
 // `data-alone` of `#app` (the sheets draw it); everything else is the manager, and the key menu is drawn whenever the
-// window is not the session alone and the person's setting `key_menu` is not `hidden`, whatever the
+// window is not the session alone and the person's setting `quick_commands` is `always`, whatever the
 // wing `menu` says: this module is the one writer of its `hidden`. Hidden by the setting, a message of `keymenu.say` is
 // still drawn, alone, for five seconds (`js/keymenu`, `centre.css`): never lost, and never written here. The
 // attribute `data-folded` keeps its own job, the narrow margin while neither the bar nor the menu's wing is shown.
-// While the setting hides the key menu, the window is not the session alone and no panel is open, the menu's grip is
-// drawn at the window's bottom edge (`js/menu_grip`): the visible way back, decided here with the menu's own `hidden`.
+// While the setting is `asked` the menu stands there only once the reserved chord opened it (`js/quick_bar`, asked
+// here). Closed, nothing of it is drawn; the pointer's way to it is the arrow in the window's corner (`js/quick_arrow`).
 // The two drag handles (bar | centre, centre | file) resize the boxes while dragged (the one dragged carries
 // `dragging`, beside the document's: accent.css lights its line) and send the width with `widths`
 // when released: a kept width is `state.view.widths`, each null until dragged (the sheet's own rule applies:
@@ -30,9 +30,13 @@
 // Its control left this line for the key menu (`js/keymenu`, before «settings»).
 import { sendCommand } from "./api.js";                              // the one way out
 import { helpControl } from "./help_control.js";                     // the help panel's control, before the fold
+import { leadControl } from "./lead.js";                             // the session that leads, before it
 import { refused, say } from "./keymenu.js";                         // a refused width, said with its name once
-import * as menuGrip from "./menu_grip.js";                          // the hidden key menu's way back
+import { placeOf } from "./keys_here.js";                           // who has the keys, as they are asked for
 import { control, icon } from "./look.js";                           // the small control and its icon
+import * as paneKeys from "./pane_keys.js";                         // the keys of what a file hides
+import * as quickArrow from "./quick_arrow.js";                      // the pointer's way to it
+import * as quick from "./quick_bar.js";                             // the key menu opened by the reserved chord
 import * as panels from "./panels.js";                              // `fold`, closing an open panel first
 import { changed } from "./same.js";                                 // what was drawn last
 
@@ -59,8 +63,10 @@ let barNow = false;                                                  // the bar 
 export function mount(root) {
   fold = control(icon("maximize-2"), FOLD_WORDS.alone, () => panels.fold());  // hide all, or bring back
   fold.classList.add("fold-ctl");                                    // named for the sheets and the checks
-  root.querySelector("#controls").replaceChildren(helpControl(), fold);  // the line's right end
-  menuGrip.mount(root);                                              // hidden until the setting hides the menu
+  fold.addEventListener("mousedown", (event) => event.preventDefault());  // a press never takes the focus
+  root.querySelector("#controls").replaceChildren(leadControl(), helpControl(), fold);  // the line's end
+  quick.mount(root);                                                 // closed until the reserved chord
+  document.addEventListener("ade:quick", redraw);                    // the menu comes, takes its room, or goes
   rowsHandle($("handle-shell"), () => $("shell"));                   // the drawer's top edge
   handle($("handle-bar"), BAR, 1, () => $("bar"));                   // dragged right: a wider bar
   handle($("handle-file"), FILE, -1, () => $("filepane"));           // dragged left: a wider file
@@ -81,7 +87,7 @@ export function render(state) {
   const wings = state.view.wings;                                    // the wings of the shared view
   const width = window.innerWidth / zoom;                            // this page's window, in the 100 % scale
   const row = state.rows.some((r) => r.key === state.view.selected); // the selection names a pushed row
-  const menuOff = state.settings.values.key_menu === "hidden";       // the person hid the key menu
+  const menuOff = state.settings.values.quick_commands !== "always";  // the key menu closed until the reserved chord
   if (!changed("layout", { view: state.view, zoom, width, panelOpen, hides: narrow.hidesBar, redraws, row,
     menuOff })) return;                                              // a press on the row draws at once
   const bar = barShown(wings.includes("bar"), width);                // the view's bar, unless narrow here
@@ -93,8 +99,9 @@ export function render(state) {
   $("shell-tab").hidden = state.view.tab !== "shell";                // the tab's shell (`js/shell_tab`'s content)
   const one = alone(state.view, row);                                // the session alone, or the manager
   $("app").toggleAttribute("data-alone", one);                       // the sheets draw it (centre.css)
-  $("keymenu").hidden = one || menuOff;                              // the key menu with the manager, unless hidden
-  menuGrip.draw(menuOff && !one && !panelOpen);                      // its way back, while the setting hides it
+  quick.follow(menuOff, one);                                        // the setting or the fold may end it
+  $("keymenu").hidden = one || (menuOff && !quick.here());           // with the manager: always, or by its chord
+  quickArrow.draw(menuOff && !one && !panelOpen, quick.here());      // the pointer's way to it, and out of it
   $("app").toggleAttribute("data-folded", !bar && !wings.includes("menu"));  // the narrow margin
   keptWidths(state.view.widths);                                     // the widths the person chose
   const open = wings.length > 0 || file;                             // something to fold away
@@ -136,7 +143,8 @@ function alone(view, row) {
 /**
  * Show the file pane and its gutter (one owner: here), beside the centre or in its place: in a narrow window
  * or alone (`centre` false). While a panel is open the pane shows it and the file pane waits.
- * A terminal hidden this way gives up the focus to the list, so that nothing is typed into a session not shown.
+ * A terminal hidden this way gives up the focus to the list, so that nothing is typed into a session not shown; the
+ * file's × gives it back (`js/pane_keys`).
  * @param {object} view `state.view`
  * @param {number} width the window's width
  * @returns {boolean} a file is open
@@ -151,10 +159,10 @@ function placeFile(view, width) {
   $("handle-file").hidden = !file || fileOnly;                       // a handle only beside the centre
   $("app").toggleAttribute("data-file-only", fileOnly && !waits);    // the pane gives the file its place
   $("app").toggleAttribute("data-file-narrow", narrowFile);          // the file head's «file alone» has nothing to do
-  const term = $("term");                                            // the terminal's region
-  const inside = term.contains(document.activeElement) || $("shell").contains(document.activeElement) || $("shell-tab").contains(document.activeElement);  // or a shell's
-  if (fileOnly && !waits && inside) {                                // hidden with the focus in it
-    document.activeElement.blur();                                   // no key reaches it from here on
+  const at = document.activeElement;                                 // what has the keys
+  if (fileOnly && !waits && at && at.closest("#term, .pane-card, #shell, #shell-tab")) {  // hidden with the focus in it
+    paneKeys.covered(placeOf(at));                                   // whose they were
+    at.blur();                                                       // no key reaches it from here on
     document.dispatchEvent(new CustomEvent("ade:focus", { detail: "list" }));  // the list takes the keys
   }
   return file;                                                       // for the fold control
@@ -170,10 +178,12 @@ function placeFile(view, width) {
  * @returns {HTMLElement} the control, placed by its module
  */
 export function wingArrow(wing, shown, glyph, title) {
-  return control(glyph, title, () => {                               // one command, as the table has it
+  const el = control(glyph, title, () => {                           // one command, as the table has it
     if (wing === "bar" && shown) showBarHere();                      // asked for here: the narrow rule gives way
     sendCommand("wing", { wing, shown });                            // the shared view
   });
+  el.addEventListener("mousedown", (event) => event.preventDefault());  // the keys stay where they are
+  return el;                                                         // placed by its module
 }
 
 /**
@@ -194,9 +204,11 @@ function barShown(inView, width) {
 }
 
 /**
- * Show the bar in this page although the window is narrow (a click that asks for it here).
+ * Show the bar in this page although the window is narrow: a click asks for it here, or the keys are to go to the list
+ * (`js/keys`).
  */
-function showBarHere() {
+export function showBarHere() {
+  if (!narrow.hidesBar) return;                                      // it is not this page that hides it
   narrow.hidesBar = false;                                           // the person's choice wins in this page
   redraw();                                                          // drawn now, before any push
 }
