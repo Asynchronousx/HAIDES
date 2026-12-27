@@ -44,7 +44,7 @@ REFERENCING = {"href", "src", "poster", "srcset"}                            # t
 # animations and the font.
 SITE_BYTES, FILE_BYTES = 40_000_000, 12_000_000                              # the budgets: the whole site, one file
 SCRIPT_LINES, FUNCTION_LINES = 400, 50                                       # a page script's budgets
-FRONT_WORDS, README_WORDS = 880, 1200                                        # what each may have at most
+FRONT_WORDS, README_WORDS = 880, 1200  # at most, each; the README 1,000 until its questions came in on 27 December
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}  # no end tag
 POLICED = ("default-src", "img-src", "media-src", "style-src", "script-src")  # each `'self'` and nothing else
 LINE = re.compile(r'<li data-show="(\w+)" data-alt="([^"]*)"><h3>(.*?)</h3>')  # a line of «What you get»
@@ -373,7 +373,7 @@ def test_the_first_steps_follow_the_recording():
     assert "function turn() { halted = !halted; go(); }" in script           # what a press does,
     assert 'halt.addEventListener("click", turn);' in script                 # on its button
     readme = (REPO / "README.md").read_text(encoding="utf-8")                # which has the same steps
-    whole = "Each session is the CLI itself, in its own terminal"            # what a session is: here in the third step,
+    whole = "Each session runs the original CLI in its own terminal"         # what a session is: here in the third step,
     assert whole in steps[2][2] and f"<br>\n{whole}. " in readme            # in the README in its second line
 
 
@@ -496,7 +496,7 @@ def test_the_pages_say_of_orders_notices_sound_and_keys_what_the_app_does():
     assert re.findall(r"^export const (\w+)", recipe, re.M) == ["POP"] and "one short, soft sound" in calm  # one
     assert Settings().quick_commands == "asked" and "Ctrl+Q opens one line" in calm  # the keys, when asked for
     assert "carries no signature from Apple or Microsoft" in said["docs/install.md"]  # as long as it is so,
-    assert "Not signed by Apple or Microsoft" in said["README.md"]           # the README says it
+    assert "not signed by Apple or Microsoft" in said["README.md"]           # the README says it
 
 
 def test_the_mist_is_there_at_every_visit_and_does_not_end_at_the_bar():
@@ -532,7 +532,8 @@ def test_the_hound_over_the_downloads_is_decoration_that_can_be_stilled():
 def test_the_front_page_stays_as_short_as_decided():
     # Catches: a page that grows back into the long one: 880 words at most (800 before the first steps had a page of
     # their own), the prompt of a coding session aside, and the «yes» and «no» that the table says to a screen reader
-    # alone; the README 1,000, its end under the logo aside (a test of its own keeps that short).
+    # alone; the README 1,200 (1,000 before its questions), its end under the logo aside (a test of its own keeps that
+    # short).
     words = page().words                                                     # every word that is seen on it
     prompt = re.search(r'<p id="prompt">(.*?)</p>', FRONT.read_text(encoding="utf-8"), re.S).group(1).split()  # folded
     assert 300 < len(words) - len(prompt) <= FRONT_WORDS                      # read at all, and within it

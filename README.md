@@ -5,8 +5,8 @@
 
 # Every coding CLI, in one window.
 
-A desktop app that makes many coding sessions easy: start them, let one lead the others, answer the one that needs you.<br>
-Each session is the CLI itself, in its own terminal. Free, open source, no telemetry.
+HAIDES is a simple, minimal desktop app that makes agentic coding sessions easy. It runs Claude Code, Codex and other coding CLIs, lists all your sessions, shows which one needs you, and lets one manage the others.<br>
+Each session runs the original CLI in its own terminal. HAIDES is easy to install and use, free and open source, with no telemetry.
 
 <p>
 <img alt="Runs Claude Code, Codex, OpenCode, Antigravity, Pi, Deep Agents Code, and yours" src=".github/assets/clis-light.svg#gh-light-mode-only" height="84">
@@ -29,18 +29,16 @@ Each session is the CLI itself, in its own terminal. Free, open source, no telem
 
 ## Get started
 
-Easy from the first click:
-
-1. **[Install](#install) HAIDES and open it**, or [let your agent install it](#let-your-agent-install-it). HAIDES finds the CLIs on your computer. Add yours: no sign-up, each keeps its login.
-2. **Click *New session*.** Choose a folder and a CLI, say what you want done, click **start**. By keys: <kbd>n</kbd>, your words, <kbd>↵</kbd>.
-3. **Work in the CLI you know.** Its own commands, your settings.
-4. **Open the list**, top right. Teal is at work, green is done, orange needs you: click it and answer.
+1. **[Install](#install) HAIDES and open it**, or [let your agent install it](#let-your-agent-install-it). HAIDES finds the coding CLIs on your computer. Click the person icon at the top right and choose **Add a CLI…** to add yours.
+2. **Start a session.** Click **New session**. Choose your project folder and the CLI you want to use, type your first prompt, and click **start**. Keyboard shortcut: press <kbd>n</kbd>, type your prompt, press <kbd>Enter</kbd>.
+3. **Work in the terminal** with the CLI's own commands and your settings.
+4. **Open the session list.** Click the icon with four corners at the top right. A teal dot means working, green means done, and orange means that the session needs your answer: click it.
 
    <picture><source media="(prefers-reduced-motion: reduce)" srcset="site/media2/loop-still.webp"><img alt="HAIDES opens: out of mist a gate builds itself round its mark, and two fires light up. A click on New session, a folder, a CLI, one line, start. The list is opened; while another session is read, the new one turns orange, and a click on it shows its edit, which is approved" src="site/media2/loop.webp" width="100%"></picture>
 
    <br>
 
-5. **Or let one session do it.** Click the three-headed hound above it and say what you want; with your OK it starts others.
+5. **Let one session manage the others.** Click the three-headed dog at the top right, then **Let this session lead the others** twice. Type what you want done and press <kbd>Enter</kbd>.
 
    <picture><source media="(prefers-reduced-motion: reduce)" srcset="site/media2/lead-still.webp"><img alt="One sentence is typed to a session of Claude Code: «Add a Codex session for the tests, a Pi session for the docs and an OpenCode session for the review.» It starts the three by itself, and they stand in the list, at work" src="site/media2/lead.webp" width="100%"></picture>
 
@@ -50,33 +48,34 @@ Easy from the first click:
 
 <table>
 <tr>
-<td width="50%" valign="top"><p></p><p><picture><source media="(prefers-reduced-motion: reduce)" srcset="site/media2/card-list-still.webp"><img alt="The session list: its CLIs are shown, it is sorted by them, one is folded, and one session dragged onto another makes a group" src="site/media2/card-list.webp" width="100%"></picture></p><p><b>All your sessions, one list.</b> Of every CLI. Sort them by CLI, fold what can wait, or drag one onto another for a group of your own.</p><p></p></td>
-<td width="50%" valign="top"><p></p><p><img alt="One session leads: the three-headed hound on its row is teal, and under it in the list stands a group with the two sessions of two other CLIs that it started, one of them ready" src="site/media2/card-lead.webp" width="100%"></p><p><b>Let an agent control HAIDES.</b> With your OK a session starts others, gives them work, reads their answers and sends back what is wrong. Permission prompts still come to you.</p><p></p></td>
+<td width="50%" valign="top"><p></p><p><picture><source media="(prefers-reduced-motion: reduce)" srcset="site/media2/card-list-still.webp"><img alt="The session list: its CLIs are shown, it is sorted by them, one is folded, and one session dragged onto another makes a group" src="site/media2/card-list.webp" width="100%"></picture></p><p><b>All your sessions in one list.</b> Drag one onto another to make a group.</p><p></p></td>
+<td width="50%" valign="top"><p></p><p><img alt="One session leads: the three-headed hound on its row is teal, and under it in the list stands a group with the two sessions of two other CLIs that it started, one of them ready" src="site/media2/card-lead.webp" width="100%"></p><p><b>Let one session manage the others.</b> It can start others, give them work and read their answers. Permission prompts still come to you.</p><p></p></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><p></p><p><img alt="New session: the folder, OpenCode, the first prompt, and the models it offers, qwen3-coder:30b, gpt-oss:120b and devstral:24b among them" src="site/media2/card-models.webp" width="100%"></p><p><b>Every CLI, any model.</b> Six are built in, and yours can join them. Each runs on the models it offers, open or closed weights.</p><p></p></td>
-<td width="50%" valign="top"><p></p><p><img alt="The session list with one session in orange, «needs approval», while the others are at work" src="site/media2/card-needs.webp" width="100%"></p><p><b>See who needs you.</b> It turns orange. One press opens it; what you were typing elsewhere stays as you left it.</p><p></p></td>
+<td width="50%" valign="top"><p></p><p><img alt="New session: the folder, OpenCode, the first prompt, and the models it offers, qwen3-coder:30b, gpt-oss:120b and devstral:24b among them" src="site/media2/card-models.webp" width="100%"></p><p><b>Choose a CLI and a model.</b> Each session can use a different one.</p><p></p></td>
+<td width="50%" valign="top"><p></p><p><img alt="The session list with one session in orange, «needs approval», while the others are at work" src="site/media2/card-needs.webp" width="100%"></p><p><b>See which session needs you.</b> Its dot turns orange.</p><p></p></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><p></p><p><picture><source media="(prefers-reduced-motion: reduce)" srcset="site/media2/card-window-still.webp"><img alt="A session dragged out of the list stands in a window of its own; its row says «in its own window»" src="site/media2/card-window.webp" width="100%"></picture></p><p><b>Give a session its own window.</b> Drag it out of the list, even onto another screen. Or fold the list for one session alone.</p><p></p></td>
-<td width="50%" valign="top"><p></p><p><img alt="The account’s name over a Claude Code session, its box open with «personal» and «work»" src="site/media2/card-accounts.webp" width="100%"></p><p><b>Another account, same conversation.</b> Work and personal, each with its own login. Click the account above a Claude Code session: it goes on with the other.</p><p></p></td>
+<td width="50%" valign="top"><p></p><p><picture><source media="(prefers-reduced-motion: reduce)" srcset="site/media2/card-window-still.webp"><img alt="A session dragged out of the list stands in a window of its own; its row says «in its own window»" src="site/media2/card-window.webp" width="100%"></picture></p><p><b>Give a session its own window.</b> Drag it out of the list.</p><p></p></td>
+<td width="50%" valign="top"><p></p><p><img alt="The account’s name over a Claude Code session, its box open with «personal» and «work»" src="site/media2/card-accounts.webp" width="100%"></p><p><b>Switch to another account.</b> Click the account name above a Claude Code session. The conversation continues.</p><p></p></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><p></p><p><img alt="Five Claude Code sessions that run in other terminals, each with its folder and «open it here»" src="site/media2/card-bring.webp" width="100%"></p><p><b>Already running? Bring it in.</b> A Claude Code session open in another terminal moves here, in the same conversation. On first launch, HAIDES offers to add them all.</p><p></p></td>
-<td width="50%" valign="top"><p></p><p><picture><source media="(prefers-reduced-motion: reduce)" srcset="site/media2/card-return-still.webp"><img alt="The window is closed, five sessions keep working, and opened again it has them all" src="site/media2/card-return.webp" width="100%"></picture></p><p><b>Close the window, work goes on.</b> Come back any time: every session is still here. If closing would stop one at work, HAIDES asks you first.</p><p></p></td>
+<td width="50%" valign="top"><p></p><p><img alt="Five Claude Code sessions that run in other terminals, each with its folder and «open it here»" src="site/media2/card-bring.webp" width="100%"></p><p><b>Bring in a running session.</b> Continue a Claude Code session from another terminal.</p><p></p></td>
+<td width="50%" valign="top"><p></p><p><picture><source media="(prefers-reduced-motion: reduce)" srcset="site/media2/card-return-still.webp"><img alt="The window is closed, five sessions keep working, and opened again it has them all" src="site/media2/card-return.webp" width="100%"></picture></p><p><b>Close the window at any time.</b> Your sessions are there when you open it again.</p><p></p></td>
 </tr>
 <tr>
-<td colspan="2" valign="top"><p></p><p><picture><source media="(prefers-reduced-motion: reduce)" srcset="site/media2/yours-still.webp"><img alt="Settings over the window: one palette after the other is pressed, dark and light, then the icons, in pixels or in thin lines, and the whole window follows" src="site/media2/yours.webp" width="100%"></picture></p><p><b>Make it yours.</b> Four palettes, dark and light, or your own. Icons in pixels or in thin lines.</p><p></p></td>
+<td colspan="2" valign="top"><p></p><p><picture><source media="(prefers-reduced-motion: reduce)" srcset="site/media2/yours-still.webp"><img alt="Settings over the window: one palette after the other is pressed, dark and light, then the icons, in pixels or in thin lines, and the whole window follows" src="site/media2/yours.webp" width="100%"></picture></p><p><b>Change how HAIDES looks.</b> Choose a theme in <b>Settings</b>, or import one.</p><p></p></td>
 </tr>
 </table>
 
-Also:
+You can also:
 
-- A diff, files and a shell for every session
-- Past conversations: find one and go on
-- Git worktrees; Claude Code's artifacts and subagents
-- The whole window by key, its actions as commands
-- A filter by word, state or folder; pin, rename, hide
+- See a session's changes and files, and use a shell
+- Give a session its own copy of the project (Git worktree)
+- Continue an earlier conversation
+- Filter, pin, rename or hide sessions
+- Hide the list and work in full screen
+- Click **?** for all keyboard shortcuts
 
 ## Which CLIs
 
@@ -88,13 +87,12 @@ Also:
 | Another account, same conversation | ✓ | – | – | – | as a copy | – | ○ |
 | Can control HAIDES, and be given work | ✓ | ✓ | ✓ | ✓ | ✓ | – | ○ |
 | A Git worktree of its own | ✓ | ✓ | – | – | – | – | ○ |
-| Bring in a running session | ✓ ³ | its own view | – | its own view | – | – | ○ |
+| Bring in a running session | ✓ ³ | from its own list | – | from its own list | – | – | ○ |
 | Keeps working when the window closes | ✓ | ✓ ⁴ | ✓ | ✓ | – | – | ○ |
 
-<sub>¹ A question asked in its plan mode reads as «ready». ² Pi asks nothing by itself; a question that an extension draws in its own way reads as «working». ³ On Windows, type `/bg` in that terminal and it moves here. ⁴ On Windows, only while Codex's own server already runs; else it comes back at the next start. ⁵ If your CLI can, and its file says how.</sub>
+<sub>¹ A question in Codex's plan mode shows as «ready». ² Pi itself asks nothing; a question from an extension may show as «working». ³ On Windows, type `/bg` in that terminal. ⁴ On Windows, only if Codex's own server already runs. Otherwise it comes back at the next start. ⁵ This depends on your CLI and the file that adds it.</sub>
 
-Tried with Claude Code 2.1.358, Codex 0.180.0, OpenCode 2.6.7, Antigravity 1.6.3, Pi 1.11.0 and Deep Agents Code 0.2.30; not yet tried on macOS: Pi and Deep Agents Code. Deep Agents Code is not offered on Windows.
-Yours is missing? [A file of a few lines](docs/your-cli.md) adds it.
+Tried with Claude Code 2.1.358, Codex 0.180.0, OpenCode 2.6.7, Antigravity 1.6.3, Pi 1.11.0 and Deep Agents Code 0.2.30. Pi and Deep Agents Code are not yet tried on macOS. Deep Agents Code is not offered on Windows.
 
 ## Let your agent install it
 
@@ -108,47 +106,86 @@ check the file against SHA256SUMS, and tell me what to click
 if the system shows a warning at the first start.
 ```
 
-Rather do it yourself? The steps are just below.
+Or install it yourself:
 
 ## Install
 
-Not signed by Apple or Microsoft: each warns you once. [`curl` leaves no download mark](docs/install.md#the-first-opening-on-macos-and-windows), so macOS does not ask.
+All files are on the [releases page](https://github.com/Asynchronousx/HAIDES/releases/latest). [The install page](docs/install.md) explains checksums and updates.
 
 ### <img alt="" src=".github/assets/system-macos.svg" width="20"> macOS
 
-For Macs with Apple silicon. In the terminal:
+For Macs with Apple silicon. Paste this line into the Terminal ([macOS shows no warning](docs/install.md#the-first-opening-on-macos-and-windows)):
 
     curl -fL https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0-macos-arm64.zip -o /tmp/HAIDES.zip && ditto -xk /tmp/HAIDES.zip /Applications && open -a HAIDES
 
-Or download [`HAIDES-1.0.0-macos-arm64.dmg`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0-macos-arm64.dmg), drag HAIDES to Applications, and at the warning click **Done**, then **Open Anyway** in System Settings, Privacy & Security.
+Or download [`HAIDES-1.0.0-macos-arm64.dmg`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0-macos-arm64.dmg) and drag HAIDES to Applications. macOS then shows a warning: click **Done**, then **Open Anyway** in System Settings, Privacy & Security.
 
 ### <img alt="" src=".github/assets/system-windows.svg" width="20"> Windows 11
 
-For x64 machines. Start [`HAIDES-1.0.0-windows-x64-setup.exe`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0-windows-x64-setup.exe); at «Windows protected your PC» click **More info**, then **Run anyway**.
+For x64 computers. Start [`HAIDES-1.0.0-windows-x64-setup.exe`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0-windows-x64-setup.exe). At «Windows protected your PC», click **More info**, then **Run anyway**.
 
 ### <img alt="" src=".github/assets/system-linux.svg" width="20"> Linux
 
-For x86-64 machines.
+For x86-64 computers.
 
 - Ubuntu, Debian: [`HAIDES_1.0.0_amd64.deb`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES_1.0.0_amd64.deb), then `sudo apt install ./HAIDES_1.0.0_amd64.deb`
 - Fedora: [`HAIDES-1.0.0.x86_64.rpm`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0.x86_64.rpm), then `sudo dnf install ./HAIDES-1.0.0.x86_64.rpm`
-- Any other: [`HAIDES-1.0.0-x86_64.AppImage`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0-x86_64.AppImage), made executable and started
+- Any other: [`HAIDES-1.0.0-x86_64.AppImage`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0-x86_64.AppImage), then make it executable and start it
 
-Checksums and updates: [Install](docs/install.md). All files: [releases page](https://github.com/Asynchronousx/HAIDES/releases/latest).
+## Notifications
 
-## Calm by design
+A notification never interrupts your typing. See [what research says about interruptions](docs/calm.md).
 
-In the list, orange means «needs you» and nothing else. A notification never takes the keyboard. [What research says about interruptions](docs/calm.md), and what HAIDES does with it; its effect is not measured.
+## Login and data
 
-## Yours, on your machine
-
-- HAIDES starts your own, unmodified CLI in a terminal. It has no login form and asks for no password, key or token.
+- You sign in with the CLI's own login. HAIDES never opens the file where a CLI keeps it. It has no login form and asks for no password, key or token.
 - It installs no hook and writes to none of your CLI's settings files.
-- You sign in with the CLI's own login. HAIDES never opens the file where a CLI keeps it.
 - No telemetry. HAIDES makes one request of its own: an update check that you can turn off in Settings.
-- Your conversations stay with their CLI; HAIDES keeps none.
+- Your conversations stay with their CLI; HAIDES keeps none ([what it reads and keeps](docs/privacy.md)).
 
-What it reads and keeps, and where: [the full notes](docs/privacy.md).
+## Questions
+
+<details>
+<summary>Does it replace my CLI?</summary>
+
+No. HAIDES starts your own, unmodified CLI in a terminal.
+
+</details>
+
+<details>
+<summary>Can I see only the terminal, without the list?</summary>
+
+Yes. Click the icon with four corners at the top right, or press <kbd>f</kbd> in the list. The same icon brings the list back. <kbd>F11</kbd> is full screen (on a Mac, the green button), and <kbd>Ctrl</kbd>+<kbd>Tab</kbd> switches sessions.
+
+</details>
+
+<details>
+<summary>Can I bring in the sessions I already have open?</summary>
+
+Yes, those of Claude Code. Click **New session**, then **or resume one**, and choose the session. Then click **bring it here** twice or, on Windows, type `/bg` in its terminal.
+
+</details>
+
+<details>
+<summary>What happens to my sessions when I close the window?</summary>
+
+Claude Code and most other CLIs keep working ([see the table](#which-clis)). The others stop, and come back when you open HAIDES again. If one is still working, HAIDES asks first.
+
+</details>
+
+<details>
+<summary>Why does macOS or Windows warn me at the first start?</summary>
+
+HAIDES is not signed by Apple or Microsoft. Both warn you once when a browser downloaded such an app. [What to click](docs/install.md#the-first-opening-on-macos-and-windows).
+
+</details>
+
+<details>
+<summary>My CLI is not in the list. Can I add it?</summary>
+
+Yes, with one small file that says how your CLI starts. [How to add it](docs/your-cli.md).
+
+</details>
 
 ## Documentation
 
@@ -156,7 +193,7 @@ What it reads and keeps, and where: [the full notes](docs/privacy.md).
 
 ## Contributing
 
-Bugs, ideas, larger changes: open an issue. To run the app: `docs/development.md`. A security problem, privately: `docs/security.md`.
+Open an issue for bugs, ideas and larger changes. To run the app from source: `docs/development.md`. To report a security problem in private: `docs/security.md`.
 
 ## Licence
 

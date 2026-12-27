@@ -1,7 +1,15 @@
 # Install
 
-The files, what macOS and Windows ask at the first opening, the AppImage in the applications menu, the checksums, and a
-prompt with which a coding session installs HAIDES.
+This page has a prompt with which a coding agent installs HAIDES, the files to install it yourself, what macOS and
+Windows ask at the first opening, how the AppImage gets into the applications menu, and the checksums.
+
+## The easy way: let a coding agent install it
+
+Give this prompt to the coding agent you use, for example Claude Code or Codex:
+
+    Install HAIDES on this computer, or update it if it's already here. Follow the steps for this system in https://github.com/Asynchronousx/HAIDES/raw/main/docs/install.md, check the file against SHA256SUMS, and tell me what to click if the system shows a warning at the first start.
+
+## Or install it yourself
 
 One file for each system, from the [releases page](https://github.com/Asynchronousx/HAIDES/releases/latest) of this repository:
 
@@ -45,9 +53,8 @@ the path where you put it:
 The entry takes its name only once it is whole: some menus read it the moment it appears, and one read half written can
 take the desktop down with it.
 
-**Already downloaded the AppImage?** Give a coding session this prompt, and it adds HAIDES to your applications:
-
-    Add the HAIDES AppImage to the applications menu of this Linux machine: move the downloaded HAIDES-1.0.0-x86_64.AppImage into ~/Applications and make it executable; in a temporary folder, extract haides.desktop and usr/share/icons from it with --appimage-extract; copy the hicolor icons into ~/.local/share/icons; in ~/.local/share/applications write the entry as haides.new, with its Exec line set to the AppImage's full path, in quotes, followed by %U, and only then rename it to haides.desktop, so that no menu reads it half written; then remove the temporary folder.
+To update it, put the new file into `~/Applications`, run the same lines with its path, close HAIDES and start it again
+from the menu, and delete the old file once the new one runs.
 
 ## Check a file
 
@@ -71,12 +78,6 @@ HAIDES looks for a newer release once, when its window opens, and says it at the
 on the message line; `docs/guide.md` says what a press on it does with each package. To put a newer version over the
 old one by hand: on Windows start the new installer; on a Mac quit HAIDES, put the old one in the Trash and install
 the new one as the first time; with a deb or an rpm install the new file as the first one.
-
-## Let a coding session install it
-
-Give a coding session this prompt:
-
-    Install HAIDES on this computer, or update it if it's already here. Follow the steps for this system in https://github.com/Asynchronousx/HAIDES/raw/main/docs/install.md, check the file against SHA256SUMS, and tell me what to click if the system shows a warning at the first start.
 
 ## The command in any terminal
 
