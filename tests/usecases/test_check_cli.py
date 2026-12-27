@@ -2,7 +2,9 @@
 yes on every line; with one ability switched off, no on that line. Each has a program, a server and folders of its own.
 """
 import asyncio                                                               # a check that is ended in the middle
+import os                                                                    # the end of a program that lingers
 import re                                                                    # a number of seconds
+import signal                                                                # how it is ended
 from dataclasses import replace                                              # a file with one table more
 
 import pytest                                                                # one case for each ability
@@ -115,11 +117,14 @@ def test_a_program_that_outlives_its_window_is_said(monkeypatch):
     monkeypatch.setattr(pty_bridge, "CLOSE_GRACE_S", 0.1)
 
     async def test(made):
-        check = checked(made, without(), WORKS, MADEUP_LINGERS_S="3")
+        check = checked(made, without(), WORKS, MADEUP_LINGERS_S="60")       # longer than all of it takes a busy PC
         found = {finding.what: finding async for finding in check.findings()}
         await check.end()
         assert not found[AGAIN].works and "has not ended yet" in found[AGAIN].seen, found[AGAIN].line
-        assert len(check.running) == 2 and all(map(alive, check.running))    # the session's, and the overview's
+        still = check.running                                                # the session's, and the overview's
+        assert len(still) == 2 and all(map(alive, still))
+        for pid in still:                                                    # nothing of a test runs on after it
+            os.kill(pid, signal.SIGKILL)
     held(test)
 
 

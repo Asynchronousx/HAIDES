@@ -9,6 +9,8 @@ import os                                                                    # t
 import signal                                                                # SIGTERM
 import subprocess                                                            # the children the test signals
 import sys                                                                   # this interpreter
+import time                                                                  # a moment
+from pathlib import Path                                                     # what the system says of a process
 
 import pytest                                                                # the cases
 
@@ -72,9 +74,14 @@ def test_an_injected_program_replaces_the_module_and_the_console_script():
 
 
 def child(own, program=SLEEP) -> subprocess.Popen:
-    """A Python child of this test, with an explicit environment."""
-    return subprocess.Popen([sys.executable, *program], env=child_env(own), stdout=subprocess.PIPE,
+    """A Python child of this test, with an explicit environment; given back once the system has its command line, by which the
+    adapter knows it: Linux writes that down a moment after the start."""
+    proc = subprocess.Popen([sys.executable, *program], env=child_env(own), stdout=subprocess.PIPE,
                             stdin=subprocess.DEVNULL)                        # its output read when asked
+    line, until = Path(f"/proc/{proc.pid}/cmdline"), time.monotonic() + 5    # no such file on another system
+    while line.exists() and not line.read_bytes() and time.monotonic() < until:  # still empty
+        time.sleep(0.001)                                                    # a moment
+    return proc
 
 
 def end(pid, program=SLEEP, proof=lambda: True, control=None, end_s=module.END_S):

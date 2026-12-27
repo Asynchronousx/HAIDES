@@ -3,7 +3,10 @@ what its orders do, the sign as drawn at either of its two places, a press on it
 from __future__ import annotations
 
 import json                                                                  # the scene's file; values in page scripts
+import sys                                                                   # this interpreter
+from pathlib import Path                                                     # what lies beside it
 
+from ade.model.own_program import NAME, Program, command                     # how HAIDES writes its own command
 from tests.e2e.groups_page import SCENES as FIVE                             # sessions of five CLIs on six accounts
 from tests.e2e.test_window import until                                      # a page condition
 
@@ -29,6 +32,13 @@ LINES = """((n) => { const e = document.querySelectorAll('.popup-menu > *')[n], 
   return [r.left + 20, r.top + r.height / 2]; })"""                          # a point on the menu's nth line
 ROLE = """((name) => { const e = document.createElement('i'); e.style.color = `var(--${name})`; document.body.append(e);
   const c = getComputedStyle(e).color; e.remove(); return c; })"""           # a role of the palette, as computed
+
+
+def named() -> str:
+    """How HAIDES writes its command into the words of a session in this run: its name, or its whole path where the package
+    is installed beside this interpreter (docs/development.md, the CI), for there the name does not reach that one."""
+    beside = Path(sys.executable).with_name(NAME)
+    return command(Program(str(beside))) if beside.is_file() else NAME
 
 
 def tells(tmp, **said) -> None:

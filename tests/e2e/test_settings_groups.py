@@ -29,6 +29,7 @@ SCROLL = "(p => [p.scrollHeight, p.clientHeight])(document.getElementById('panel
 ACCOUNTS = """[...document.querySelectorAll('.settings-box-accounts')].map((b) =>
   b.getBoundingClientRect().bottom - b.previousElementSibling.previousElementSibling.getBoundingClientRect().bottom)[0]"""  # its room
 CONTROL = ACCOUNTS.replace("box-accounts", "box-control")                     # and that of who leads the others, a sentence in it
+GONE = "document.querySelector('.settings-font-gone').offsetHeight"          # the line for a font that is not installed; none: 0
 PICTURE = """((e) => { const at = getComputedStyle(e); return e.offsetHeight + parseFloat(at.marginTop) + parseFloat(at.marginBottom); })(
   document.querySelector('.settings-picture'))"""                            # the room that the list's small picture takes
 VALUES = "(v => [v.palette, v.font, v.start])(window.__ade.state().settings.values)"  # as pushed
@@ -55,7 +56,7 @@ async def checks(person, _app) -> dict:
     seen["values"] = await page.eval(VALUES)                                 # a first start's
     seen["closed"] = {"order": await page.eval(ORDER), "folds": await page.eval(FOLDS), "shown": await page.eval(SHOWN),
                       "scroll": await page.eval(SCROLL), "accounts": await page.eval(ACCOUNTS), "control": await page.eval(CONTROL),
-                      "picture": await page.eval(PICTURE), "start": await page.eval(START)}  # every row closed
+                      "picture": await page.eval(PICTURE), "gone": await page.eval(GONE), "start": await page.eval(START)}
     await person.shot("settings-groups-01-closed")
     await unfold(person, "Theme")                                            # a real press
     seen["theme"] = {"folds": await page.eval(FOLDS), "shown": await page.eval(SHOWN)}  # its list under it
@@ -95,9 +96,10 @@ def test_the_settings_in_their_groups(tmp_path, request):
                           "control", "Accounts", "accounts", "more-row", "more hidden"]
     assert c["folds"] == closed and c["shown"] == [False, False, False]
     # Catches: a panel that scrolls with every row closed at the study's window size, but for the accounts, whose number
-    # is the person's, and for who leads the others, whose sentence is always in sight and has two lines here; a small
-    # picture of the list taller than its four lines.
-    assert c["scroll"][0] - c["accounts"] - c["control"] <= c["scroll"][1], (c["scroll"], c["accounts"], c["control"])
+    # is the person's, for who leads the others, whose sentence is always in sight and has two lines here, and for the line
+    # that says of a first start's font that this computer has it not; a small picture of the list taller than its four lines.
+    besides = c["accounts"] + c["control"] + c["gone"]                       # what is not judged
+    assert c["scroll"][0] - besides <= c["scroll"][1], (c["scroll"], c["accounts"], c["control"], c["gone"])
     assert c["control"] <= 150, c["control"]
     assert c["picture"] <= 108, c["picture"]
     # Catches: `Open on` with another set of buttons than the three values that exist, or the default not marked.

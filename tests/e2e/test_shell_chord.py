@@ -96,8 +96,10 @@ async def control_checks(person, app) -> dict:
     pane = await page.eval("document.getElementById('pane').getBoundingClientRect().height")  # the pane's height
     for dy in (-2000, 2000, -80):                                            # up past 70 %, down past six lines, a little
         await vertical(page, dy)                                             # the drawer's top edge dragged
-        seen.setdefault("heights", []).append(await until(page, "(h => h > 0 && h)(document.getElementById('shell')"
-                                                                 ".getBoundingClientRect().height)"))
+        seen.setdefault("heights", []).append(await until(page, "(h => h > 0 && Math.abs(h - window.__ade.state().view.widths"
+                                                                 ".shell) <= 1 && h)(document.getElementById('shell')"
+                                                                 ".getBoundingClientRect().height)"))  # once it is pushed:
+                                                                             # a push of this drag may not come into the next
     seen["pane"] = pane                                                      # for the bounds
     last = round(seen["heights"][-1])                                        # what the last drag left
     kept = await until(page, f"(h => Math.abs(h - {last}) <= 1 && h)(window.__ade.state().view.widths.shell)")  # sent

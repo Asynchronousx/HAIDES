@@ -14,7 +14,7 @@ import json                                                                  # v
 import pytest                                                                # the `browser` marker
 
 from tests.e2e.clip_page import SAID                                         # the message line
-from tests.e2e.lead_page import LEAD, MENU, allows, in_front, line, menu, press_sign
+from tests.e2e.lead_page import LEAD, MENU, allows, in_front, line, menu, named, press_sign
 from tests.e2e.pair_rig import run_pair, unfolded                            # the fake app, Chrome, the manager
 from tests.e2e.pane_page import settle                                       # a pause for what is on its way
 from tests.e2e.test_line_ref import DRAWN, GUIDE, IN_TERM, Read              # the stand-in, and what it read
@@ -22,7 +22,7 @@ from tests.e2e.test_window import until                                      # a
 from tests.fakes.scenes.file_pane import APPROVAL                            # a row that waits for a yes
 
 pytestmark = pytest.mark.browser                                             # collected only with --e2e
-WORDS = "You lead my other sessions now, `haides lead` says how. I want: ".encode()
+WORDS = f"You lead my other sessions now, `{named()} lead` says how. I want: ".encode()
 PASTE = b"\x1b[200~%s\x1b[201~"
 SAYS = "it leads: say what you want done, then ↵"
 AGAIN = "Tell it again that it leads"

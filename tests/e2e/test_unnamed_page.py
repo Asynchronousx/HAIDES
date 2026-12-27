@@ -53,7 +53,8 @@ async def named_by_id(person) -> dict:
     await person.shot("unnamed-01-list")
     await page.eval(LISTEN)
     await restart(page, ASKS)                                                # it needs you, the page in front
-    seen["notice"], seen["heard"] = await until(page, LINE), await page.eval(HEARD)
+    seen["notice"] = await until(page, LINE)
+    await until(page, "window.__heard.length"); seen["heard"] = await page.eval(HEARD)  # written a moment after it is drawn
     await person.shot("unnamed-02-notice")
     await page.eval("window.__note.set(false, false)")                       # another window in front
     await restart(page, ENDS)

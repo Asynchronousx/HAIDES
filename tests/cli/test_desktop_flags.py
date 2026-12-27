@@ -10,7 +10,7 @@ import pytest                                                                # t
 
 from ade import __main__ as entry                                            # `ade` and `python -m ade`
 from ade import launcher                                                     # must not be started here
-from ade.adapters import hosted                                              # the test's folders, as this host reads them
+from ade.adapters import boxed, hosted                                       # a sandbox's sign; the test's folders, as this host reads them
 from ade.adapters.control_file import ControlFile                            # the real file, in the test's folder
 from ade.cli import ade as cli                                               # nothing may be sent
 from tests.api.control_served import served_with_control                     # a backend, in process
@@ -65,11 +65,12 @@ def test_a_flag_is_read_only_as_the_first_argument(monkeypatch):
     assert entry.main(["select", "--stop"]) == 0 and sent == [["select", "--stop"]]  # the client's, unchanged
 
 
-def test_stop_with_no_backend_running_says_so_and_exits_2(capsys, monkeypatch):
+def test_stop_with_no_backend_running_says_so_and_exits_2(capsys, monkeypatch, tmp_path):
     # Catches: a `--stop` that signals something when no control file names a backend, or exits 0 (a script would
     # take «nothing ran» for «ended»).
     no_backend(monkeypatch)                                                  # nothing built or served
     monkeypatch.setattr(entry.hosted, "backend_end", never)                  # nothing is ended
+    monkeypatch.setattr(boxed, "_OWN_PIDS", str(tmp_path / "none"))          # as outside a container, also where the checks run in one
     assert entry.main(["--stop"]) == cli.EXIT_NO_BACKEND == 2                # none ran
     said = capsys.readouterr()                                               # what the person sees
     assert said.out == "" and said.err == ("haides: no backend runs: there is no control file; nothing was "

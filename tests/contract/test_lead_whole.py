@@ -38,8 +38,9 @@ class App:
         self.home = folder / "home"
         for one in (self.home / ".talker", folder / "bin", folder / "run", folder / "work"):
             one.mkdir(parents=True, mode=0o700, exist_ok=True)
-        (folder / "bin" / "talker").unlink(missing_ok=True)                  # a second start finds the first one's
-        (folder / "bin" / "talker").symlink_to(PROGRAM)
+        talker = folder / "bin" / "talker"                                   # with this run's interpreter: the PATH may hold none
+        talker.write_text(f"#!{sys.executable} -I\n{PROGRAM.read_text(encoding='utf-8')}", encoding="utf-8")
+        talker.chmod(0o755)
         for name, does in (("claude", "exit 1"),
                            (APP_NAME, f"PYTHONPATH={shlex.quote(str(TREE))} exec {shlex.quote(sys.executable)} -m ade \"$@\"")):
             (folder / "bin" / name).write_text(f"#!/bin/sh\n{does}\n")

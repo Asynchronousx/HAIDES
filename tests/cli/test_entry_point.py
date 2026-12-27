@@ -9,6 +9,9 @@ import sys                                                                   # t
 import tomllib                                                               # pyproject.toml
 from pathlib import Path                                                     # files
 
+from ade.adapters import boxed                                               # whether this run stands in a container
+from ade.cli import ade as cli                                               # what it says there
+
 REPO = Path(__file__).resolve().parents[2]                                   # the repository's root
 PROJECT = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]  # the [project] table
 
@@ -38,5 +41,6 @@ def test_an_unknown_command_with_no_backend_is_refused_and_starts_nothing(tmp_pa
                           capture_output=True, text=True, timeout=30)        # bounded
     assert done.returncode == 2                                              # the client's «no backend» code
     assert done.stdout == ""                                                 # no answer: nothing was sent
-    assert done.stderr == "haides: no backend runs: there is no control file; nothing was started\n"  # its own words
+    boxed_too = cli._OR_BOXED if boxed.own_pids() else ""                    # said where the checks themselves run in a container
+    assert done.stderr == f"haides: no backend runs: there is no control file{boxed_too}; nothing was started\n"  # its own words
     assert sorted(p.name for p in tmp_path.iterdir()) == []                  # no folder made, no file written

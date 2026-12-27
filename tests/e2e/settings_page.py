@@ -12,7 +12,13 @@ FOLD = ".panel-settings .settings-fold"                                      # t
 OPENED = """(w => { const r = [...document.querySelectorAll('.panel-settings .settings-fold')].find((f) =>
   f.querySelector('.settings-word').textContent === w); return !!r && r.getAttribute('aria-expanded') === 'true'; })"""
 INTO_VIEW = """((sel, text) => { const e = [...document.querySelectorAll(sel)].find((x) => x.offsetParent && (text === null
-  || x.innerText.trim().startsWith(text))); if (e) e.scrollIntoView({block: 'center'}); return !!e; })"""
+  || x.innerText.trim().startsWith(text))); if (!e) return false; e.scrollIntoView({block: 'center'});
+  const at = () => e.getBoundingClientRect().top, stood = at();
+  const frame = () => Promise.race([new Promise(requestAnimationFrame), new Promise((ok) => setTimeout(ok, 100))]);
+  return frame().then(frame).then(() => e.isConnected && Math.abs(at() - stood) < 1); })"""  # true: it stands there two
+#                                                                              frames later: the session list hears of a
+#                                                                              script's scroll a frame late, and a change in
+#                                                                              the bar before that puts it back where it was
 
 
 async def click(person, selector: str, text: "str | None" = None, page=None) -> None:
@@ -40,5 +46,5 @@ async def unfold(person, *words: str) -> None:
 
 
 async def into_view(page, selector: str, text: "str | None" = None) -> None:
-    """The first shown element matching `selector` (and starting with `text`) scrolled to the panel's middle."""
+    """The first shown element matching `selector` (and starting with `text`) scrolled to the panel's middle, to stay."""
     await until(page, f"{INTO_VIEW}({json.dumps(selector)}, {json.dumps(text)})")  # once it is drawn

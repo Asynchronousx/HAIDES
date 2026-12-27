@@ -23,7 +23,7 @@ from ade import launcher                                                     # t
 from ade.api.access import new_code                                          # the window's one-time code
 from tests.contract.test_lead_whole import App                               # the real backend, the CLI that leads
 from tests.e2e.clip_page import SAID                                         # the message line
-from tests.e2e.lead_page import LEAD, MENU, SIGN, allows, in_front, line, menu, press_sign
+from tests.e2e.lead_page import LEAD, MENU, SIGN, allows, in_front, line, menu, named, press_sign
 from tests.e2e.pair_rig import unfolded                                      # the list beside the session
 from tests.e2e.person import AutoPerson                                      # headless Chrome on the page
 from tests.e2e.test_window import until                                      # a page condition
@@ -150,7 +150,7 @@ def test_from_the_press_to_an_answer_read_in_two_windows(tmp_path, request):
     # Catches: words that the press sends, that are not there, or keys that go elsewhere; a press that gives up while
     # the terminal still loads.
     assert seen["typed by the press"] == [[], True] and seen["told"] == "it leads: say what you want done, then ↵"
-    assert seen["sent"] == "You lead my other sessions now, `haides lead` says how. I want: the work done"
+    assert seen["sent"] == f"You lead my other sessions now, `{named()} lead` says how. I want: the work done"
     lines = [f"{seen['name']} · answered", "Tell it again that it leads", "|", "(2 orders given)", "Stop leading"]
     assert seen["menu"] == lines
     # Catches: a window that does not hear of it, or one where the leading goes on after its end.
