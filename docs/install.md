@@ -76,7 +76,7 @@ the new one as the first time; with a deb or an rpm install the new file as the 
 
 Give a coding session this prompt:
 
-    Install HAIDES on this machine: from https://github.com/Asynchronousx/HAIDES/releases/latest/download/ fetch SHA256SUMS and the file for this system (macOS on Apple silicon: the macos-arm64 .zip, fetched with curl and unpacked with ditto into /Applications; Windows x64: the -setup.exe; Ubuntu or Debian: the .deb; Fedora: the .rpm; any other Linux, such as Arch, openSUSE or Fedora Silverblue: the AppImage, with its entry in the applications menu), check it against its line in SHA256SUMS, install it, and tell me what to press if the system stops its first opening.
+    Install HAIDES on this computer, or update it if it's already here. Follow the steps for this system in https://github.com/Asynchronousx/HAIDES/raw/main/docs/install.md, check the file against SHA256SUMS, and tell me what to click if the system shows a warning at the first start.
 
 ## The command in any terminal
 
