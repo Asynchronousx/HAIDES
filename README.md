@@ -100,27 +100,21 @@ Yours is missing? [A file of a few lines](docs/your-cli.md) adds it.
 
 Not signed by Apple or Microsoft: each warns you once. [`curl` leaves no download mark](docs/install.md#the-first-opening-on-macos-and-windows), so macOS does not ask.
 
-<img alt="" src=".github/assets/system-macos.svg" width="18"> **macOS**, Apple silicon. In the terminal:
+### <img alt="" src=".github/assets/system-macos.svg" width="20"> macOS
+
+For Macs with Apple silicon. In the terminal:
 
     curl -fL https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0-macos-arm64.zip -o /tmp/HAIDES.zip && ditto -xk /tmp/HAIDES.zip /Applications && open -a HAIDES
 
 Or download [`HAIDES-1.0.0-macos-arm64.dmg`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0-macos-arm64.dmg), drag HAIDES to Applications, and at the warning click **Done**, then **Open Anyway** in System Settings, Privacy & Security.
 
-<br>
+### <img alt="" src=".github/assets/system-windows.svg" width="20"> Windows 11
 
-<div align="center">
+For x64 machines. Start [`HAIDES-1.0.0-windows-x64-setup.exe`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0-windows-x64-setup.exe); at «Windows protected your PC» click **More info**, then **Run anyway**.
 
-<hr width="50%">
+### <img alt="" src=".github/assets/system-linux.svg" width="20"> Linux
 
-<img alt="" src=".github/assets/system-windows.svg" width="18"> **Windows 11**, x64. Start [`HAIDES-1.0.0-windows-x64-setup.exe`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0-windows-x64-setup.exe); at «Windows protected your PC» click **More info**, then **Run anyway**.
-
-<br>
-
-<div align="center">
-
-<hr width="50%">
-
-<img alt="" src=".github/assets/system-linux.svg" width="18"> **Linux**, x86-64.
+For x86-64 machines.
 
 - Ubuntu, Debian: [`HAIDES_1.0.0_amd64.deb`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES_1.0.0_amd64.deb), then `sudo apt install ./HAIDES_1.0.0_amd64.deb`
 - Fedora: [`HAIDES-1.0.0.x86_64.rpm`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0.x86_64.rpm), then `sudo dnf install ./HAIDES-1.0.0.x86_64.rpm`
