@@ -31,7 +31,7 @@ Each session is the CLI itself, in its own terminal. Free, open source, no telem
 
 Easy from the first click:
 
-1. **[Install](#install) HAIDES and open it.** It finds the CLIs on your computer. Add yours: no sign-up, each keeps its login.
+1. **[Install](#install) HAIDES and open it**, or [let your agent install it](#let-your-agent-install-it). HAIDES finds the CLIs on your computer. Add yours: no sign-up, each keeps its login.
 2. **Click *New session*.** Choose a folder and a CLI, say what you want done, click **start**. By keys: <kbd>n</kbd>, your words, <kbd>↵</kbd>.
 3. **Work in the CLI you know.** Its own commands, your settings.
 4. **Open the list**, top right. Teal is at work, green is done, orange needs you: click it and answer.
@@ -96,6 +96,20 @@ Also:
 Tried with Claude Code 2.1.358, Codex 0.180.0, OpenCode 2.6.7, Antigravity 1.6.3, Pi 1.11.0 and Deep Agents Code 0.2.30; not yet tried on macOS: Pi and Deep Agents Code. Deep Agents Code is not offered on Windows.
 Yours is missing? [A file of a few lines](docs/your-cli.md) adds it.
 
+## Let your agent install it
+
+Paste this into the coding CLI you already use. It follows the steps for your system and installs HAIDES for you:
+
+```text
+Install HAIDES on this computer, or update it if it's already here.
+Follow the steps for this system in
+https://github.com/Asynchronousx/HAIDES/raw/main/docs/install.md,
+check the file against SHA256SUMS, and tell me what to click
+if the system shows a warning at the first start.
+```
+
+Rather do it yourself? The steps are just below.
+
 ## Install
 
 Not signed by Apple or Microsoft: each warns you once. [`curl` leaves no download mark](docs/install.md#the-first-opening-on-macos-and-windows), so macOS does not ask.
@@ -120,7 +134,7 @@ For x86-64 machines.
 - Fedora: [`HAIDES-1.0.0.x86_64.rpm`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0.x86_64.rpm), then `sudo dnf install ./HAIDES-1.0.0.x86_64.rpm`
 - Any other: [`HAIDES-1.0.0-x86_64.AppImage`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0-x86_64.AppImage), made executable and started
 
-Checksums, updates, an install prompt: [Install](docs/install.md). All files: [releases page](https://github.com/Asynchronousx/HAIDES/releases/latest).
+Checksums and updates: [Install](docs/install.md). All files: [releases page](https://github.com/Asynchronousx/HAIDES/releases/latest).
 
 ## Calm by design
 

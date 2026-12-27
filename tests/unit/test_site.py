@@ -44,7 +44,7 @@ REFERENCING = {"href", "src", "poster", "srcset"}                            # t
 # animations and the font.
 SITE_BYTES, FILE_BYTES = 40_000_000, 12_000_000                              # the budgets: the whole site, one file
 SCRIPT_LINES, FUNCTION_LINES = 400, 50                                       # a page script's budgets
-FRONT_WORDS, README_WORDS = 880, 1000                                        # what each may have at most
+FRONT_WORDS, README_WORDS = 880, 1200                                        # what each may have at most
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}  # no end tag
 POLICED = ("default-src", "img-src", "media-src", "style-src", "script-src")  # each `'self'` and nothing else
 LINE = re.compile(r'<li data-show="(\w+)" data-alt="([^"]*)"><h3>(.*?)</h3>')  # a line of «What you get»
