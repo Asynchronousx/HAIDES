@@ -106,7 +106,19 @@ Not signed by Apple or Microsoft: each warns you once. [`curl` leaves no downloa
 
 Or download [`HAIDES-1.0.0-macos-arm64.dmg`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0-macos-arm64.dmg), drag HAIDES to Applications, and at the warning click **Done**, then **Open Anyway** in System Settings, Privacy & Security.
 
+<br>
+
+<div align="center">
+
+<hr width="50%">
+
 <img alt="" src=".github/assets/system-windows.svg" width="18"> **Windows 11**, x64. Start [`HAIDES-1.0.0-windows-x64-setup.exe`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0-windows-x64-setup.exe); at «Windows protected your PC» click **More info**, then **Run anyway**.
+
+<br>
+
+<div align="center">
+
+<hr width="50%">
 
 <img alt="" src=".github/assets/system-linux.svg" width="18"> **Linux**, x86-64.
 
