@@ -31,7 +31,7 @@ CARDS = {"list": "card-list", "agent": "card-lead", "models": "card-models", "ne
 WAYS = ("one", "few", "many", "lead", "come")                                # the five answers to «How many sessions?»
 TEXT_KINDS = (".html", ".css", ".js", ".svg")                                # the files that can name an address
 ALLOWED = (re.compile(r"^https://github\.com/Asynchronousx/HAIDES(?:[/?#].*)?$"),  # the repository and its pages
-           re.compile(r"^https://asynchronousx\.github\.io/HAIDES/.*$"))     # the site itself (the og: tags)
+           re.compile(r"^https://haides\.dev/.*$"))                          # the site itself (the og: tags)
 CITED = frozenset({"doi.org", "developer.apple.com", "developer.gnome.org",
                    "www.nngroup.com", "www.w3.org"})                         # the research page's sources' hosts
 ABSOLUTE = re.compile(r"^(?:[a-zA-Z][a-zA-Z0-9+.-]*:|//)")                   # a scheme, or a host with no scheme
@@ -233,7 +233,7 @@ def test_no_address_leaves_for_another_host():
 def test_the_allowed_forms_refuse_a_lookalike():
     # Catches: an allow-list that a longer owner name or another site's path would pass.
     assert allowed("https://github.com/Asynchronousx/HAIDES/releases/latest")  # a path under the repository
-    assert allowed("https://asynchronousx.github.io/HAIDES/social-preview.png")  # the site's own picture
+    assert allowed("https://haides.dev/social-preview.png")                      # the site's own picture
     assert not allowed("https://github.com/Asynchronousx/HAIDES-fork")      # another repository
     assert not allowed("https://github.com/Asynchronousx")                   # the owner's page
     assert not allowed("https://fonts.googleapis.com/css2?family=Hack")      # an outside font
@@ -298,7 +298,7 @@ def test_a_link_to_the_site_shows_its_picture():
     assert picture.stat().st_size < 1_000_000                                # under GitHub's megabyte
     for path in (FRONT, CALM, PRIVACY):                                      # the pages that are shared
         told = {a["property"]: a["content"] for t, a, _ in page(path).tags if t == "meta" and "property" in a}  # og: tags
-        assert told["og:image"].endswith("/HAIDES/social-preview.png") and len(told["og:image:alt"]) >= 40, path.name
+        assert told["og:image"] == "https://haides.dev/social-preview.png" and len(told["og:image:alt"]) >= 40, path.name
 
 
 def test_the_readme_shows_the_sites_features_and_says_the_same_of_their_pictures():

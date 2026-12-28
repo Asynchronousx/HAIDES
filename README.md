@@ -22,11 +22,11 @@ Each session runs the original CLI in its own terminal. Free and open source, wi
 <a href="docs/install.md"><img alt="Linux" src=".github/assets/get-linux.svg" height="52"></a>
 </p>
 
-[Website](https://asynchronousx.github.io/HAIDES/) · [Tour, 1:15](https://asynchronousx.github.io/HAIDES/#tour) · [Guide](docs/guide.md) · [Why another one?](#why-another-one) · [What comes next](#what-comes-next)
+[Website](https://haides.dev/) · [Tour, 1:15](https://haides.dev/#tour) · [Guide](docs/guide.md) · [Why another one?](#why-another-one) · [What comes next](#what-comes-next)
 
 <br>
 
-<a href="https://asynchronousx.github.io/HAIDES/#tour"><picture><source media="(prefers-reduced-motion: reduce)" srcset="site/media2/first-still.webp"><img alt="Terminals of six coding CLIs stand round a gate, «all your sessions end up here», and fall into one window. Its list opens each of them, sorts them by CLI, and takes a group made by hand. One session leads two others and arranges the window. At the gate sits a three-headed hound: «One window. Infinite possibilities.»" src="site/media2/first.webp" width="100%"></picture></a>
+<a href="https://haides.dev/#tour"><picture><source media="(prefers-reduced-motion: reduce)" srcset="site/media2/first-still.webp"><img alt="Terminals of six coding CLIs stand round a gate, «all your sessions end up here», and fall into one window. Its list opens each of them, sorts them by CLI, and takes a group made by hand. One session leads two others and arranges the window. At the gate sits a three-headed hound: «One window. Infinite possibilities.»" src="site/media2/first.webp" width="100%"></picture></a>
 
 </div>
 
@@ -243,6 +243,6 @@ trademark law to use them: a modified version is distributed under another name 
 
 **Three heads are better than one.**
 
-<sub><a href="#install">Download</a> · <a href="https://asynchronousx.github.io/HAIDES/">Website</a> · <a href="CHANGELOG.md">Changelog</a></sub>
+<sub><a href="#install">Download</a> · <a href="https://haides.dev/">Website</a> · <a href="CHANGELOG.md">Changelog</a></sub>
 
 </div>
