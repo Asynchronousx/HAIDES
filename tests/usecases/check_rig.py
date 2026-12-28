@@ -106,18 +106,21 @@ async def one(own: Description, prompt: "str | None", more: "dict[str, str]", wh
 
 
 def every(cases: "dict[str, tuple]", what: "tuple[str, ...]") -> "dict[str, Seen]":
-    """Every case, all at once: nearly all of the time each waits for a program. A case: its file, its prompt, its
+    """Every case, side by side: nearly all of the time each waits for a program. A case: its file, its prompt, its
     variables, and what the test makes of it. Each check has to come to its end by itself."""
-    async def ends(name: str, case: tuple) -> Seen:
-        """One of them; no test's own bound holds for what a whole module waits for."""
-        try:
-            return await asyncio.wait_for(one(*case[:3], what), LONGEST_S)
-        except TimeoutError:
-            raise AssertionError(f"the check of {name!r} has no end") from None
+    async def ends(name: str, case: tuple, turn: asyncio.Semaphore) -> Seen:
+        """One of them, once it is its turn; no test's own bound holds for what a whole module waits for."""
+        async with turn:
+            try:
+                return await asyncio.wait_for(one(*case[:3], what), LONGEST_S)
+            except TimeoutError:
+                raise AssertionError(f"the check of {name!r} has no end") from None
 
     async def run() -> "list[Seen]":
-        """Side by side."""
-        return await asyncio.gather(*(ends(*case) for case in cases.items()))
+        """As many at once as there are cores. More of them only make each other's programs late: on four cores, with
+        all 22 at once, a line that takes a moment took 6.7 seconds, and a check that gives it 5 said no."""
+        turn = asyncio.Semaphore(os.process_cpu_count() or 1)                # those that this process may use
+        return await asyncio.gather(*(ends(*case, turn) for case in cases.items()))
     with pytest.MonkeyPatch.context() as patch:
         quick(patch)
         return dict(zip(cases, asyncio.run(run())))

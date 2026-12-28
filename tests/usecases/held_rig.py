@@ -23,7 +23,8 @@ from ade.usecases.held_view import HeldView                                  # u
 from tests.fakes.log import FakeLog                                          # what the app says of it
 
 SOURCE = Path(__file__).parents[1] / "programs" / "made_up_cli.py"           # the program
-SOON_S = 10.0                                                                # a generous bound, no measure of speed
+SOON_S = 30.0                                                                # a generous bound, no measure of speed: a slow
+#                                                                              machine took 10 for eight programs in a row
 
 
 class MadeUp:

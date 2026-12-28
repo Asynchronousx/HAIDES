@@ -174,7 +174,8 @@ def test_with_an_entry_that_cannot_be_read_nothing_is_started(monkeypatch):
     quick(monkeypatch)
 
     async def test(made):
-        started(made, "clear")                                               # a state the file does not name
+        started(made, "clear")                                               # a state the file does not name,
+        await until(lambda: made.listed()[0][1] == "clear")                  # a moment later: it is idle before
         check = checked(made, lists(), ASKS)
         found = await over(check)
         assert {what for what, one in found.items() if one.works} == {VIEW, MODELS, SIGNED}
