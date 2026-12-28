@@ -112,7 +112,8 @@ def test_the_parts_of_a_run_hold_each_test_file_once():
     # Catches: a file that no part runs, which no red check would ever tell, or one that two parts run.
     files = sorted(f"tests/e2e/{file.name}" for file in (REPO / "tests" / "e2e").glob("test_*.py"))  # as they are here
     asked = []                                                               # what each part gives pytest
-    for part in ("1/3", "2/3", "3/3"):                                       # as the workflow names them
+    named = re.search(r"part: \[(.+)\]", (REPO / ".github" / "workflows" / "checks.yml").read_text(encoding="utf-8"))[1]
+    for part in re.findall(r'"(.+?)"', named):                               # as the workflow names them
         runner.main(["--part", part, "-x"], run=lambda args: asked.append(list(args)) or (0, "5 passed in 9.91s\n"))
     assert all(args[-1] == "-x" for args in asked)                           # pytest's own arguments go on
     given = [args[:-1] for args in asked]                                    # the files alone

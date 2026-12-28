@@ -116,7 +116,10 @@ class Target:
         return result.get("result", {}).get("value")                         # the value
 
     async def key(self, key: str, modifiers: int = 0, text: "str | None" = None) -> None:
-        """One key press and release; a printable key carries its text, so the page gets the character."""
+        """One key press and release, as a keyboard sends it: a printable key and Enter carry their character, so the page
+        gets a `keypress` behind the `keydown`; with Ctrl, Alt or Meta held there is none. `text`: another one."""
+        if text is None and not modifiers & ~SHIFT:                          # nothing held that takes it away
+            text = "\r" if key == "Enter" else key if len(key) == 1 else None
         code, vk = key_codes(key)                                            # its physical key
         down = {"type": "keyDown" if text else "rawKeyDown", "key": key, "code": code, "windowsVirtualKeyCode": vk,
                 **native(vk), "modifiers": modifiers}                        # rawKeyDown: no character

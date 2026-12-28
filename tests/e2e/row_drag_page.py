@@ -48,9 +48,10 @@ async def middle(page, key: str) -> "tuple[float, float, float]":
 
 
 async def sent(page, name: "str | None" = None) -> list:
-    """The commands the page sent since `watch`, in order (those named `name` when given)."""
+    """The commands the page sent since `watch`, in order (those named `name` when given). Without a name, all but the
+    question that the row of signs asks by itself after a start: on a slow machine it comes in the middle of a test."""
     every = await page.eval("window.__sent")                                 # as sent
-    return [c for c in every if name in (None, c["name"])]                   # one kind, or all
+    return [c for c in every if (c["name"] == name if name else c["name"] != "accounts")]  # one kind, or all others
 
 
 async def watch(page) -> None:
