@@ -2,6 +2,12 @@
 
 The notable changes of each version, in the form of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Fixed
+
+- Shift+Enter in a session starts a new line without sending the message; before, the message was sent as well.
+
 ## 1.0.0 — 27 December 2026
 
 Every coding CLI in one window, on Linux, macOS and Windows.

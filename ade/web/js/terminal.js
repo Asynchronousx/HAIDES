@@ -254,6 +254,7 @@ export function selection() {
 function onKey(ev) {
   if (ev.type !== "keydown") return true;                            // only presses are special
   if (ev.key === "Enter" && ev.shiftKey && !ev.ctrlKey && !ev.altKey) {  // Shift+Enter
+    ev.preventDefault();                                             // else `keypress` sends Enter after it
     sendBytes(enc.encode("\n"));                                     // a line feed, Ctrl+J's byte
     return false;                                                    // not the widget's plain Enter
   }
