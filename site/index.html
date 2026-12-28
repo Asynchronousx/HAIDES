@@ -11,20 +11,20 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; media-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0b0e0f">
-<title>HAIDES — every coding CLI, in one window</title>
-<meta name="description" content="A desktop app that makes many coding sessions easy: start them, let one lead the others, answer the one that needs you. Claude Code, Codex, OpenCode, Antigravity, Pi, Deep Agents Code and yours, on Linux, macOS and Windows.">
+<title>HAIDES — all your sessions end up here</title>
+<meta name="description" content="A free desktop app that runs your coding CLIs in one window, each in its own terminal, and tells you when one is waiting for you. Claude Code, Codex, OpenCode, Antigravity, Pi, Deep Agents Code and yours, on Linux, macOS and Windows.">
 <!-- What a link to the page shows elsewhere: the title, the line under the headline and the picture made for it -->
 <meta property="og:type" content="website">
-<meta property="og:title" content="HAIDES — every coding CLI, in one window">
-<meta property="og:description" content="A desktop app that makes many coding sessions easy: start them, let one lead the others, answer the one that needs you. Claude Code, Codex, OpenCode, Antigravity, Pi, Deep Agents Code and yours, on Linux, macOS and Windows.">
+<meta property="og:title" content="HAIDES — all your sessions end up here">
+<meta property="og:description" content="A free desktop app that runs your coding CLIs in one window, each in its own terminal, and tells you when one is waiting for you. Claude Code, Codex, OpenCode, Antigravity, Pi, Deep Agents Code and yours, on Linux, macOS and Windows.">
 <meta property="og:url" content="https://asynchronousx.github.io/HAIDES/">
 <meta property="og:image" content="https://asynchronousx.github.io/HAIDES/social-preview.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
-<meta property="og:image:alt" content="«Every coding CLI, in one window.», the six CLIs by name, and the HAIDES window with a session of each in its list">
+<meta property="og:image:alt" content="«All your sessions end up here.», the six CLIs by name, and the HAIDES window with its sessions; a pixel hound with three heads sits on it, one pair of eyes orange: a session needs approval">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="HAIDES — every coding CLI, in one window">
-<meta name="twitter:description" content="A desktop app that makes many coding sessions easy: start them, let one lead the others, answer the one that needs you. Claude Code, Codex, OpenCode, Antigravity, Pi, Deep Agents Code and yours, on Linux, macOS and Windows.">
+<meta name="twitter:title" content="HAIDES — all your sessions end up here">
+<meta name="twitter:description" content="A free desktop app that runs your coding CLIs in one window, each in its own terminal, and tells you when one is waiting for you. Claude Code, Codex, OpenCode, Antigravity, Pi, Deep Agents Code and yours, on Linux, macOS and Windows.">
 <meta name="twitter:image" content="https://asynchronousx.github.io/HAIDES/social-preview.png">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
@@ -42,15 +42,6 @@
   <symbol id="agy" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" shape-rendering="crispEdges" d="M5 0h6v1h-6zM3 1h10v1h-10zM2 2h4v1h-4zM10 2h4v1h-4zM2 3h2v1h-2zM12 3h2v1h-2zM1 4h3v1h-3zM12 4h3v1h-3zM1 5h2v1h-2zM13 5h2v1h-2zM1 6h2v1h-2zM13 6h2v1h-2zM0 7h3v1h-3zM13 7h3v1h-3zM0 8h2v1h-2zM14 8h2v1h-2zM0 9h2v1h-2zM14 9h2v1h-2zM0 10h2v1h-2zM14 10h2v1h-2zM0 11h2v1h-2zM14 11h2v1h-2zM0 12h2v1h-2zM14 12h2v1h-2zM0 13h2v1h-2zM14 13h2v1h-2zM0 14h2v1h-2zM14 14h2v1h-2zM0 15h2v1h-2zM14 15h2v1h-2z"/></symbol>
   <symbol id="pi" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" shape-rendering="crispEdges" d="M1 2h15v1h-15zM0 3h16v1h-16zM0 4h2v1h-2zM4 4h2v1h-2zM10 4h2v1h-2zM0 5h2v1h-2zM4 5h2v1h-2zM10 5h2v1h-2zM4 6h2v1h-2zM10 6h2v1h-2zM4 7h2v1h-2zM10 7h2v1h-2zM4 8h2v1h-2zM10 8h2v1h-2zM4 9h2v1h-2zM10 9h2v1h-2zM4 10h2v1h-2zM10 10h2v1h-2zM4 11h2v1h-2zM10 11h2v1h-2zM4 12h2v1h-2zM10 12h5v1h-5zM4 13h2v1h-2zM11 13h4v1h-4z"/></symbol>
   <symbol id="dcode" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" shape-rendering="crispEdges" d="M0 0h16v1h-16zM0 1h16v1h-16zM7 2h2v1h-2zM7 3h2v1h-2zM7 4h2v1h-2zM7 5h2v1h-2zM6 6h4v1h-4zM5 7h6v1h-6zM4 8h3v1h-3zM9 8h3v1h-3zM2 9h4v1h-4zM10 9h4v1h-4zM2 10h3v1h-3zM11 10h3v1h-3zM3 11h3v1h-3zM10 11h3v1h-3zM4 12h3v1h-3zM9 12h3v1h-3zM5 13h6v1h-6zM6 14h4v1h-4zM7 15h2v1h-2z"/></symbol>
-  <symbol id="i-diff" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" shape-rendering="crispEdges" d="M0 2h15v1h-15zM0 3h15v1h-15zM0 4h2v1h-2zM13 4h2v1h-2zM0 5h2v1h-2zM3 5h2v1h-2zM13 5h2v1h-2zM0 6h2v1h-2zM4 6h2v1h-2zM13 6h2v1h-2zM0 7h2v1h-2zM5 7h2v1h-2zM13 7h2v1h-2zM0 8h2v1h-2zM4 8h2v1h-2zM13 8h2v1h-2zM0 9h2v1h-2zM3 9h2v1h-2zM7 9h4v1h-4zM13 9h2v1h-2zM0 10h2v1h-2zM7 10h4v1h-4zM13 10h2v1h-2zM0 11h2v1h-2zM13 11h2v1h-2zM0 12h15v1h-15zM0 13h15v1h-15z"/></symbol>
-  <symbol id="i-past" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" shape-rendering="crispEdges" d="M0 0h1v1h-1zM6 0h5v1h-5zM0 1h2v1h-2zM4 1h9v1h-9zM0 2h2v1h-2zM3 2h3v1h-3zM11 2h3v1h-3zM0 3h5v1h-5zM13 3h2v1h-2zM0 4h6v1h-6zM14 4h2v1h-2zM0 5h6v1h-6zM8 5h1v1h-1zM14 5h2v1h-2zM8 6h2v1h-2zM14 6h2v1h-2zM8 7h2v1h-2zM14 7h2v1h-2zM0 8h2v1h-2zM8 8h4v1h-4zM14 8h2v1h-2zM0 9h2v1h-2zM9 9h3v1h-3zM14 9h2v1h-2zM0 10h2v1h-2zM14 10h2v1h-2zM1 11h2v1h-2zM13 11h2v1h-2zM1 12h3v1h-3zM12 12h3v1h-3zM2 13h4v1h-4zM10 13h4v1h-4zM4 14h8v1h-8zM6 15h4v1h-4z"/></symbol>
-  <symbol id="i-ready" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" shape-rendering="crispEdges" d="M13 2h3v1h-3zM12 3h4v1h-4zM11 4h5v1h-5zM0 5h2v1h-2zM10 5h6v1h-6zM0 6h3v1h-3zM9 6h6v1h-6zM0 7h4v1h-4zM8 7h6v1h-6zM0 8h5v1h-5zM7 8h6v1h-6zM1 9h11v1h-11zM2 10h9v1h-9zM3 11h7v1h-7zM4 12h5v1h-5z"/></symbol>
-  <symbol id="i-tree" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" shape-rendering="crispEdges" d="M0 0h4v1h-4zM0 1h4v1h-4zM0 2h4v1h-4zM12 2h4v1h-4zM0 3h4v1h-4zM12 3h4v1h-4zM1 4h2v1h-2zM12 4h4v1h-4zM1 5h2v1h-2zM12 5h4v1h-4zM1 6h2v1h-2zM13 6h2v1h-2zM1 7h2v1h-2zM13 7h2v1h-2zM1 8h2v1h-2zM12 8h3v1h-3zM1 9h2v1h-2zM11 9h3v1h-3zM1 10h2v1h-2zM5 10h8v1h-8zM1 11h10v1h-10zM0 12h4v1h-4zM0 13h4v1h-4zM0 14h4v1h-4zM0 15h4v1h-4z"/></symbol>
-  <symbol id="i-file" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" shape-rendering="crispEdges" d="M2 1h8v1h-8zM2 2h9v1h-9zM2 3h2v1h-2zM8 3h4v1h-4zM2 4h2v1h-2zM8 4h5v1h-5zM2 5h2v1h-2zM8 5h6v1h-6zM2 6h2v1h-2zM12 6h2v1h-2zM2 7h2v1h-2zM5 7h6v1h-6zM12 7h2v1h-2zM2 8h2v1h-2zM12 8h2v1h-2zM2 9h2v1h-2zM5 9h6v1h-6zM12 9h2v1h-2zM2 10h2v1h-2zM12 10h2v1h-2zM2 11h2v1h-2zM5 11h6v1h-6zM12 11h2v1h-2zM2 12h2v1h-2zM12 12h2v1h-2zM2 13h12v1h-12zM2 14h12v1h-12z"/></symbol>
-  <symbol id="i-find" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" shape-rendering="crispEdges" d="M3 0h5v1h-5zM1 1h9v1h-9zM1 2h3v1h-3zM7 2h3v1h-3zM0 3h3v1h-3zM8 3h3v1h-3zM0 4h2v1h-2zM9 4h2v1h-2zM0 5h2v1h-2zM9 5h2v1h-2zM0 6h2v1h-2zM9 6h2v1h-2zM0 7h3v1h-3zM8 7h3v1h-3zM1 8h3v1h-3zM7 8h4v1h-4zM1 9h11v1h-11zM3 10h5v1h-5zM9 10h4v1h-4zM10 11h4v1h-4zM11 12h4v1h-4zM12 13h4v1h-4zM13 14h3v1h-3zM14 15h1v1h-1z"/></symbol>
-  <symbol id="i-art" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" shape-rendering="crispEdges" d="M0 1h16v1h-16zM0 2h2v1h-2zM3 2h1v1h-1zM5 2h1v1h-1zM7 2h9v1h-9zM0 3h16v1h-16zM0 4h16v1h-16zM0 5h2v1h-2zM14 5h2v1h-2zM0 6h2v1h-2zM14 6h2v1h-2zM0 7h2v1h-2zM14 7h2v1h-2zM0 8h2v1h-2zM14 8h2v1h-2zM0 9h2v1h-2zM14 9h2v1h-2zM0 10h2v1h-2zM14 10h2v1h-2zM0 11h2v1h-2zM14 11h2v1h-2zM0 12h16v1h-16zM0 13h16v1h-16z"/></symbol>
-  <symbol id="i-keys" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" shape-rendering="crispEdges" d="M4 0h7v1h-7zM3 1h9v1h-9zM2 2h4v1h-4zM9 2h4v1h-4zM2 3h4v1h-4zM9 3h4v1h-4zM2 4h4v1h-4zM9 4h4v1h-4zM9 5h4v1h-4zM8 6h5v1h-5zM7 7h5v1h-5zM6 8h5v1h-5zM6 9h4v1h-4zM6 10h4v1h-4zM6 13h4v1h-4zM6 14h4v1h-4zM6 15h4v1h-4z"/></symbol>
-  <symbol id="i-edit" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" shape-rendering="crispEdges" d="M12 0h2v1h-2zM11 1h4v1h-4zM10 2h1v1h-1zM12 2h4v1h-4zM9 3h3v1h-3zM13 3h3v1h-3zM8 4h5v1h-5zM14 4h1v1h-1zM7 5h6v1h-6zM6 6h6v1h-6zM5 7h6v1h-6zM4 8h6v1h-6zM3 9h6v1h-6zM2 10h6v1h-6zM1 11h6v1h-6zM1 12h5v1h-5zM0 13h2v1h-2zM3 13h2v1h-2zM0 14h2v1h-2zM3 14h1v1h-1zM0 15h3v1h-3z"/></symbol>
   <symbol id="i-get" viewBox="0 0 16 16"><path d="M8 2.5v8.5M4.2 7.5L8 11.3l3.8-3.8M3 14h10"/></symbol>
   <symbol id="macos" viewBox="0 0 24 24"><path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/></symbol>
   <symbol id="windows" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="1.5"/><path d="M12 3.5v17M3.5 12h17"/></symbol>
@@ -59,8 +50,8 @@
 <header class="bar" id="bar">
   <a class="brand" href="#top"><img src="mark.svg" alt="" width="26" height="26"><img class="b-word" src="wordmark.svg" alt="HAIDES" height="15"></a>
   <nav aria-label="Site">
-    <a href="#get">What you get</a>
-    <a href="#clis">CLIs</a>
+    <a href="#get">Ways to use it</a>
+    <a class="later" href="#ahead">What's next</a>
     <a href="privacy.html">Privacy</a>
     <a href="https://github.com/Asynchronousx/HAIDES">GitHub</a>
     <a class="nav-dl" href="#download">Download</a>
@@ -74,18 +65,18 @@
      Every section is one screen, with an anchor of its own -->
 <section class="page hero" id="first">
   <h1><span class="logo"><img src="mark.svg" alt="" width="72" height="72"><img class="word" src="wordmark.svg" alt="HAIDES" width="627" height="124"></span>
-    <span class="line"><span class="nb">Every coding CLI,</span> <span class="nb">in one window.</span></span></h1>
-  <p class="lead">A desktop app that makes many coding sessions easy: start them, let one lead the others, answer the one that needs you. <span class="nb">Free, open source, no telemetry.</span></p>
-  <!-- A session of each CLI, with the app's own dot and word and a line into the window: a press on one opens it there. Until somebody does, it plays by itself
+    <span class="line"><span class="nb">All your sessions</span> <span class="nb">end up here.</span></span></h1>
+  <p class="lead">HAIDES runs your coding CLIs in one window and tells you when one is waiting for you. <span class="nb">Free, open source, no telemetry.</span></p>
+  <!-- A session of each CLI in a terminal of its own, with the app's own dot and word: a press on one opens it in the window, and it stands outside no more. Until somebody does, it plays by itself
        (live.js, plays.js). Without the scripts: the six, and one of their windows -->
   <div class="play" id="play">
   <ul class="live" id="live" aria-label="A session of each CLI: press one, and it opens in the window">
-    <li class="on" data-cli="claude" data-state="rest"><svg aria-hidden="true"><use href="#claude"/></svg><b>Claude Code</b><i class="dot" aria-hidden="true"></i><span>idle</span></li>
-    <li data-cli="codex" data-state="working"><svg aria-hidden="true"><use href="#codex"/></svg><b>Codex</b><i class="dot" aria-hidden="true"></i><span>working</span></li>
-    <li data-cli="opencode" data-state="ready"><svg aria-hidden="true"><use href="#opencode"/></svg><b>OpenCode</b><i class="dot" aria-hidden="true"></i><span>ready</span></li>
-    <li data-cli="agy" data-state="working"><svg aria-hidden="true"><use href="#agy"/></svg><b>Antigravity</b><i class="dot" aria-hidden="true"></i><span>working</span></li>
-    <li data-cli="pi" data-state="working"><svg aria-hidden="true"><use href="#pi"/></svg><b>Pi</b><i class="dot" aria-hidden="true"></i><span>working</span></li>
-    <li data-cli="dcode" data-state="working"><svg aria-hidden="true"><use href="#dcode"/></svg><b>Deep Agents Code</b><i class="dot" aria-hidden="true"></i><span>working</span></li>
+    <li class="on" data-cli="claude" data-state="rest"><svg aria-hidden="true"><use href="#claude"/></svg><b>Claude Code</b><i class="dot" aria-hidden="true"></i><span>idle</span><i class="scene"><img src="media4/term-claude.webp" width="500" height="300" loading="lazy" alt=""></i></li>
+    <li data-cli="codex" data-state="working"><svg aria-hidden="true"><use href="#codex"/></svg><b>Codex</b><i class="dot" aria-hidden="true"></i><span>working</span><i class="scene"><img src="media4/term-codex.webp" width="500" height="300" loading="lazy" alt=""></i></li>
+    <li data-cli="opencode" data-state="ready"><svg aria-hidden="true"><use href="#opencode"/></svg><b>OpenCode</b><i class="dot" aria-hidden="true"></i><span>ready</span><i class="scene"><img src="media4/term-opencode.webp" width="500" height="300" loading="lazy" alt=""></i></li>
+    <li data-cli="agy" data-state="working"><svg aria-hidden="true"><use href="#agy"/></svg><b>Antigravity</b><i class="dot" aria-hidden="true"></i><span>working</span><i class="scene"><img src="media4/term-agy.webp" width="500" height="300" loading="lazy" alt=""></i></li>
+    <li data-cli="pi" data-state="working"><svg aria-hidden="true"><use href="#pi"/></svg><b>Pi</b><i class="dot" aria-hidden="true"></i><span>working</span><i class="scene"><img src="media4/term-pi.webp" width="500" height="300" loading="lazy" alt=""></i></li>
+    <li data-cli="dcode" data-state="working"><svg aria-hidden="true"><use href="#dcode"/></svg><b>Deep Agents Code</b><i class="dot" aria-hidden="true"></i><span>working</span><i class="scene"><img src="media4/term-dcode.webp" width="500" height="300" loading="lazy" alt=""></i></li>
     <li class="yours"><a href="#clis"><b>+ yours</b><span>any other</span></a></li>
   </ul>
   <div class="window" id="window"><picture><source media="(max-width: 760px)" srcset="media3/near-claude.webp"><img src="media3/live-claude.webp" width="1760" height="990" fetchpriority="high"
@@ -102,7 +93,7 @@
       <a class="button" href="https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0-windows-x64-setup.exe"><svg aria-hidden="true"><use href="#windows"/></svg>Windows</a>
       <a class="button" href="#download"><svg aria-hidden="true"><use href="#linux"/></svg>Linux</a>
     </div>
-    <a class="down" href="#tour"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M5 3.2v9.6l7.6-4.8z"/></svg>The film, 1:15<svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3.5 6l4.5 4.5L12.5 6"/></svg></a>
+    <a class="down" href="#tour"><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M5 3.2v9.6l7.6-4.8z"/></svg>The tour, 1:15<svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3.5 6l4.5 4.5L12.5 6"/></svg></a>
   </div>
   <p class="sr" id="answered" role="status"></p>
   </div>
@@ -116,7 +107,7 @@
          stands in one place, the `max` of its seek bar. The controls stand here hidden; without the script the browser's own do -->
     <div class="frame" id="frame">
       <video id="film" poster="media2/film.jpg" width="1920" height="1080" muted playsinline controls preload="none"
-             aria-label="The film of HAIDES, silent until you ask for its sound">
+             aria-label="The tour of HAIDES, silent until you ask for its sound">
         <source src="media/haides.webm" type="video/webm">
         <source src="media/haides.mp4" type="video/mp4">
       </video>
@@ -124,20 +115,70 @@
         <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" class="on"><path d="M2.5 6h2.5l3.5-3v10l-3.5-3H2.5z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.6a6 6 0 0 1 0 8.8"/></svg>
         <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" class="off"><path d="M2.5 6h2.5l3.5-3v10l-3.5-3H2.5z"/><path d="M11 6l3.5 4M14.5 6L11 10"/></svg>
       </button>
-      <button type="button" class="ctl next pressed" id="pause" aria-label="Play the film" hidden>
+      <button type="button" class="ctl next pressed" id="pause" aria-label="Play the tour" hidden>
         <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" class="on"><path d="M5.5 3.5v9M10.5 3.5v9"/></svg>
         <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" class="off"><path d="M5 3.2v9.6l7.6-4.8z"/></svg>
       </button>
       <button type="button" class="ctl again" id="again" aria-label="Back to the beginning" hidden>
         <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M3.3 8.6a4.8 4.8 0 1 0 1.5-4.1"/><path d="M4.3 1.9v2.9h2.9"/></svg>
       </button>
-      <input type="range" class="seek" id="seek" min="0" max="75" step="0.1" value="0" aria-label="Position in the film" aria-valuetext="0:00" hidden>
-      <button type="button" class="ctl right" id="grow" aria-label="Enlarge the film" hidden>
+      <input type="range" class="seek" id="seek" min="0" max="75" step="0.1" value="0" aria-label="Position in the tour" aria-valuetext="0:00" hidden>
+      <button type="button" class="ctl right" id="grow" aria-label="Enlarge the tour" hidden>
         <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" class="on"><path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9"/></svg>
         <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" class="off"><path d="M13 7H9V3M9 7l4.5-4.5M3 9h4v4M7 9l-4.5 4.5"/></svg>
       </button>
     </div>
   </figure>
+</section>
+
+<!-- How it is used, by how many sessions somebody has: a question, five answers, and the real window doing each, step by step (stage.js); the hound on its
+     edge does what the app's own does (guard.js). Without the scripts every answer stands open beside the first picture -->
+<section class="page" id="get" aria-labelledby="get-h">
+  <div class="stage" id="stage">
+    <h2 id="get-h">How many sessions do you have open?</h2>
+    <ol class="answers">
+      <li class="answer" data-way="one" data-herd="w"><h3>Just one</h3>
+        <p class="then">Then it's just a terminal.</p>
+        <ol class="lines">
+          <li data-show="alone" data-alt="The session alone in the whole window: the list is folded away, and one click brings it back"><h4>Hide everything else</h4><p>One click and the list is gone. Go full screen, and so is your desktop.</p></li>
+          <li data-show="models" data-alt="New session: the folder, OpenCode, the first prompt, and the models it offers, qwen3-coder:30b, gpt-oss:120b and devstral:24b among them"><h4>Pick a CLI and a model</h4><p>Six CLIs are built in, and yours can join them. Each runs on the models it offers, open or closed weights.</p></li>
+          <li data-show="yours" data-alt="Settings over the window: one palette after the other is pressed, dark and light, then the icons, in pixels or in thin lines, and the whole window follows"><h4>Make it look like yours</h4><p>Four palettes, dark and light, or your own. Icons in pixels or in thin lines.</p></li>
+        </ol></li>
+      <li class="answer" data-way="few" data-herd="wrn"><h3>A few</h3>
+        <p class="then">Then it's a quiet list at the side.</p>
+        <ol class="lines">
+          <li data-show="needs" data-alt="The session list with one session in orange, «needs approval», while the others are at work"><h4>Orange is waiting for you</h4><p>Teal is at work, green is done. Click the orange one and answer; what you were typing elsewhere stays as you left it.</p></li>
+          <li data-show="account" data-alt="The account’s name over a Claude Code session, its box open with «personal» and «work»"><h4>Work here, private there</h4><p>Two accounts, each with its own login. Click the account above a Claude Code session: it goes on with the other.</p></li>
+        </ol></li>
+      <li class="answer" data-way="many" data-herd="wwnwrwwiw"><h3>Too many</h3>
+        <p class="then">Then it's time to tidy up.</p>
+        <ol class="lines">
+          <li data-show="list" data-alt="The session list: its CLIs are shown, it is sorted by them, one is folded, and one session dragged onto another makes a group"><h4>Sort, fold, group</h4><p>Sort them by CLI, fold what can wait, or drag one onto another for a group.</p></li>
+          <li data-show="own" data-alt="A session dragged out of the list stands in a window of its own; its row says «in its own window»"><h4>Put one on the other screen</h4><p>Drag it out of the list and it has a window of its own. Drag it back when you're done.</p></li>
+        </ol></li>
+      <li class="answer" data-way="lead" data-herd="wwrwwnwwwrwwwiwwrwwww"><h3>I stopped counting</h3>
+        <p class="then">Then put one in charge.</p>
+        <ol class="lines">
+          <li data-show="agent" data-alt="One session leads: the three-headed hound on its row is teal, and under it in the list stands a group with the two sessions of two other CLIs that it started, one of them ready"><h4>Click the hound</h4><p>The three-headed one above a session. With your OK it starts others, hands out the work, reads the answers and sends back what is wrong. Permission prompts still come to you.</p></li>
+        </ol></li>
+      <li class="answer" data-way="come" data-herd="ttt"><h3>They're already running</h3>
+        <p class="then">Then let them move in.</p>
+        <ol class="lines">
+          <li data-show="bring" data-alt="Five Claude Code sessions that run in other terminals, each with its folder and «open it here»"><h4>Mid-conversation is fine</h4><p>A Claude Code session from another terminal moves here and goes on where it was. On first launch, HAIDES offers to add them all.</p></li>
+          <li data-show="close" data-alt="The window is closed, five sessions keep working, and opened again it has them all"><h4>Leave whenever you like</h4><p>Close HAIDES and come back tomorrow: every session is still in the list. If closing would stop one at work, it asks first.</p></li>
+        </ol></li>
+    </ol>
+    <div class="screen">
+      <div class="window" id="shown"><img src="media3/live-claude.webp" width="1760" height="990" loading="lazy" alt="The HAIDES window: a list with a session of each CLI at the left, one of them open beside it"></div>
+      <div class="told"><p id="say"></p><span class="dots" id="dots" aria-hidden="true"></span>
+        <button type="button" id="stop" aria-label="Stop the steps" hidden>
+          <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" class="on"><path d="M5.5 3.5v9M10.5 3.5v9"/></svg>
+          <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" class="off"><path d="M5 3.2v9.6l7.6-4.8z"/></svg></button>
+        <button type="button" class="way" id="anew" hidden>Again</button>
+        <button type="button" class="way lit" id="next" hidden>Next<span class="far"></span><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M6 3.5l4.5 4.5L6 12.5"/></svg></button>
+        <button type="button" class="way lit" id="try" hidden><svg aria-hidden="true" focusable="false" viewBox="0 0 16 22"><path d="M1 1v16.2l4.1-3.7 2.5 6 3-1.3-2.5-5.8H14z"/></svg><span>Try it yourself</span></button></div>
+    </div>
+  </div>
 </section>
 
 <!-- The first steps, and HAIDES as it was recorded doing them: a step is lit while it is shown, and a press on it goes there (start.js) -->
@@ -160,7 +201,7 @@
           <source src="media2/start.mp4" type="video/mp4">
         </video>
       </div>
-      <div class="told"><p>Recorded in HAIDES, waits shortened.</p>
+      <div class="told"><p>Recorded in HAIDES, waits shortened. <span class="far">Also beside every session: its diff, its files and a shell.</span></p>
         <button type="button" id="halt" aria-label="Stop the recording" hidden>
           <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" class="on"><path d="M5.5 3.5v9M10.5 3.5v9"/></svg>
           <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" class="off"><path d="M5 3.2v9.6l7.6-4.8z"/></svg></button></div>
@@ -168,47 +209,30 @@
   </div>
 </section>
 
-<!-- What it does: a line each, and the real window doing it, step by step (stage.js); the README's words -->
-<section class="page" id="get" aria-labelledby="get-h">
-  <h2 id="get-h">What you get</h2>
-  <div class="stage" id="stage">
-    <ol class="lines">
-      <li data-show="list" data-alt="The session list: its CLIs are shown, it is sorted by them, one is folded, and one session dragged onto another makes a group"><h3>All your sessions in one list</h3><p>Of every CLI. Sort them by CLI, fold what can wait, or drag one onto another for a group of your own.</p></li>
-      <li data-show="agent" data-alt="One session leads: the three-headed hound on its row is teal, and under it in the list stands a group with the two sessions of two other CLIs that it started, one of them ready"><h3>Let one session manage the others</h3><p>Click the three-headed hound above a session. With your OK it starts others, gives them work, reads their answers and sends back what is wrong. Permission prompts still come to you.</p></li>
-      <li data-show="models" data-alt="New session: the folder, OpenCode, the first prompt, and the models it offers, qwen3-coder:30b, gpt-oss:120b and devstral:24b among them"><h3>Choose a CLI and a model</h3><p>Six are built in, and yours can join them. Each runs on the models it offers, open or closed weights.</p></li>
-      <li data-show="needs" data-alt="The session list with one session in orange, «needs approval», while the others are at work"><h3>See which session needs you</h3><p>It turns orange. One press opens it; what you were typing elsewhere stays as you left it.</p></li>
-      <li data-show="own" data-alt="A session dragged out of the list stands in a window of its own; its row says «in its own window»"><h3>Give a session its own window</h3><p>Drag it out of the list, even onto another screen. Or fold the list for one session alone.</p></li>
-      <li data-show="account" data-alt="The account’s name over a Claude Code session, its box open with «personal» and «work»"><h3>Switch to another account</h3><p>Work and personal, each with its own login. Click the account above a Claude Code session: it goes on with the other.</p></li>
-      <li data-show="bring" data-alt="Five Claude Code sessions that run in other terminals, each with its folder and «open it here»"><h3>Bring in a running session</h3><p>A Claude Code session open in another terminal moves here, in the same conversation. On first launch, HAIDES offers to add them all.</p></li>
-      <li data-show="close" data-alt="The window is closed, five sessions keep working, and opened again it has them all"><h3>Close the window at any time</h3><p>Come back any time: every session is still here. If closing would stop one at work, HAIDES asks you first.</p></li>
-      <li data-show="yours" data-alt="Settings over the window: one palette after the other is pressed, dark and light, then the icons, in pixels or in thin lines, and the whole window follows"><h3>Change how HAIDES looks</h3><p>Four palettes, dark and light, or your own. Icons in pixels or in thin lines.</p></li>
-    </ol>
-    <div class="screen">
-      <div class="window" id="shown"><img src="media3/list-1.webp" width="1760" height="990" loading="lazy" alt="The HAIDES window with nine sessions of six CLIs in one list, and one of them open"></div>
-      <div class="told"><p id="say"></p><span class="dots" id="dots" aria-hidden="true"></span>
-        <button type="button" id="stop" aria-label="Stop the steps" hidden>
-          <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" class="on"><path d="M5.5 3.5v9M10.5 3.5v9"/></svg>
-          <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" class="off"><path d="M5 3.2v9.6l7.6-4.8z"/></svg></button>
-        <button type="button" class="way" id="anew" hidden>Again</button>
-        <button type="button" class="way lit" id="next" hidden>Next<span class="far"></span><svg aria-hidden="true" focusable="false" viewBox="0 0 16 16"><path d="M6 3.5l4.5 4.5L6 12.5"/></svg></button>
-        <button type="button" class="way lit" id="try" hidden><svg aria-hidden="true" focusable="false" viewBox="0 0 16 22"><path d="M1 1v16.2l4.1-3.7 2.5 6 3-1.3-2.5-5.8H14z"/></svg><span>Try it yourself</span></button></div>
-    </div>
+<!-- Why it exists, for whom it is, and for whom it is not, or not yet -->
+<section class="page" id="why" aria-labelledby="why-h">
+  <h2 id="why-h">Why another one of these?</h2>
+  <p class="story">Coding CLIs don't know about each other. Open a few, and somebody has to check on them, remember who is waiting
+    and carry answers from one to the next. <em>HAIDES does that part.</em></p>
+  <div class="picks">
+    <div class="ours"><h3>Take it if</h3>
+      <ul><li><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg>You have several sessions open on most days</li><li><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg>You like your CLI as it is, in a real terminal</li><li><svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg>You like one thing in front of you at a time</li></ul></div>
+    <div class="wait"><h3>Wait a bit if</h3>
+      <ul><li><svg aria-hidden="true" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3.6"/></svg>You want to see them all side by side <small>planned</small></li><li><svg aria-hidden="true" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3.6"/></svg>You'd rather have a chat than a terminal <small>planned</small></li><li><svg aria-hidden="true" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3.6"/></svg>You want it on your phone <small>an idea so far</small></li></ul></div>
   </div>
+  <p class="count">Not sure? Count how often you open a terminal today just to see if it's done.</p>
+  <p class="sub">Once or twice? Then a terminal is all you need.</p>
 </section>
 
-<!-- Everything else the window has, a sentence each -->
-<section class="page" id="more" aria-labelledby="more-h">
-  <h2 id="more-h">Also in the window</h2>
-  <div class="grid">
-    <div><h3><svg aria-hidden="true"><use href="#i-diff"/></svg>Diff, files and shell</h3><p>Beside every session.</p></div>
-    <div><h3><svg aria-hidden="true"><use href="#i-past"/></svg>Past conversations</h3><p>Find one, and go on with it.</p></div>
-    <div><h3><svg aria-hidden="true"><use href="#i-ready"/></svg>Ready</h3><p>Green says who has finished since you looked.</p></div>
-    <div><h3><svg aria-hidden="true"><use href="#i-tree"/></svg>Git worktrees</h3><p>Start a session in a worktree of its own.</p></div>
-    <div><h3><svg aria-hidden="true"><use href="#i-file"/></svg>Drop a file</h3><p>On a session, and its path is in the prompt.</p></div>
-    <div><h3><svg aria-hidden="true"><use href="#i-find"/></svg>Filter the list</h3><p>By word, state or folder.</p></div>
-    <div><h3><svg aria-hidden="true"><use href="#i-art"/></svg>Artifacts and subagents</h3><p>Of a Claude Code session, one click away.</p></div>
-    <div><h3><svg aria-hidden="true"><use href="#i-keys"/></svg>Keys and commands</h3><p>The whole window by key, its actions as commands.</p></div>
-    <div><h3><svg aria-hidden="true"><use href="#i-edit"/></svg>Pin, rename, hide</h3><p>The list stays as you like it.</p></div>
+<!-- From the first build to this one, and what is planned: dashed is not there yet; the list is public and is voted on -->
+<section class="page" id="ahead" aria-labelledby="ahead-h">
+  <h2 id="ahead-h">Not done yet</h2>
+  <figure class="then-now"><img src="media4/day-one-today.webp" width="1792" height="827" loading="lazy" alt="Two windows with the same session. Left, day one, the first build of 13 November: a plain black window with a list of three sessions. Right, today, HAIDES 1.0: sessions sorted by CLI, a group, one in orange that needs approval, and two sessions in windows of their own.">
+    <figcaption><span class="nb">Six weeks between these two. Agents write the code, a person decides what goes in.</span> <span class="nb">Every change goes through <a href="https://github.com/Asynchronousx/HAIDES/actions/workflows/checks.yml">more than 13,000 automated tests</a>, in the open.</span></figcaption></figure>
+  <div class="plans">
+    <div class="plan"><svg class="sketch" aria-hidden="true" viewBox="0 0 64 36"><rect x="1" y="1" width="62" height="34" rx="2"/><path d="M32 1v34M32 18h31M5 7h9M5 12h16M5 17h12M36 6h9M36 11h18M36 23h9M36 28h14"/><circle class="w" cx="27.5" cy="6.5" r="1.6"/><circle class="w" cx="58.5" cy="6.5" r="1.6"/><circle class="n" cx="58.5" cy="23.5" r="1.6"/></svg><div><h3>Multiplexer mode <small>planned</small></h3><p>Several sessions side by side, for the days when you want to see them all.</p></div></div>
+    <div class="plan"><svg class="sketch" aria-hidden="true" viewBox="0 0 64 36"><rect x="1" y="1" width="62" height="34" rx="2"/><path d="M30 5h27v7H30zM7 15h31v11H7zM11 19h23M11 22.5h15M34 8.500h19M7 30.500h50"/></svg><div><h3>Chat view <small>planned</small></h3><p>A session as a plain conversation, for the days when you've had enough of terminals.</p></div></div>
+    <div class="vote"><div><h3>What comes first?</h3><p>Those two, your phone, a map of your agents, plugins: <a href="https://github.com/Asynchronousx/HAIDES/issues/6">vote with a thumbs-up</a>.</p></div></div>
   </div>
 </section>
 
@@ -304,6 +328,7 @@
 <script src="hand.js"></script>
 <script src="plays.js"></script>
 <script src="live.js"></script>
+<script src="guard.js"></script>
 <script src="start.js"></script>
 <script src="steps.js"></script>
 <script src="stage.js"></script>

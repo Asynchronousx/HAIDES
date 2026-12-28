@@ -33,7 +33,7 @@ function draw() {
   mute.classList.toggle("pressed", film.muted);                              // the crossed speaker
   mute.setAttribute("aria-pressed", String(film.muted));                     // «Mute», pressed or not
   pause.classList.toggle("pressed", film.paused);                            // the triangle
-  pause.setAttribute("aria-label", film.paused ? "Play the film" : "Pause the film");  // said
+  pause.setAttribute("aria-label", film.paused ? "Play the tour" : "Pause the tour");  // said
   frame.classList.toggle("playing", !film.paused);                           // while it stands still its controls stay
 }
 
@@ -120,7 +120,7 @@ grow.addEventListener("click", () => {                                       // 
 });
 document.addEventListener("fullscreenchange", () => {                        // by the button, or by Esc
   const on = document.fullscreenElement === frame;                           // the film's own
-  grow.classList.toggle("pressed", on); grow.setAttribute("aria-label", on ? "Reduce the film" : "Enlarge the film");
+  grow.classList.toggle("pressed", on); grow.setAttribute("aria-label", on ? "Reduce the tour" : "Enlarge the tour");
 });
 
 frame.addEventListener("pointerdown", (e) => { tapped = e.pointerType === "touch"; });  // a finger, or not

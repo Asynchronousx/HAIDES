@@ -20,14 +20,15 @@ REPO = Path(__file__).resolve().parents[2]                                   # t
 SITE = REPO / "site"                                                         # the site's folder, served as it is
 FRONT, TOUR, CALM, PRIVACY = (SITE / f"{name}.html" for name in ("index", "tour", "calm", "privacy"))  # its pages
 PAGES = (FRONT, TOUR, CALM, PRIVACY)                                         # all four; the tour's leads to the film
-SCRIPTS = {FRONT: ["site.js", "film.js", "mist.js", "fog.js", "hand.js", "plays.js", "live.js", "start.js", "steps.js",
-                   "stage.js", "hound.js"], TOUR: [], CALM: [], PRIVACY: []}  # each page's, files of the site
+SCRIPTS = {FRONT: ["site.js", "film.js", "mist.js", "fog.js", "hand.js", "plays.js", "live.js", "guard.js", "start.js",
+                   "steps.js", "stage.js", "hound.js"], TOUR: [], CALM: [], PRIVACY: []}  # each page's, files of the site
 BORROWED = {"mist.js": "start_mist.js", "dog.js": "start_dog.js", "gate.js": "start_gate.js"}  # the app's own, whole
 FILM, STYLE = SITE / "film.js", SITE / "site.css"                            # the front page's film's script; the sheet
 STEPS, PLAYS = SITE / "steps.js", SITE / "plays.js"                          # what is shown step by step, and where
 CARDS = {"list": "card-list", "agent": "card-lead", "models": "card-models", "needs": "card-needs",
          "own": "card-window", "account": "card-accounts", "bring": "card-bring", "close": "card-return",
          "yours": "yours"}                                                   # a line of the page → the README's card
+WAYS = ("one", "few", "many", "lead", "come")                                # the five answers to «How many sessions?»
 TEXT_KINDS = (".html", ".css", ".js", ".svg")                                # the files that can name an address
 ALLOWED = (re.compile(r"^https://github\.com/Asynchronousx/HAIDES(?:[/?#].*)?$"),  # the repository and its pages
            re.compile(r"^https://asynchronousx\.github\.io/HAIDES/.*$"))     # the site itself (the og: tags)
@@ -44,10 +45,10 @@ REFERENCING = {"href", "src", "poster", "srcset"}                            # t
 # animations and the font.
 SITE_BYTES, FILE_BYTES = 40_000_000, 12_000_000                              # the budgets: the whole site, one file
 SCRIPT_LINES, FUNCTION_LINES = 400, 50                                       # a page script's budgets
-FRONT_WORDS, README_WORDS = 880, 1200  # at most, each; the README 1,000 until its questions came in on 27 December
+FRONT_WORDS, README_WORDS = 1_050, 1_350  # at most, each; 880 and 1,200 until both said why and what comes next
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}  # no end tag
 POLICED = ("default-src", "img-src", "media-src", "style-src", "script-src")  # each `'self'` and nothing else
-LINE = re.compile(r'<li data-show="(\w+)" data-alt="([^"]*)"><h3>(.*?)</h3>')  # a line of «What you get»
+LINE = re.compile(r'<li data-show="(\w+)" data-alt="([^"]*)"><h4>(.*?)</h4>')  # a line of an answer, each its pictures
 PICTURE = re.compile(r'\b(?:show|held|own|carries): "([\w-]+)"')              # a step's picture, by its name
 SHOWN = re.compile(r"\b(\d+):([0-5]\d)\b")                                   # a time as the page shows it, m:ss
 CSS_RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")                               # a rule: its selectors, its body
@@ -276,14 +277,16 @@ def test_nothing_inline_needs_the_policy_loosened():
 
 
 def test_every_picture_says_what_it_shows():
-    # Catches: an `<img>` with no `alt`, which a screen reader would read as its file name; a line of «What you get»
-    # whose pictures, put in by the script, would have no words.
+    # Catches: an `<img>` with no `alt`, which a screen reader would read as its file name; a line of an answer whose
+    # pictures, put in by the script, would have no words; a terminal beside the window read out on top of its name.
     images = [a for path in PAGES for t, a, _ in page(path).tags if t == "img"]  # every picture of every page
     assert len(images) >= 10 and [a.get("src") for a in images if "alt" not in a] == []  # each has one
-    shown = [a for a in images if a["src"].startswith("media")]              # the app's: the two windows
-    assert len(shown) == 2 and [a["src"] for a in shown if len(a["alt"]) < 20] == []  # each one described in words
+    beside = [a for a in images if a["src"].startswith("media4/term-")]      # a terminal of each CLI: its name and its
+    assert len(beside) == 6 and {a["alt"] for a in beside} == {""}           # state stand over it as words
+    shown = [a for a in images if a["src"].startswith("media") and a not in beside]  # the two windows, the first day's
+    assert len(shown) == 3 and [a["src"] for a in shown if len(a["alt"]) < 20] == []  # each one described in words
     said = LINE.findall(FRONT.read_text(encoding="utf-8"))                   # each line's words for its pictures
-    assert [name for name, _, _ in said] == list(CARDS) and [n for n, alt, _ in said if len(alt) < 20] == []
+    assert len(said) == 10 and [name for name, alt, _ in said if len(alt) < 20] == []  # none without
 
 
 def test_a_link_to_the_site_shows_its_picture():
@@ -298,9 +301,10 @@ def test_a_link_to_the_site_shows_its_picture():
         assert told["og:image"].endswith("/HAIDES/social-preview.png") and len(told["og:image:alt"]) >= 40, path.name
 
 
-def test_the_readme_shows_the_sites_features_in_the_same_words():
-    # Catches: a picture renamed or taken away and still named by the README; a feature named, or a picture described,
-    # in other words in one of the two; a feature that only one of them has.
+def test_the_readme_shows_the_sites_features_and_says_the_same_of_their_pictures():
+    # Catches: a picture renamed or taken away and still named by the README; a picture described in other words in one
+    # of the two; a feature that only one of them has. The names differ on purpose: the README's say what it does, the
+    # page's what a person does.
     text = (REPO / "README.md").read_text(encoding="utf-8")                  # the README, as text
     readme = Page()                                                          # its tags are HTML too
     readme.feed(text)                                                        # read with the same reader
@@ -308,9 +312,11 @@ def test_the_readme_shows_the_sites_features_in_the_same_words():
     assert len(named) >= 30 and [a for a in named if not (REPO / a).is_file()] == []  # each one there
     here = {a["src"]: a["alt"] for t, a, _ in readme.tags if t == "img"}     # what it says of each
     names = re.findall(r"<p><b>(.+?)\.</b>", text)                            # the features, as it calls them
-    there = LINE.findall(FRONT.read_text(encoding="utf-8"))                  # the page's: line, words, name
-    assert names == [name for _, _, name in there]                           # the same nine, in the same order
-    assert [n for n, alt, _ in there if here.get(f"site/media2/{CARDS[n]}.webp") != alt] == []  # word by word
+    there = {line: alt for line, alt, _ in LINE.findall(FRONT.read_text(encoding="utf-8"))}  # the page's: line → words
+    assert len(names) == len(set(names)) == len(CARDS)                       # nine, each once
+    assert set(there) - set(CARDS) == {"alone"} and set(CARDS) <= set(there)  # the page has them all, and one more:
+    assert "\n- Hide the list and work in full screen\n" in text              # it stands in the README's list below them
+    assert [n for n in CARDS if here.get(f"site/media2/{CARDS[n]}.webp") != there[n]] == []  # word by word
 
 
 def test_the_readme_moves_only_where_that_is_welcome_and_no_button_is_seen_twice():
@@ -391,12 +397,12 @@ def rules(selector: str) -> "list[str]":
     return [body for names, body in CSS_RULE.findall(css) if selector in [n.strip() for n in names.split(",")]]
 
 
-def test_the_front_page_says_what_it_is_then_shows_the_window_then_how_to_get_it():
+def test_the_front_page_says_what_it_is_then_shows_the_window_then_how_it_is_used():
     # Catches: a film or a picture above the words, or a section out of its place; a first screen held in place while
     # the page scrolls; a system or a CLI missing from it, or a sign that stands without its name.
     text = FRONT.read_text(encoding="utf-8")                                 # the page, as text
-    order = ["<h1>", 'id="live"', "media3/live-claude.webp", 'id="systems"', 'id="tour"', "<video", 'id="start"',
-             'id="get"', 'id="more"', 'id="clis"', 'id="calm"', 'id="download"']  # each one's place
+    order = ["<h1>", 'id="live"', "media3/live-claude.webp", 'id="systems"', 'id="tour"', "<video", 'id="get"',
+             'id="start"', 'id="why"', 'id="ahead"', 'id="clis"', 'id="calm"', 'id="download"']  # each one's place
     assert [text.index(mark) for mark in order] == sorted(text.index(mark) for mark in order)  # in this order
     assert [b for b in rules(".hero") if "sticky" in b] == []                # the first screen moves at once
     first = text[text.index('id="live"'):text.index('id="tour"')]            # the six and the downloads
@@ -439,8 +445,9 @@ def test_each_step_has_its_picture_and_its_place():
     # press outside the window; a line of the page that the script does not know; a place with nothing said about it.
     known = {file.stem for file in (SITE / "media3").glob("*.webp")}          # the pictures that are there
     lines, plays = lines_of(STEPS), lines_of(PLAYS)                          # what can be tried; what plays above
-    assert [name for name, _ in lines] == list(CARDS)                        # each line of the page, in its order
-    assert [name for name, _ in plays] == re.findall(r'data-cli="(\w+)"', FRONT.read_text(encoding="utf-8"))
+    text = FRONT.read_text(encoding="utf-8")                                 # the page, as text
+    assert [name for name, _ in lines] == [name for name, _, _ in LINE.findall(text)]  # each of its lines, in its order
+    assert [name for name, _ in plays] == re.findall(r'data-cli="(\w+)"', text)  # and each CLI of the first screen
     assert all(len(steps) >= 2 for _, steps in lines + plays)                 # each read, and more than one picture
     named = {name for _, steps in lines + plays for step in steps for name in PICTURE.findall(step)}  # by a step
     assert sorted((named | free() | live()) - known) == []                   # each one there
@@ -529,11 +536,51 @@ def test_the_hound_over_the_downloads_is_decoration_that_can_be_stilled():
     assert ">Download</span> <span>HAIDES</span></h2>" in text               # the headline: words, without him
 
 
+def test_the_question_has_five_answers_that_stand_open_without_the_scripts():
+    # Catches: an answer without its sentence or its lines; one that only a press would show to somebody whose browser
+    # runs no script; an answer that the hound beside it does not know, so that he does nothing there.
+    text, guard = FRONT.read_text(encoding="utf-8"), code(SITE / "guard.js")  # the page; what the hound does
+    found = re.findall(r'<li class="answer" data-way="(\w+)" data-herd="[wrnit]+"><h3>.+?</h3>\s*<p class="then">.+?</p>\s*'
+                       r'<ol class="lines">(.*?)</ol></li>', text, re.S)      # each: its name, its dots, its sentence
+    assert [way for way, _ in found] == list(WAYS) and all(LINE.findall(lines) for _, lines in found)  # with its lines
+    assert sum(len(LINE.findall(lines)) for _, lines in found) == 10          # none of them outside an answer
+    folded = ".stage.ready .answer:not(.on) :is(.then, .lines) { display: none; }"  # by the class the script gives
+    assert folded in STYLE.read_text(encoding="utf-8") and 'class="stage ready' not in text  # and by nothing else
+    assert [way for way in WAYS[:4] if f'way === "{way}"' not in guard] == []  # the fifth is what he does otherwise
+
+
+def test_the_hound_on_the_windows_is_decoration_that_can_be_stilled():
+    # Catches: a drawing that a screen reader reads out, or that the keyboard stops at; one that goes on moving for
+    # somebody who asked for less motion or who turned the fog off, or out of sight; a press on him that opens what is
+    # under him; the app's drawing fetched where no window needs it.
+    guard = code(SITE / "guard.js")                                          # what draws him
+    assert 'own.setAttribute("aria-hidden", "true")' in guard and "tabindex" not in guard.lower()  # told to nobody
+    assert 'const still = calm.matches || fog.getAttribute("aria-pressed") === "false";' in guard  # who asked for rest
+    turn = guard[guard.index("function go() {"):guard.index('canvas.addEventListener("pointerdown"')]  # look by look
+    assert turn.index("!seen || document.hidden") < turn.index("setTimeout(")  # none that nobody can see
+    assert "if (still) pose = { ...dog.RESTING, shut: sleep };" in guard      # at rest he sits
+    assert guard.count("e.stopPropagation()") == 2 and guard.count("import(") == 1  # his own press; one drawing
+
+
+def test_the_readme_s_hound_is_there_for_both_themes_and_rests_with_less_motion():
+    # Catches: the mascot drawn for one of GitHub's two themes alone, or in other shapes in one of them; an animation that
+    # goes on for somebody who asked for less motion; one that names an address, which GitHub would not load.
+    text = (REPO / "README.md").read_text(encoding="utf-8")                  # the README, as text
+    drawn = {}                                                               # theme → his drawing, its colours aside
+    for theme in ("light", "dark"):                                          # each of the two
+        assert text.count(f".github/assets/hound-{theme}.svg#gh-{theme}-mode-only") == 2, theme  # by the name, at the end
+        svg = (REPO / ".github" / "assets" / f"hound-{theme}.svg").read_text(encoding="utf-8")  # him
+        assert re.search(r"@media\(prefers-reduced-motion:reduce\)\{\.f\{animation:none\}\.f\d+\{visibility:visible\}\}", svg)
+        assert URL_IN_TEXT.findall(XMLNS.sub("", svg)) == [] and "<script" not in svg  # nothing is fetched or run
+        drawn[theme] = re.sub(r'fill="#[0-9a-f]{6}"', "", svg)                # his shapes
+    assert drawn["light"] == drawn["dark"]                                   # the same dog
+
+
 def test_the_front_page_stays_as_short_as_decided():
-    # Catches: a page that grows back into the long one: 880 words at most (800 before the first steps had a page of
-    # their own), the prompt of a coding session aside, and the «yes» and «no» that the table says to a screen reader
-    # alone; the README 1,200 (1,000 before its questions), its end under the logo aside (a test of its own keeps that
-    # short).
+    # Catches: a page that grows back into the long one: 1,050 words at most (880 before the five ways to use it, why
+    # there is another one and what comes next), the prompt of a coding session aside, and the «yes» and «no» that the
+    # table says to a screen reader alone; the README 1,350 (1,200 before the same two), its end under the logo aside (a
+    # test of its own keeps that short).
     words = page().words                                                     # every word that is seen on it
     prompt = re.search(r'<p id="prompt">(.*?)</p>', FRONT.read_text(encoding="utf-8"), re.S).group(1).split()  # folded
     assert 300 < len(words) - len(prompt) <= FRONT_WORDS                      # read at all, and within it

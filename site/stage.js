@@ -1,11 +1,12 @@
-// The stage: what HAIDES does, a line each on the left, and on the right the real window doing it, step by step (`steps.js`).
-// It has two ways, never mixed. By itself: a drawn pointer presses and drags, through all lines once while it is in view; a press on a line shows that
-// one. «Try it yourself», or a click into the window: from there on it is the visitor's. A ring says what to do and waits for as long as it takes;
+// The stage: how many sessions somebody has, five answers on the left, and on the right the real window doing what each needs, step by step (`steps.js`).
+// An answer opened shows its lines, a line what it says; one answer and one line are open at a time.
+// It has two ways, never mixed. By itself: a drawn pointer presses and drags, through all lines once while it is in view; a press on an answer shows
+// that one's lines, a press on a line that one. «Try it yourself», or a click into the window: from there on it is the visitor's. A ring says what to do and waits for as long as it takes;
 // what is dragged is really dragged, or by a plain click; what the app does by itself goes on by itself. At the end: again, or the next line.
 // Where the system asks for less motion it begins with the visitor's turn. Without this script the lines stand open beside the first picture.
 "use strict";
 {
-  const byId = (id) => document.getElementById(id), stage = byId("stage"), lines = [...stage.querySelectorAll(".lines > li")];  // the lines
+  const byId = (id) => document.getElementById(id), stage = byId("stage"), ways = [...stage.querySelectorAll(".answer")], lines = [...stage.querySelectorAll(".lines > li")];  // the answers; all their lines
   const box = byId("shown"), say = byId("say"), dots = byId("dots");         // the window; the word under it; which step
   const stop = byId("stop"), way = byId("try"), again = byId("anew"), next = byId("next");  // the buttons under it
   const still = matchMedia("(prefers-reduced-motion: reduce)"), small = matchMedia("(max-width: 760px)"), touch = matchMedia("(pointer: coarse)");  // less motion; a phone: a part, near enough to be read; a finger
@@ -15,6 +16,7 @@
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));          // a moment
   const steps = (n) => STEPS[lines[n].dataset.show], step = () => steps(line)[at];  // a line's steps; the present one
   const finger = (words) => (touch.matches ? words.replace(/Click|Press Enter/, "Tap") : words);  // the same word for a finger
+  const plain = (words) => words[0].toLowerCase() + words.slice(1);         // as the app writes on what can be pressed
 
   ring.type = "button"; ring.className = "try"; ring.append(asked); box.append(ring);
 
@@ -52,9 +54,10 @@
     box.append(one); one.offsetWidth; one.classList.remove("come");
   }
 
-  /** A line opened: its name lit, a dot a step, and nothing left of the one before. */
+  /** A line opened, in its answer: both names lit, a dot a step, and nothing left of the one before. */
   function opened(n) {
     line = n; at = 0; pointer.away(); mark(null); second(null); box.querySelectorAll(".free").forEach((one) => one.remove());
+    ways.forEach((one) => { const on = one.contains(lines[n]); one.classList.toggle("on", on); one.querySelector("h3 button").setAttribute("aria-expanded", on); if (on) stage.dataset.way = one.dataset.way; });
     lines.forEach((one, k) => { one.classList.toggle("on", k === n); one.querySelector("button").setAttribute("aria-expanded", k === n); });
     dots.replaceChildren(...steps(n).map(() => document.createElement("i"))); again.hidden = next.hidden = true;
   }
@@ -64,7 +67,7 @@
     at = i; const one = step();
     await put(one.show, one.near); if (mine !== run) return false;
     if (one.own !== undefined) second(small.matches ? null : one.own);
-    say.textContent = one.say; [...dots.children].forEach((dot, k) => dot.classList.toggle("on", k <= i));
+    say.textContent = one.say; stage.dataset.shows = one.show; [...dots.children].forEach((dot, k) => dot.classList.toggle("on", k <= i));
     if (steps(line)[i + 1]) new Image().src = `media3/${steps(line)[i + 1].show}.webp`;  // ready in time
     if (one.held) new Image().src = `media3/${one.held}.webp`;
     return true;
@@ -105,7 +108,7 @@
     ring.classList.toggle("on", Boolean(one)); say.classList.toggle("todo", Boolean(one)); if (!one) return;
     const [x, y] = there(one.at); ring.style.left = `${x}%`; ring.style.top = `${y}%`; ring.classList.toggle("drag", Boolean(one.to));
     ring.dataset.side = one.side ?? "right"; ring.classList.toggle("edge", x > 85);  // the words stay inside the window
-    asked.textContent = finger(one.ask); if (small.matches) say.textContent = finger(one.ask);  // no room beside it on a phone
+    asked.textContent = plain(finger(one.ask)); if (small.matches) say.textContent = plain(finger(one.ask));  // no room beside it on a phone
   }
 
   /** The visitor's turn, from a step on: each waits for its press. */
@@ -119,12 +122,15 @@
       const how = await new Promise((done) => { go = done; }); if (mine !== run) return;  // for as long as it takes
       mark(null); if (how === "show" && !await shown(step(), mine)) return;  // a plain click: the drawn pointer drags it for them
     }
-    pointer.away(); again.hidden = false; next.hidden = n + 1 >= lines.length; next.querySelector("span").textContent = lines[n + 1]?.querySelector("button").textContent ?? "";
+    pointer.away(); again.hidden = false; onward(n);
   }
+
+  /** The button to the next line, with its name; none after the last. */
+  function onward(n) { next.hidden = n + 1 >= lines.length; next.querySelector("span").textContent = lines[n + 1]?.querySelector("button").textContent ?? ""; }
 
   /** The line that is free to press: a button over each choice, and the window follows. */
   async function free(n) {
-    opened(n); const { rows, begin, near, low, said, ask } = FREE[lines[n].dataset.show], chosen = [...begin]; next.hidden = true;
+    opened(n); const { rows, begin, near, low, said, ask } = FREE[lines[n].dataset.show], chosen = [...begin]; onward(n);
     const set = async (first) => {
       box.querySelectorAll(".free").forEach((one) => { const [x, y, w, h] = rows[one.dataset.row][one.dataset.name], [left, top] = there([x, y + (one.dataset.row > 0 ? low(chosen[0]) : 0)], near), by = small.matches ? near[2] : 1;
         Object.assign(one.style, { left: `${left}%`, top: `${top}%`, width: `${w * by}%`, height: `${h * by}%` }); one.setAttribute("aria-pressed", chosen[one.dataset.row] === one.dataset.name); });
@@ -137,11 +143,11 @@
     dots.replaceChildren(); await set(true);
   }
 
-  /** From a line on: by itself all of them once, or, chosen by a person, that one twice; or the visitor's turn, from a step on. */
-  async function start(n, { chosen = false, from = 0 } = {}) {
+  /** From a line on: by itself all of them once, or, chosen by a person, that one or that answer's twice; or the visitor's turn, from a step on. */
+  async function start(n, { chosen = null, from = 0 } = {}) {
     run += 1; const mine = run; go?.(null); go = null; halted = false; face();  // the one before ends
     if (trying) return guides(n, from, mine);
-    if (chosen) { for (let k = 0; k < 2; k += 1) if (!await plays(n, mine)) return undefined; return undefined; }
+    if (chosen) { for (const k of [...chosen, ...chosen]) if (!await plays(k, mine)) return undefined; return undefined; }
     for (let k = n; k < lines.length; k += 1) if (!await plays(k, mine)) return undefined;
     return plays(0, mine);                                                   // back to the first, and rest
   }
@@ -192,13 +198,20 @@
   });
   addEventListener("keydown", (e) => { if (e.key === "Enter" && trying && go && step()?.key && seen && document.activeElement === document.body) go("done"); });  // where the app takes the return key, it is taken here
 
-  lines.forEach((one, n) => {                                                // each line's name becomes a button
+  /** A name becomes a button: a heading still, and a button in it. */
+  function pressed(one, does) {
     const name = one.firstElementChild, press = document.createElement("button");
-    press.type = "button"; press.append(...name.childNodes); name.append(press);  // a heading still, and a button in it
-    press.addEventListener("click", () => start(n, { chosen: true }));
+    press.type = "button"; press.append(...name.childNodes); name.append(press); press.addEventListener("click", does); return press;
+  }
+
+  lines.forEach((one, n) => pressed(one, () => start(n, { chosen: [n] })));   // each line's name
+  ways.forEach((one) => {                                                    // each answer's, with as many sessions as it says before it, each in its state
+    const own = lines.flatMap((each, k) => (one.contains(each) ? [k] : [])), herd = document.createElement("span");
+    herd.className = "herd"; herd.setAttribute("aria-hidden", "true"); herd.append(...[...one.dataset.herd].map((state) => { const dot = document.createElement("i"); dot.className = state; return dot; }));
+    pressed(one, () => start(own[0], { chosen: own })).prepend(herd);
   });
   stop.addEventListener("click", () => { halted = !halted; face(); });
-  way.addEventListener("click", () => { trying = !trying; start(line, { chosen: !trying }); });
+  way.addEventListener("click", () => { trying = !trying; start(line, { chosen: trying ? null : [line] }); });
   again.addEventListener("click", () => start(line)); next.addEventListener("click", () => start(line + 1));
 
   stage.classList.add("ready");                                              // from here on one line is open at a time

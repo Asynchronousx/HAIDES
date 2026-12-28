@@ -2,11 +2,14 @@
 
 <img alt="HAIDES · Αἵδης, the unseen one" src=".github/assets/banner-light.svg#gh-light-mode-only" width="36%">
 <img alt="HAIDES · Αἵδης, the unseen one" src=".github/assets/banner-dark.svg#gh-dark-mode-only" width="36%">
+&nbsp;
+<img alt="The three-headed dog of HAIDES. One pair of its eyes turns orange when a session needs you" src=".github/assets/hound-light.svg#gh-light-mode-only" width="108">
+<img alt="The three-headed dog of HAIDES. One pair of its eyes turns orange when a session needs you" src=".github/assets/hound-dark.svg#gh-dark-mode-only" width="108">
 
-# Every coding CLI, in one window.
+# All your sessions end up here.
 
-HAIDES is a simple, minimal desktop app that makes agentic coding sessions easy. It runs Claude Code, Codex and other coding CLIs, lists all your sessions, shows which one needs you, and lets one manage the others.<br>
-Each session runs the original CLI in its own terminal. HAIDES is easy to install and use, free and open source, with no telemetry.
+HAIDES runs your coding CLIs in one window and tells you when one is waiting for you.<br>
+Each session runs the original CLI in its own terminal. Free and open source, with no telemetry.
 
 <p>
 <img alt="Runs Claude Code, Codex, OpenCode, Antigravity, Pi, Deep Agents Code, and yours" src=".github/assets/clis-light.svg#gh-light-mode-only" height="84">
@@ -19,7 +22,7 @@ Each session runs the original CLI in its own terminal. HAIDES is easy to instal
 <a href="docs/install.md"><img alt="Linux" src=".github/assets/get-linux.svg" height="52"></a>
 </p>
 
-[Website](https://asynchronousx.github.io/HAIDES/) · [Film, 1:15](https://asynchronousx.github.io/HAIDES/#tour) · [Guide](docs/guide.md)
+[Website](https://asynchronousx.github.io/HAIDES/) · [Tour, 1:15](https://asynchronousx.github.io/HAIDES/#tour) · [Guide](docs/guide.md) · [Why another one?](#why-another-one) · [What comes next](#what-comes-next)
 
 <br>
 
@@ -38,7 +41,7 @@ Each session runs the original CLI in its own terminal. HAIDES is easy to instal
 
    <br>
 
-5. **Let one session manage the others.** Click the three-headed dog at the top right, then **Let this session lead the others** twice. Type what you want done and press <kbd>Enter</kbd>.
+5. **Let one session manage the others.** Click the three-headed dog <img alt="" src=".github/assets/sign-hound.svg" height="16"> at the top right, then **Let this session lead the others** twice. Type what you want done and press <kbd>Enter</kbd>.
 
    <picture><source media="(prefers-reduced-motion: reduce)" srcset="site/media2/lead-still.webp"><img alt="One sentence is typed to a session of Claude Code: «Add a Codex session for the tests, a Pi session for the docs and an OpenCode session for the review.» It starts the three by itself, and they stand in the list, at work" src="site/media2/lead.webp" width="100%"></picture>
 
@@ -76,6 +79,24 @@ You can also:
 - Filter, pin, rename or hide sessions
 - Hide the list and work in full screen
 - Click **?** for all keyboard shortcuts
+
+## Why another one?
+
+Coding CLIs don't know about each other. Open a few, and somebody has to check on them, remember who is waiting and carry answers from one to the next. HAIDES does that part.
+
+- **Take it if** you have several sessions open on most days, like your CLI as it is, in a real terminal, and want one thing in front of you at a time.
+- **Wait a bit if** you want to see them all side by side, or you'd rather have a chat than a terminal. Both are planned.
+
+One or two sessions a day? Then a terminal is all you need.
+
+## What comes next
+
+HAIDES 1.0 came out on 27 December 2026, six weeks after the first build, and the work goes on. Planned:
+
+- **Multiplexer mode**: several sessions side by side.
+- **Chat view**: a session as a plain conversation.
+
+Your phone, a map of your agents and plugins are ideas so far. [Vote with a thumbs-up](https://github.com/Asynchronousx/HAIDES/issues/6) for what should come first, or add your own.
 
 ## Which CLIs
 
@@ -216,8 +237,11 @@ trademark law to use them: a modified version is distributed under another name 
 
 <img alt="HAIDES · Αἵδης, the unseen one" src=".github/assets/banner-light.svg#gh-light-mode-only" width="30%">
 <img alt="HAIDES · Αἵδης, the unseen one" src=".github/assets/banner-dark.svg#gh-dark-mode-only" width="30%">
+<br>
+<img alt="" src=".github/assets/hound-light.svg#gh-light-mode-only" width="144">
+<img alt="" src=".github/assets/hound-dark.svg#gh-dark-mode-only" width="144">
 
-**All your sessions end up here.**
+**Three heads are better than one.**
 
 <sub><a href="#install">Download</a> · <a href="https://asynchronousx.github.io/HAIDES/">Website</a> · <a href="CHANGELOG.md">Changelog</a></sub>
 
