@@ -8,7 +8,7 @@
 
 # All your sessions end up here.
 
-HAIDES runs your coding CLIs in one window and tells you when one is waiting for you.<br>
+HAIDES runs your coding CLIs in one window, so you don't have to keep checking on each one.<br>
 Each session runs the original CLI in its own terminal. Free and open source, with no telemetry.
 
 <p>

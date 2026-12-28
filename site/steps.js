@@ -14,8 +14,8 @@ const STEPS = {
     { show: "live-claude", say: "And the list is back.", near: [0, 0, 1.4] },
   ],
   models: [
-    { show: "models-1", say: "Pick a CLI, say what to do.", at: [62.5, 43.6], ask: "Click the model", side: "under", near: [100, 38] },
-    { show: "models-2", say: "Open weights or closed: what that CLI offers.", near: [100, 38] },
+    { show: "models-1", say: "Pick a CLI, say what to do.", at: [53.7, 55.8], ask: "Click the model", side: "under", near: [83, 52] },
+    { show: "models-2", say: "Open or closed: what the CLI offers.", near: [83, 52] },
   ],
   yours: [
     { show: "yours-haides-retro", say: "Four palettes.", at: [65, 31.2], near: [70, 22, 1.6] },
@@ -34,7 +34,7 @@ const STEPS = {
     { show: "account-1", say: "Your personal account.", at: [74, 14.6], ask: "Click the account", side: "under", near: [100, 0, 1.5] },
     { show: "account-2", say: "Each with its own login.", at: [70, 31], ask: "Click «work»", near: [100, 0, 1.5] },
     { show: "account-3", say: "It moves over.", near: [50, 90, 1.5] },
-    { show: "account-4", say: "The same conversation, on the other account.", near: [100, 0, 1.5] },
+    { show: "account-4", say: "Same conversation, other account.", near: [100, 0, 1.5] },
   ],
   list: [
     { show: "list-1", say: "Nine sessions, six CLIs.", at: [15.4, 6.8], ask: "Click to show the CLIs", near: [0, 0, 1.7] },
@@ -60,7 +60,7 @@ const STEPS = {
   bring: [
     { show: "bring-1", say: "Five run in other terminals.", at: [83.5, 65.1], ask: "Click to open it here", side: "over", near: [86, 60] },
     { show: "bring-2", say: "HAIDES says where it runs now.", at: [65, 65.4], ask: "Click to bring it here", side: "under", near: [62, 72] },
-    { show: "bring-3", say: "It moves over, the same conversation.", near: [62, 62] },
+    { show: "bring-3", say: "It moves over, same conversation.", near: [62, 62] },
   ],
   close: [
     { show: "close-1", say: "Five are at work.", at: [18.5, 7.2], ask: "Click to close HAIDES", near: [0, 0, 1.4] },

@@ -43,7 +43,8 @@ When the recording is taken again, read both again on the new one.
 
 The first screen and «How many sessions do you have open?» (`#get`) show the app's window step by step, a picture a
 step, each taken while the app did exactly that. Nothing on the page draws the app, and nothing of the app runs in it.
-Beside the first window stands a terminal of each CLI: a press on one opens its session in the window. The question has
+Beside the first window stands a terminal of each CLI: a press on one opens its session in the window. The one
+that is open is a card pushed into the window's side. The question has
 five answers, and an answer has one to three lines, each played in the window or tried by hand.
 
 | script | what it holds |
