@@ -12,20 +12,21 @@ from tests.fakes.clock import FakeClock
 from tests.fakes.log import FakeLog
 from tests.fakes.pty_bridge import FakePty
 from tests.usecases.lead_rig import row
+from tests.usecases.rig import Rig                                          # Claude Code as a source
 
 ATTACHING = "\x1b[?2004h\r\n  \x1b[2mAttaching…\x1b[0m\r\n".encode()          # what Claude Code says first
 SCREEN = "\x1b[?2004hscreen\r\n❯\u00a0\r\n\x1b[38;5;244m────────\x1b[0m".encode()  # and its session's own, with its line
-SOURCE = SimpleNamespace(source=SimpleNamespace(id=""), open_line=lambda _row: CommandLine(("show", "it"), "/work"), environment=lambda: {"A": "1"})
+SOURCE = SimpleNamespace(source=SimpleNamespace(id=""), open_line=lambda _row: CommandLine(("show", "it"), "/work"), open_environment=lambda _row: {"A": "1"})
 
 
-def opened(act):
+def opened(act, source=SOURCE, shown=row()):
     """`act(clock, pty)` while a terminal is on its way; what came of it, and the events."""
     async def body():
         clock, pty, events = FakeClock(), FakePty(), []
 
         async def use():
             unseen = Unseen(lambda: pty, clock, FakeLog(), lambda: palette.BUILTIN["dark"])
-            async with unseen.on(SOURCE, row(), (90, 30), unsent) as (view, screen):
+            async with unseen.on(source, shown, (90, 30), unsent) as (view, screen):
                 events.append((clock.monotonic(), screen()))
                 view.type_line("x")
             events.append(clock.monotonic())
@@ -55,6 +56,17 @@ def test_it_waits_for_the_screen_then_a_moment_and_closes_after_the_line():
     task, events, pty = opened(act)
     assert task.exception() is None and events[0][1] == SCREEN
     assert events[1] - events[0][0] == pytest.approx(TAKES_S) and pty.closed
+
+
+@pytest.mark.parametrize("pid, given", [(7, "1"), (None, None)], ids=["runs", "does not run"])
+def test_only_a_running_session_is_opened_with_links_by_their_text(tmp_path, pid, given):
+    # Catches: the variable on an attach that wakes the session, which may start Claude Code's service with it.
+    async def act(clock, pty):
+        await _steps(clock, 0)
+        pty.emit(SCREEN)
+        await _steps(clock, SETTLES_S, TAKES_S)
+    _task, _events, pty = opened(act, Rig(tmp_path).backend.sources.of(""), row("0000000a", pid=pid))
+    assert pty.opened.argv == ("claude", "attach", "0000000a") and pty.opened.env.get("FORCE_HYPERLINK") == given
 
 
 def test_the_words_before_the_sessions_own_screen_are_not_taken_for_it():

@@ -4,6 +4,8 @@ written out here.
 """
 import asyncio                                                               # the use cases are async
 
+import pytest                                                                # a session that runs, and one that does not
+
 from tests.usecases.rig import Rig, Sink, entry                              # the real wiring over the fakes
 from tests.start_choice import CHOICE                                        # every start's model and effort
 
@@ -54,4 +56,18 @@ def test_stop_restart_attach(tmp_path):
         rig.terminal.join(Sink())                                            # a page shows the pane
         await rig.terminal.attach(row, explicit=True)                        # attach
         assert (rig.pty.opened.argv, rig.pty.opened.cwd) == (("claude", "attach", "0000000a"), "/home/user/project-9")
+    asyncio.run(body())
+
+
+@pytest.mark.parametrize("pid, given", [(4242, "1"), (None, None)], ids=["runs", "does not run"])
+def test_only_the_attach_to_a_running_session_is_told_how_to_show_a_link(tmp_path, pid, given):
+    # Catches: the variable on an attach that wakes the session, which may start Claude Code's service with it; or an
+    # attach decided from a row that lost its process.
+    async def body():
+        rig = Rig(tmp_path, [entry("0000000a", pid=pid)])                    # one session
+        await rig.sessions.poll_once()                                       # listed
+        rig.terminal.join(Sink())                                            # a page shows the pane
+        await rig.terminal.attach(rig.row("0000000a"), explicit=True)        # a person opens it
+        assert rig.pty.opened.argv == ("claude", "attach", "0000000a")
+        assert rig.pty.opened.env.get("FORCE_HYPERLINK") == given
     asyncio.run(body())

@@ -24,6 +24,7 @@ from ade.model.command_line import CliError, CliResult, CommandLine          # a
 from ade.model.path_form import WINDOWS                                      # the system with another install line
 from ade.model.same_conversation import Stood                                # what one stands in
 from ade.model.source import Capabilities, Resume, Start                     # what is asked
+from ade.model.source_list import AddedSource                                # one more account
 from tests.contract.standins import calls, standin                           # what `claude` received
 from tests.contract.test_claude_lines_frozen import (BUILT, ID, IN, NIGHT, RUN, SID,  # noqa: F401  the frozen lines
                                                      world)
@@ -41,6 +42,7 @@ VERBS = {"stop": model.STOP, "respawn": model.RESTART, "remove": model.DELETE, "
 FROZEN = {method: (argv, bound) for method, _before, _after, argv, bound in RUN}  # what each run gives `claude`
 AT_HOME = {"read_rows": ("list_raw",), "check": ("version", "login"), "account": ("auth_status",)}  # what runs there
 FOLDER = "CLAUDE_CONFIG_DIR"                                                 # the variable of an account's folder
+LINKS = "FORCE_HYPERLINK"                                                    # the one that shows a link by its text
 
 
 def through(cli, env, conversations=None) -> ClaudeSource:
@@ -149,6 +151,38 @@ def test_two_accounts_run_with_their_own_variables(tmp_path):
     assert [c["env"][FOLDER] for c in calls(record)] == [None, "/made-up/work"]  # each its own
     assert [s.environment().get(FOLDER) for s in accounts] == [None, "/made-up/work"]  # the pane's as well
     assert accounts[0].environment() == Env(own).pty_environment()           # nothing added, nothing lost
+
+
+def two_accounts(env: Env) -> tuple[ClaudeSource, ClaudeSource]:
+    """The default account over `env`, and one that a person added."""
+    default = through(ClaudeCli(env), env)
+    return default, ClaudeAccounts(env).source(AddedSource("claude@work", "claude", "work", "/made-up/work"), default)
+
+
+@pytest.mark.parametrize("own, given", [({}, "1"), ({LINKS: "0"}, "0"), ({LINKS: ""}, ""), ({LINKS: "3"}, "3")],
+                         ids=["not set", "off", "empty", "another"])
+def test_a_running_session_is_opened_with_links_by_their_text_unless_the_person_set_it(tmp_path, own, given):
+    # Catches: an added account that is forgotten, or a person's own choice written over, an empty one too.
+    env, runs = Env({"PATH": "/bin", "HOME": str(tmp_path), **own}), dataclasses.replace(ROW, pid=4242)
+    for source in two_accounts(env):
+        assert source.open_environment(runs) == {**source.environment(), LINKS: given}  # one added, nothing lost
+
+
+def test_what_may_start_claude_codes_service_is_not_told_of_links(tmp_path):
+    # Catches: the variable given to a line that starts the background service, which then hands it to every command
+    # of its sessions. The attach to a session with no process wakes it, so it is such a line too.
+    for source in two_accounts(Env({"PATH": "/bin", "HOME": str(tmp_path)})):
+        assert LINKS not in source.environment()                             # a start's, a resume's, a login's
+        assert source.open_environment(ROW) == source.environment()          # `ROW` does not run
+
+
+def test_a_run_without_a_terminal_is_not_told_of_links(tmp_path):
+    # Catches: a variable that reaches a session started for a caller, and every command that runs in it.
+    record, own = tmp_path / "record.jsonl", {"PATH": str(tmp_path / "bin"), "HOME": str(tmp_path)}
+    standin(tmp_path / "bin", "claude", record=record, env_names=(LINKS,))   # says what it was given
+    source = through(ClaudeCli(Env(own)), Env(own))
+    asyncio.run(source.run(source.start_line(Start(str(tmp_path), "dark"))))  # a caller's start
+    assert [c["env"] for c in calls(record)] == [{LINKS: None}]
 
 
 def test_the_rows_keep_their_keys_and_a_changed_entry_is_told(tmp_path):

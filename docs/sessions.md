@@ -17,7 +17,12 @@ The command lines below, all built in `ade/adapters/claude/cli.py`, the one modu
 Each runs in a folder that is always given (never the app's current one), with no shell in between, under a time
 bound: 30 s for the list, 10 s for each of the two checks, 120 s for the others; what runs in the pane's terminal (the
 attach, the agent view, a person's start) runs until it ends or the pane closes it. Each gets the app's environment
-without the variables of another terminal or of a Claude Code session.
+without the variables of another terminal or of a Claude Code session. An attach to a session that runs, in the pane or
+unseen to type a line, gets `FORCE_HYPERLINK=1` as well, unless your environment sets that variable itself: Claude Code
+then shows a link by its text alone, also in a session that was started without it (seen on 2.1.358). The attach that
+wakes a stopped session goes without it, as every other line does: it may start Claude Code's background service, which
+hands its own variables to every command of its sessions. A session woken so shows the addresses until it is opened
+again.
 
 | command line | where it runs | what it is for |
 |---|---|---|

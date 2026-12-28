@@ -132,7 +132,8 @@ running. A CLI that a file describes is `held`, or `line` when it lists its sess
 
 - `SessionSource`: the sessions, the check of the installation, the lines that open, start and resume a session, the
   acts on one, the account. Its lines run with its own variables (`environment`): two accounts of one CLI may differ by
-  the folder a variable names. A source may tell that its sessions changed (`on_change`); one that never does is read at
+  the folder a variable names. The line that opens a session may have more, by whether that session runs
+  (`open_environment`). A source may tell that its sessions changed (`on_change`); one that never does is read at
   each poll.
 - `ConversationSource`: what a CLI's history says, where it can be read: whether a person wrote, how far it went, the
   paths touched, the pages published, the subagents, the past conversations, a fork's parent, and the folder all of it

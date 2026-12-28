@@ -77,6 +77,7 @@ def test_agent_view_opens_one_pty_in_the_folder_and_answers_once_it_is_open(tmp_
         assert answer == {"ok": True, "result": {"kind": "agents", "folder": FOLDER}}  # open, the child still runs
         assert len(rig.ptys) == 2 and rig.ptys[0].closed and rig.ptys[0].signalled  # A's attach client closed
         assert rig.pty.opened.argv == VIEW and rig.pty.opened.cwd == FOLDER and not rig.pty.closed  # the one view
+        assert rig.pty.opened.env == rig.adapters.env.pty_environment()      # nothing added: it may start the service
         assert rig.terminal.kind is PtyKind.AGENTS and rig.hub.view.selected == A  # the selection stays
         assert (pane(rig)["kind"], pane(rig)["alive"], pane(rig)["note"]) == ("agents", True, NOTE)
         await view(rig, model="opus", effort="high")                         # the rows show both

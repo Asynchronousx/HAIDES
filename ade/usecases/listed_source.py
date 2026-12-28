@@ -90,6 +90,10 @@ class ListedSource(SignIns):
         """What its lines run with, in the pane as here."""
         return self._account.environment()                                   # read at each call
 
+    def open_environment(self, row: Row) -> dict[str, str]:
+        """`environment`, for every session."""
+        return self.environment()                                            # nothing more to draw one
+
     def models(self, ask: bool = True, fresh: bool = False, folder: str | None = None) -> ModelList:
         """What a start can be given as its model, as far as that is known now; its CLI is asked in the background, and
         `on_change` says when there is more. None where its file lists none."""

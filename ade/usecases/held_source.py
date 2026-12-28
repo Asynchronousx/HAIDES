@@ -56,8 +56,7 @@ class HeldSource(SignIns):
     """One CLI on one account."""
 
     def __init__(self, described: Description, parts: Parts, id: str | None = None, home: str | None = None):
-        """`id` and `home` are a second account's: its source's id, and the folder its variable names. Nothing is run or
-        read: `load` does."""
+        """`id` and `home` are a second account's: its id, the folder its variable names. Only `load` runs or reads."""
         self.source = Source(id or described.name, described.program, described.label, home, offered(described),
                              described.drawing, variable=next(iter(described.marks), ""),
                              line=described.sign)                            # as its file says
@@ -108,6 +107,10 @@ class HeldSource(SignIns):
     def environment(self) -> dict[str, str]:
         """What its programs run with, for whoever runs one of its lines."""
         return self._account.environment()                                   # read at each call
+
+    def open_environment(self, row: Row) -> dict[str, str]:
+        """`environment`, for every session."""
+        return self.environment()                                            # nothing more to draw one
 
     def open_line(self, row: Row) -> CommandLine:
         """None: a terminal of it is open already, or `view` opens one."""
