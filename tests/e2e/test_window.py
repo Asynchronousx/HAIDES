@@ -67,7 +67,7 @@ async def window_checks(person) -> dict:
     await person.type("x1")                                                  # then an Enter, a Shift+Enter
     await person.key("Enter")                                                # a carriage return: cat -v shows ^M
     await person.type("x2")
-    await person.key("Enter", SHIFT)                                         # the page's line feed
+    await page.key("Enter", SHIFT, "\r")                                     # the page's line feed; `keypress` fires too
     await person.type("x3")
     seen["shift_enter"] = await person.wait_screen(lambda s: "x3" in s)      # the screen after both
     await person.shot("05-shift-enter-is-a-line-feed")
