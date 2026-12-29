@@ -274,7 +274,7 @@ table { width: 100%; min-width: 940px; border-collapse: collapse; font-size: 15p
 th, td { padding: clamp(6px, 1.2svh, 11px) 12px; border-top: 1px solid var(--line); text-align: center; font-weight: 400; color: var(--dim); }
 thead th, thead td { border-top: 0; padding-bottom: 14px; color: var(--text); white-space: nowrap; }
 thead svg { width: 16px; height: 16px; margin-right: 8px; vertical-align: -2px; color: var(--accent); }
-thead input, thead .plus, .hint { display: none; }  /* for the narrow head of a phone */
+thead input, thead .plus, .hint, .names { display: none; }  /* for the narrow head of a phone */
 tbody th { padding-left: 2px; text-align: left; color: var(--text); }
 td svg { width: 16px; height: 16px; stroke-width: 1.7; vertical-align: -3px; color: var(--accent); }
 td.no { color: #5d6969; } td.may svg { color: #7d8b8b; stroke-width: 1.4; }
@@ -459,12 +459,14 @@ footer p { margin: 0 auto; max-width: 860px; text-align: center; text-wrap: bala
   table { min-width: 0; table-layout: fixed; font-size: 13.5px; } th, td { padding: 4px 0; line-height: 1.35; } thead td { width: 38%; } td:not([class]) { font-size: 10.5px; line-height: 1.15; } tbody sup { position: absolute; } .far { display: none; } .notes, .sub { font-size: 12.5px; line-height: 1.45; }
   .columns { gap: 10px; margin-top: 14px; } .columns > div { display: grid; grid-template-columns: auto 1fr; align-items: baseline; padding: 11px 16px 14px; } .columns p { margin: 0; text-align: right; font-size: 13px; }
   .file { grid-column: 1 / -1; height: 42px; margin-top: 7px; }
-  /* the table whole, as on a desk: its head is the icons; a tap on one says its name in the empty corner and lights its column */
-  thead td { height: 54px; padding: 0; vertical-align: bottom; } .hint { display: block; padding: 0 0 9px 2px; font-size: 12px; line-height: 1; text-align: left; color: var(--dim); }
-  thead th { padding: 0; } thead label { display: grid; place-items: center; height: 54px; cursor: pointer; } thead input { display: block; position: absolute; opacity: 0; pointer-events: none; } thead svg { width: 19px; height: 19px; margin: 0; color: var(--dim); } thead .plus { display: block; } thead sup { position: absolute; translate: 8px -9px; }
-  thead th span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } thead th:has(:checked) span { top: 6px; left: 2px; width: auto; height: auto; clip-path: none; font-size: min(15px, 3.6vw); font-weight: 500; line-height: 1.3; }
-  thead th:has(:checked) { box-shadow: inset 0 -2px var(--accent); } thead th:has(:checked) svg { color: var(--accent); } thead label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -5px; }
+  /* the table whole, as on a desk: its head is the icons; a press on one lights its column, and the hound comes to the middle of the screen and says its name (guard.js); without the script the name stands in the corner */
+  thead td { height: 54px; padding: 0; vertical-align: bottom; } .hint { display: block; padding: 0 0 9px 2px; font-size: 12px; line-height: 1.35; text-align: left; white-space: pre-line; color: var(--dim); }
+  thead th { padding: 0; } thead label { display: grid; place-items: center; height: 54px; cursor: pointer; } thead input { display: block; position: absolute; opacity: 0; pointer-events: none; } thead svg { width: 19px; height: 19px; margin: 0; } thead .plus { display: block; } thead sup { position: absolute; translate: 8px -9px; }
+  thead th span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .table:not(.said) thead th:has(:checked) span { top: 6px; left: 2px; width: auto; height: auto; clip-path: none; font-size: min(15px, 3.6vw); font-weight: 500; line-height: 1.3; }
+  thead th:has(:checked) { box-shadow: inset 0 -2px var(--accent); } thead label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -5px; }
   .table:has(th:nth-child(2) :checked) tr > :nth-child(2), .table:has(th:nth-child(3) :checked) tr > :nth-child(3), .table:has(th:nth-child(4) :checked) tr > :nth-child(4), .table:has(th:nth-child(5) :checked) tr > :nth-child(5), .table:has(th:nth-child(6) :checked) tr > :nth-child(6), .table:has(th:nth-child(7) :checked) tr > :nth-child(7), .table:has(th:nth-child(8) :checked) tr > :nth-child(8) { background: rgba(16, 184, 184, 0.1); }
+  .names.on { --cell: 4px; position: fixed; z-index: 4; top: 50%; left: 50%; translate: -50% -50%; display: grid; justify-items: center; gap: 14px; padding: 52px 64px; background: radial-gradient(closest-side, var(--ground) 62%, transparent); pointer-events: none; animation: named 2.2s ease both; } @keyframes named { 0%, 100% { opacity: 0; } 9%, 86% { opacity: 1; } }
+  .names b { position: relative; padding: 7px 16px; border: 1px solid var(--accent); background: var(--app); font: 500 18px/1.4 var(--mono); white-space: nowrap; color: var(--text); } .names b::after { content: ""; position: absolute; top: 100%; left: calc(50% - 4px); width: 8px; height: 8px; border: 1px solid var(--accent); border-top: 0; background: var(--app); } .names .guards { position: relative; right: auto; bottom: auto; }
   /* the tour from edge to edge, and no empty screen round it */
   #tour { min-height: 64svh; } #tour .film { margin-inline: calc(-1 * var(--side)); } #tour .frame { border-inline: 0; border-radius: 0; }
   .study { columns: 1; }

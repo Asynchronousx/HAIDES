@@ -430,7 +430,7 @@ def test_the_front_page_is_whole_without_its_script():
     # its colour alone; a session that asks where nobody can answer it.
     parsed, text = page(), FRONT.read_text(encoding="utf-8")                 # the page, as it is served
     icons = [a for t, a, _ in parsed.tags if t == "input" and a.get("type") == "radio"]  # a phone's head of the table: the style answers them
-    assert ["checked" in a for a in icons] == [True] + [False] * 6           # one name is there from the start
+    assert len(icons) == 7 and not [a for a in icons if "checked" in a]      # one for each column, and no name before a press
     assert all(f"th:nth-child({k}) :checked" in (FRONT.parent / "site.css").read_text(encoding="utf-8") for k in range(2, 9))  # each lights its column
     own = [a for t, a, _ in parsed.tags if t in ("button", "input") and "data-copy" not in a and a not in icons]  # the scripts' controls
     assert len(own) == 12 and [a["id"] for a in own if "hidden" not in a] == []  # each shown by its script alone
