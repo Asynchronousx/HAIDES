@@ -4,7 +4,7 @@
 // click appears beside that one, and it waits for the visitor (`CALL_MS`, `PATIENT_MS`). Only then a drawn pointer shows it: the session opens, and one
 // thing more is done in the window (`plays.js`). It holds while a mouse moves over it, stops at the small button, and rests out
 // of view. The first press makes it the visitor's: from then on nothing is opened or moved for them; now and then one asks, and waits for as long as
-// it takes. The small button plays it again. On a phone the window is near on the terminal, and the plays, which need the whole window, are left out.
+// it takes. The small button plays it again. A phone shows the window's near part, the list and where the terminal begins, and of the plays those that happen in the list.
 // Without this script nothing moves and nothing is orange. No request but the pictures, no storage.
 "use strict";
 {
@@ -19,6 +19,7 @@
   const FIRST = 12.47, ROW = 7.596;                                          // where the window's list begins and how high a row is, in hundredths of it
   const CALL_MS = 1300, PATIENT_MS = 7000, CLICK = matchMedia("(hover: none)").matches ? "Tap" : "Click";  // until the word to click stands there; how long it waits then; that word
   const needs = (name) => matchMedia("(min-width: 1101px) and (min-aspect-ratio: 13/10)").matches ? "" : `${label(name)} needs you. ${CLICK} it.`;  // the caption while one asks; on a wide screen that word stands beside the CLI
+  const whole = box.appendChild(document.createElement("i")), NEAR = ["pi", "dcode"]; whole.className = "whole";  // the whole window, of which a phone shows the near part; whose play happens there
   const pointer = hand(play), wait = (ms) => new Promise((done) => setTimeout(done, ms));  // the drawn one; a moment
   let open = "claude", asks = null, called = false, bag = [], last = null, turn = 0;  // open, asking, with the word to click, still to come, the last, which turn is the present one
   let moved = -BUSY_MS, seen = true, halted = false, theirs = still.matches;  // the last move of a hand here, in view, stopped, the visitor's
@@ -53,8 +54,8 @@
     box.prepend(...old, next); next.offsetWidth; next.classList.remove("come");  // from here on it is a change
     setTimeout(() => old.forEach((one) => one.remove()), still.matches ? 0 : slow ? 1300 : 480);
   }
-  /** The window as it is now; on a phone its near part, where only the open one is seen. */
-  const show = () => put(small.matches ? `near-${open}` : `live-${open}${asks ? `-${asks}` : ""}`,
+  /** The window as it is now. */
+  const show = () => put(`live-${open}${asks ? `-${asks}` : ""}`,
     `The HAIDES window: the list with a session of each CLI, and the one of ${label(open)} open${asks ? `; the one of ${label(asks)} in orange` : ""}.`);
 
   /** A second window beside it, or none. */
@@ -111,11 +112,11 @@
     for (const { say, at, of, to, held, carries, show: then, own, gone, slow, wait: ms = 1700 } of steps) {
       if (say) doing.textContent = say;
       if (at) {
-        await pointer.go(...at, of === "own" ? box.querySelector(".own") ?? box : box); if (!await rest(100, mine)) return;  // stopped meanwhile: it waits here
+        await pointer.go(...at, of === "own" ? box.querySelector(".own") ?? whole : whole); if (!await rest(100, mine)) return;  // stopped meanwhile: it waits here
         if (to) {
           pointer.take(fetched.get(carries));                                // held: a frame under it, or the row itself
-          if (carries) { await put(held, ""); await pointer.go(...to, box); }
-          else { const there = pointer.go(...to, box); await wait(420); await put(held, ""); await there; await wait(600); }
+          if (carries) { await put(held, ""); await pointer.go(...to, whole); }
+          else { const there = pointer.go(...to, whole); await wait(420); await put(held, ""); await there; await wait(600); }
           if (mine !== turn) return;
           pointer.drop();
         } else await pointer.press();
@@ -138,7 +139,7 @@
 
   /** One turn by itself: something is done in the window, then somebody asks, waits for the visitor, is pressed by the drawn pointer, and answered. */
   async function round(mine, first) {
-    if (!first && !small.matches) { if (!await rest(1300, mine)) return; await act(PLAYS[open], mine); if (mine !== turn) return; }
+    if (!first && (!small.matches || NEAR.includes(open))) { if (!await rest(1300, mine)) return; await act(PLAYS[open], mine); if (mine !== turn) return; }
     if (first) doing.textContent = "Pick a CLI to open its session.";                      // what can be done here, before anything happens
     if (!await rest(first ? 2600 : 1500, mine)) return;
     if (!await ask(mine) || !await rest(PATIENT_MS, mine)) return;           // time to look, and to press it oneself
@@ -165,9 +166,9 @@
   names.forEach((name, i) => {                                               // each of the six becomes a button, and its row in the picture answers too
     const row = rows[name], one = document.createElement("button"), spot = document.createElement("i"), word = document.createElement("em");
     word.textContent = `${CLICK} to answer`; one.type = "button"; one.append(...row.childNodes, word); row.append(one); one.addEventListener("click", () => press(name));
-    spot.className = "spot"; spot.style.top = `${FIRST + ROW * i}%`; box.append(spot); spot.addEventListener("click", () => press(name));
+    spot.className = "spot"; spot.style.top = `${FIRST + ROW * i}%`; whole.append(spot); spot.addEventListener("click", () => press(name));
   });
-  const notice = document.createElement("i"); notice.className = "spot notice"; box.append(notice);  // the app's own line about it, in the window's bar, opens it as well
+  const notice = document.createElement("i"); notice.className = "spot notice"; whole.append(notice);  // the app's own line about it, in the window's bar, opens it as well
   notice.addEventListener("click", () => { if (asks) press(asks); });
   [bar, box].forEach((one) => one.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse" && (e.movementX || e.movementY)) moved = performance.now(); }));  // not when the page moves under it
   new IntersectionObserver(([one]) => { seen = one.isIntersecting; }).observe(bar);  // out of view: at rest
