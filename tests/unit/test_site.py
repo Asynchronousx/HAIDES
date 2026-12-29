@@ -416,6 +416,8 @@ def test_the_end_of_the_front_page_is_a_place_to_rest_too():
     assert ["scroll-snap-align: start" in b for b in rules(".page")].count(True) == 1  # each section is one
     assert "scroll-snap-align: end" in "".join(rules("main:has(.page) + footer"))  # and so is the foot under the last
     assert '<section class="page"' in FRONT.read_text(encoding="utf-8").split("</main>")[0]  # what the rule asks for
+    free = "@media (max-width: 760px), (pointer: coarse) { html { scroll-snap-type: none; } }"  # and under a finger nothing pulls:
+    assert free in (FRONT.parent / "site.css").read_text(encoding="utf-8")   # a page is taller than a phone, a short stroke was undone
 
 
 def test_the_links_shared_before_the_page_was_redone_still_arrive():

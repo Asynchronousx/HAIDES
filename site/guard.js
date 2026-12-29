@@ -7,7 +7,7 @@
 // nothing of it is told to a reader or takes the focus, and without the script the windows stand alone.
 "use strict";
 {
-  const LOOK_MS = 110, HAPPY_MS = 1700, HERE_MS = 1600, WOOF_MS = 2600, NAMED_MS = 2200;  // between two looks; after a press; how long a hand counts as here; how long his words stand, and a name
+  const LOOK_MS = 110, HAPPY_MS = 1700, HERE_MS = 1600, WOOF_MS = 2600, NAMED_MS = 2000, GONE_MS = 660;  // between two looks; after a press; how long a hand counts as here; how long his words stand, and a name; how long he takes to go (site.css)
   const calm = matchMedia("(prefers-reduced-motion: reduce)"), fog = document.getElementById("fog");
   const tones = (all) => Object.fromEntries(Object.entries(all).map(([letter, [r, g, b]]) => [letter, ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0]));
   const COAT = tones({ b: [148, 161, 161], s: [104, 116, 117], l: [219, 228, 228], t: [16, 184, 184], o: [255, 143, 63] });  // site.css; an eye that is asked for: orange
@@ -77,15 +77,17 @@
     return { at: inside(box, -20, 60) };                                     // where they come from
   }
 
-  /** The table on a phone: an icon is pressed, and he turns to it and says whose it is; pressed again, he says it again. */
+  /** The table on a phone: an icon is pressed, and he comes, turns to it and says whose it is. The same one again sends him away; another one, and he stays and says that. */
   function names() {
     const table = document.querySelector("#clis .table"), box = document.createElement("div"), word = document.createElement("b"); let icon = null, gone = 0;
     box.className = "names"; box.setAttribute("aria-hidden", "true"); box.append(word); table.append(box); guard(box, () => (icon ? { at: middle(icon) } : {}));
-    table.classList.add("said"); table.querySelector(".hint").textContent = "Press an icon,\nCerberus names it.";
+    const go = () => { box.classList.add("gone"); gone = setTimeout(() => box.classList.remove("on"), GONE_MS); };  // cell by cell, then he is not there
+    new Image().src = "media3/dissolve.png"; table.classList.add("said"); table.querySelector(".hint").textContent = "Press an icon,\nCerberus names it.";
     table.querySelector("thead").addEventListener("click", ({ target: one }) => {
       if (one.type !== "radio") return;                                      // a press on a label comes twice, the second time from its button
-      icon = one.parentNode.querySelector("svg"); word.textContent = one.parentNode.querySelector("span").textContent;
-      box.classList.remove("on"); box.offsetWidth; box.classList.add("on"); clearTimeout(gone); gone = setTimeout(() => box.classList.remove("on"), NAMED_MS);
+      const mine = one.parentNode.querySelector("svg"), here = box.classList.contains("on") && !box.classList.contains("gone"); clearTimeout(gone);
+      if (here && mine === icon) { go(); return; }
+      icon = mine; word.textContent = one.parentNode.querySelector("span").textContent; box.classList.remove("gone"); box.classList.add("on"); gone = setTimeout(go, NAMED_MS);
     });
   }
 

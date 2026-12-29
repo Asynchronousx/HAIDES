@@ -9,7 +9,7 @@
   const { FADE_MS, RING_MS, chance, fill } = globalThis.startMist;           // the app's own
   const LOOK_MS = 100, QUICK_MS = 40, KEPT = "haides-fog", MOST = 14;         // between two looks; under a hand; the word's name; how many hands are kept
   const TURN_MS = 1500, LEAST = 0.34;                                        // from all of it to nothing, or back; so little of it leaves no cell
-  const STAYS_MS = 9000, COMES_MS = 700, ACROSS = 380;                        // the guest: how long, how fast; about so many cells across the window
+  const STAYS_MS = 5500, COMES_MS = 700, ACROSS = 380;                        // the guest: how long, how fast; about so many cells across the window
   const GROUND = [11, 14, 15], ACCENT = [16, 184, 184], WHITE = [255, 255, 255];  // site.css
   const mix = (from, to, share) => from.map((one, i) => Math.round(one + (to[i] - one) * share));  // so much of the other
   const TONES = new Uint32Array([[0, 0, 0, 0], ...[0.05, 0.09, 0.14, 0.42, 0.24].map((share) => [...mix(GROUND, ACCENT, share), 255]),  // three of the mist; the guest's body and its shade
