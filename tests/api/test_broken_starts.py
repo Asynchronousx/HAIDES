@@ -10,7 +10,7 @@ import pytest                                                                # o
 
 from tests.api.broken_start_rig import SID, Computer                         # the person's computer
 
-AT_ONCE_S, SHOWN_S = 6.0, 2.0                                                # an interpreter's start, one second for a list
+AT_ONCE_S, SHOWN_S = 12.0, 2.0                                               # an interpreter's start, one second for a list
                                                                              # and a busy computer; then the words
 INSTALL = "curl -fsSL https://claude.ai/install.sh | bash"                   # as Claude Code's own page gives it
 OLD = 'case "$1" in --version) echo "1.0.3 (Claude Code)";; *) echo "error: unknown command" >&2; exit 1;; esac'

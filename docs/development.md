@@ -24,8 +24,8 @@ repository's root unless it says otherwise. How the code is put together is in `
 
 `constraints.txt` pins every dependency, the dependencies' own included, and the install takes wheels only. The app
 itself needs three libraries (`pyproject.toml`): aiohttp, watchfiles and Pygments. A line there that names another system
-(`sys_platform`) is installed on that one alone. The `test` extra adds pytest, and tree-sitter with its JavaScript grammar,
-which the guard uses to read the page's and the shell's modules.
+(`sys_platform`) is installed on that one alone. The `test` extra adds pytest, pytest-xdist, and tree-sitter with
+its JavaScript grammar, which the guard uses to read the page's and the shell's modules.
 
 The install puts the command `haides` in `.venv/bin/`; `.venv/bin/python -m ade` is the same command. `haides` alone starts
 the backend and opens the window in a browser; `haides <command>` sends one command to the running backend
@@ -101,9 +101,9 @@ whether `claude` was found on its `PATH`. Three more lines carry the millisecond
 
 From the repository's root:
 
-    .venv/bin/python -m pytest -q -m "not timing" tests/     # the verifier: models, adapters, use cases, API, client, the guard
-    .venv/bin/python -m pytest -q --e2e tests/e2e/           # the browser checks: headless Chrome over the fake app (about 16 min)
-    .venv/bin/python tools/gates.py                          # the table of gates and extra rows, each by its tests
+    .venv/bin/python -m pytest -q -n auto --dist worksteal -m "not timing" tests/  # the verifier: models, adapters, use cases, API, client, the guard
+    .venv/bin/python -m pytest -q --e2e tests/e2e/                                  # the browser checks: headless Chrome over the fake app (about 16 min)
+    .venv/bin/python tools/gates.py                                                 # the table of gates and extra rows, each by its tests
 
 No test starts a Claude Code session: a `claude` that fails is first on the `PATH` (`tests/conftest.py`). The checks
 on real sessions (`tests/e2e/test_real.py`) run only with `--e2e --e2e-real`, on a person's go,
@@ -175,7 +175,7 @@ nothing. `shell/test/e2e/run.js` sets it to the fake app's command, with this tr
 
 | command | what it runs |
 |---|---|
-| `.venv/bin/python -m pytest -q -m "not timing" tests/` | the fast suite: the rules, the adapters' contracts, the use cases over fakes, the API and the client in process, the guard, the contracts lock, the documents' links |
+| `.venv/bin/python -m pytest -q -n auto --dist worksteal -m "not timing" tests/` | the fast suite: the rules, the adapters' contracts, the use cases over fakes, the API and the client in process, the guard, the contracts lock, the documents' links |
 | `.venv/bin/python -m pytest -q --e2e tests/e2e/` | the browser suite: headless Chrome over the fake app |
 | `.venv/bin/python tools/run_browser.py` | the browser suite once, then each test that failed run again alone, up to twice: one that passes alone is named a start-up failure (a page that never reached its first drawn state inside the long run), one that fails twice fails the run, and so does a run that broke (an exit code other than 0 and 1, or no failed test named). Twice, not once, because two checks have passed only at their second try alone. Its last line is `BROWSER PASS: <n> passed, <k> start-up failures` or `BROWSER FAIL: …`. `--part 2/3` runs the second of three parts of the test files |
 | `.venv/bin/python -m pytest -q -m timing tests/` | the few checks that measure time, kept out of the fast suite |

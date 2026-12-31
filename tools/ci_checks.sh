@@ -30,7 +30,7 @@ fi
 python3 -m venv .venv                                        # the image's interpreter, the tree's own environment
 # The install docs/development.md gives: wheels only, every version pinned by constraints.txt
 .venv/bin/pip install --no-cache-dir --only-binary :all: -c constraints.txt -e '.[test]'
-.venv/bin/python -m pytest -q -m "not timing" tests/        # the fast suite, the guard in it
+.venv/bin/python -m pytest -q -n auto --dist worksteal -m "not timing" tests/  # the fast suite, the guard in it
 .venv/bin/python tools/freeze_contracts.py --check          # the contracts lock: nothing removed or changed
 cd shell                                                     # the desktop window's modules
 npm ci --ignore-scripts --no-audit --no-fund                 # from shell/package-lock.json, no install script run
