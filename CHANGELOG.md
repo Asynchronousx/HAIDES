@@ -2,6 +2,14 @@
 
 The notable changes of each version, in the form of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- A link in a Claude Code session shows by its text alone, opened with Shift+click, where the address stood after it. It
+  holds for every session that runs when it is opened in HAIDES, also one that was started before. A stopped session
+  opened from the list shows the address until it is opened again.
+
 ## 1.0.1 — 1 January 2027
 
 HAIDES opens on macOS 27. In a session, Shift+Enter starts a new line and a link says where it leads.

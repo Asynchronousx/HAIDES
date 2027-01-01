@@ -97,7 +97,7 @@ class Unseen:
             if self.refuse is not None:                                      # two programs would write in it
                 await self.refuse(row, source.source.id)
             self._not_stopped(*mine)                                         # nothing is awaited before it starts
-            await view.start(source.open_line(row), source.environment(), *size)
+            await view.start(source.open_line(row), source.open_environment(row), *size)
             if view.hung:                                                    # a stop came while it started
                 raise OSError(STOPS)
             await self._ready(view, drawn, more, line)

@@ -144,6 +144,10 @@ class FakeSource:
         """Its own variables, as a copy."""
         return dict(self._env)                                               # never another source's
 
+    def open_environment(self, row: Row) -> dict[str, str]:
+        """`environment`, for every session."""
+        return self.environment()                                            # nothing more to draw one
+
     def models(self, ask: bool = True, fresh: bool = False, folder: str | None = None) -> ModelList:
         """`listed`; each call that may ask for them is counted."""
         self.wanted += ask                                                   # one more, or none

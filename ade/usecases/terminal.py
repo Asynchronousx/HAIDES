@@ -393,16 +393,16 @@ class Terminal:
     # ---- inside ---------------------------------------------------------------------------------------------------
     async def _open_attach(self, row: Row) -> None:
         """The one place where the pane is given a session: the terminal its source keeps open (`pane_held`), else the
-        line of the row's source (`open_line`), run in the row's folder with that source's variables; the pty has taken
-        no input yet. «Attaching…» stays over it until it is heard (`PanePty`), or `pane.loader_max` on the clock."""
+        line of the row's source (`open_line`, `open_environment`), run in the row's folder; the pty has taken no input
+        yet. «Attaching…» stays over it until it is heard (`PanePty`), or `pane.loader_max` on the clock."""
         if self._renews(row):                                                # nothing of it is on the disk: never attached
             return self._renew(row)                                          # begun anew, and shown then
-        source = self._sources.of(row.key)                                   # the CLI and the account it runs on
+        source, own = self._sources.of(row.key), own_row(row)                # its CLI and account; as listed
         try:
             if pane_held.is_held(source):                                    # open already: shown, never run again
                 await pane_held.take(source, row, self._run)                 # every page told
             else:
-                await self._open(source.open_line(own_row(row)), PtyKind.ATTACH, row, source.environment())  # its line
+                await self._open(source.open_line(own), PtyKind.ATTACH, row, source.open_environment(own))  # its line
         except (OSError, ValueError) as error:                               # the folder is gone, no such program
             return self._show(row.key, card=pane_held.failed(source, error))  # in the app's words
         self._rule.given(row)                                                # as it runs now: for the next page

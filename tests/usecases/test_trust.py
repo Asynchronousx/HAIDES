@@ -85,6 +85,7 @@ def test_the_act_runs_the_resume_line_in_the_pane_and_a_yes_lists_selects_and_at
         return rig, dialog, before, answer, row is not None and rig.sessions.record.owns(row)
     rig, dialog, before, answer, own = asyncio.run(case())                   # one run
     assert before == (LINE, FOLDER, [], "launch", False)                     # the line, in the pane, nothing fed
+    assert dialog.opened.env == rig.adapters.env.pty_environment()           # nothing added: it may start the service
     assert dialog.fed == [b"\r"] and dialog.code == 0                        # the person's answer alone
     assert answer["ok"] is True and answer["result"]["key"] == NEW and answer["result"]["selected"] is True
     assert own is True and rig.hub.view.selected == NEW and rig.pty.opened.argv == ("claude", "attach", NEW)

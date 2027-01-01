@@ -57,6 +57,10 @@ class SessionSource(Protocol):
         """What every line of this source runs with, in the pane as by `run`. Two accounts of one CLI may differ by a
         variable alone, so no caller gives one environment to every source."""
 
+    def open_environment(self, row: Row) -> dict[str, str]:
+        """What `open_line(row)` runs with: `environment`, and what the CLI needs to draw that session in a terminal.
+        `row` says whether it runs, so it is the row as listed last."""
+
     def models(self, ask: bool = True, fresh: bool = False, folder: str | None = None) -> ModelList:
         """The models a start can be given, as far as they are known now: nobody waits for them. A CLI that has to be
         asked is asked in the background, at the first call and again once that is long ago, or with `fresh`, for a

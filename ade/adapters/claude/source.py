@@ -11,7 +11,7 @@ its folder. This is the default account, in the folder the person's own environm
 from __future__ import annotations
 
 from dataclasses import replace                                              # an ability this account lacks
-from typing import Callable                                                  # the listener of a change
+from typing import Callable, Mapping                                         # the listener of a change; variables
 
 from ade.adapters.claude.cli import CHECK_TIMEOUT_S, EXECUTABLE, ClaudeCli   # the command lines
 from ade.adapters.claude.conversations import ClaudeConversations            # its history
@@ -43,6 +43,9 @@ CAN = Capabilities(open=LINE, live=LISTED, waiting=True, elsewhere=True, survive
                    touched=True, pages=True, fork_parent=True, agent_view=True, bring=True, trust=True, account=True,
                    logout=True, models=MODELS, efforts=EFFORTS, worktree=True, told=True,
                    leads=True, carry=True)                                   # no `joins`: its flow is `bring`
+
+HYPERLINK_ENV: Mapping[str, str] = {"FORCE_HYPERLINK": "1"}                  # with it Claude Code shows a link by its text
+                                                                             # alone; else the address follows (2.1.358)
 
 
 class ClaudeSource:
@@ -107,6 +110,13 @@ class ClaudeSource:
     def environment(self) -> dict[str, str]:
         """The variables of a pty and of every `claude` run: built in `Env.pty_environment`, handed on unchanged."""
         return self._env.pty_environment()                                   # read at each call
+
+    def open_environment(self, row: Row) -> dict[str, str]:
+        """`environment`, and `HYPERLINK_ENV` while the session runs: `claude attach` draws it and decides how its links
+        look. An attach that wakes a session may start Claude Code's background service, which hands its own variables
+        to every command of its sessions. A value of the person's own stays, whatever it is."""
+        given = self.environment()                                           # read at each call
+        return {**HYPERLINK_ENV, **given} if row.pid is not None else given  # its process lives, and so the service
 
     def models(self, ask: bool = True, fresh: bool = False, folder: str | None = None) -> ModelList:
         """A start's closed list, each one with every effort. Claude Code is asked nothing."""
