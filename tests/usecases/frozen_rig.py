@@ -22,6 +22,7 @@ from types import SimpleNamespace                                            # a
 
 from ade import launcher                                                     # the real composition
 from ade.model.view import select                                            # the shared selection
+from ade.usecases import wake                                                # a scene shortens a wait of it
 from tests.fakes import scenes                                               # the package of scenes
 from tests.fakes.app import FIXTURE_HOME, fake_adapters, load_scene          # the fake app's adapters
 
@@ -81,7 +82,7 @@ def published(name: str) -> dict[str, dict]:
     """Every state of the scene `name`, its own temporary folder written `<root>`."""
     chain = (*NEEDS.get(name, ()), name)                                     # the scene it stands on first
     clocks = {m: m.time for m in (sys.modules[load_scene(s).__module__] for s in chain) if hasattr(m, "time")}  # real
-    shipped = launcher.LAYER_PACKAGE, launcher.build, launcher.stop          # what a scene may replace
+    shipped = {module: dict(vars(module)) for module in (launcher, wake)}    # what a scene may replace
     with tempfile.TemporaryDirectory(prefix="ade-frozen-") as folder:        # outside the repository
         root = Path(folder)                                                  # the scene's folder
         try:
@@ -91,7 +92,8 @@ def published(name: str) -> dict[str, dict]:
                 _prepare(scene, adapters, root)                              # its fakes
             states = asyncio.run(_states(BUILD(adapters)))                   # the real wiring
         finally:
-            launcher.LAYER_PACKAGE, launcher.build, launcher.stop = shipped  # given back
+            for module, held in shipped.items():                             # each of the two
+                vars(module).update(held)                                    # given back
             for module, clock in clocks.items():                             # each scene that reads the time
                 module.time = clock                                          # the real one again
         return json.loads(json.dumps(states).replace(str(root), "<root>"))   # the same on every machine

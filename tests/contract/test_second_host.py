@@ -41,7 +41,8 @@ def every_case() -> list:
                 continue                                                     # the next
             marks = [mark.args for mark in getattr(case, "pytestmark", ()) if mark.name == "parametrize"]  # its values
             for given in [{marks[0][0]: value} for value in marks[0][1]] if marks else [{}]:  # one run each
-                found.append(pytest.param(half, case, given, id=f"{name[5:]}{list(given.values()) or ''}"))
+                values = [getattr(value, "__name__", value) for value in given.values()]  # not a function's address
+                found.append(pytest.param(half, case, given, id=f"{name[5:]}{values or ''}"))
     return found                                                             # for the one test below
 
 
@@ -60,6 +61,11 @@ def test_the_list_of_cases_holds_every_port():
     # Catches: the cases above emptied by a renamed test module, class or case: a half would be held to nothing.
     count = [sum(p.values[0][2] is second for p in every_case()) for _, _, _, second, _ in HALVES]  # per half
     assert count[0] >= 31 and count[1] >= 7, count                           # the end's, the environment's
+
+
+def test_no_case_has_a_name_that_differs_from_process_to_process():
+    # Catches: a value named by its address: processes that run the suite side by side collect different names.
+    assert [p.id for p in every_case() if " at 0x" in p.id] == []            # none holds one
 
 
 @pytest.mark.parametrize("account, shell", [("/bin/bash", "/bin/bash"), ("", "/bin/zsh")])

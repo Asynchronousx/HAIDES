@@ -12,7 +12,7 @@ with its date and Claude Code's version, or «not run»; `tests/e2e/test_real.py
 `--e2e --e2e-real`.
 """
 import argparse                                                              # --list
-import subprocess                                                            # pytest, as the verifier runs it
+import subprocess                                                            # pytest, in one process
 import sys                                                                   # the interpreter, the exit code
 from dataclasses import dataclass                                            # one row of the table
 from pathlib import Path                                                     # the root
@@ -170,7 +170,7 @@ def runs(table: "tuple[Gate, ...]") -> "tuple[list[str], list[str]]":
     """The two pytest command lines: the plain ids, then the browser ids with `--e2e`; each id once, in order."""
     plain = list(dict.fromkeys(i for gate in table for i in gate.ids))       # the plain verifier's ids
     browser = list(dict.fromkeys(i for gate in table for i in gate.browser_ids))  # headless Chrome's ids
-    base = [sys.executable, "-m", "pytest", "-q"]                            # as the verifier runs it
+    base = [sys.executable, "-m", "pytest", "-q"]                            # in one process
     return base + plain, base + ["--e2e"] + browser                          # never --e2e-real
 
 

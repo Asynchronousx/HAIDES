@@ -8,9 +8,12 @@ import json                                                                  # t
 
 import pytest                                                                # one case a scene
 
+from ade import launcher                                                     # what a scene may replace
+from ade.usecases import wake                                                # and its waits
 from tests.usecases.frozen_rig import FROZEN, kept, parts, published, scene_names  # the capture
 
 KEPT = json.loads(FROZEN.read_text(encoding="utf-8"))                        # as committed
+SHIPPED = {module: dict(vars(module)) for module in (launcher, wake)}        # before any scene ran here
 
 
 @pytest.mark.parametrize("name", scene_names())
@@ -24,6 +27,18 @@ def test_a_scene_publishes_what_it_published(name):
         assert sorted(now[step]) == sorted(cut), step                        # no part gone, none new
         moved = {part: (cut[part], now[step][part]) for part in cut if now[step][part] != cut[part]}  # before, after
         assert moved == {}, step                                             # the differences are the message
+
+
+@pytest.mark.parametrize("name", scene_names())
+def test_a_scene_leaves_nothing_behind(name):
+    """Every attribute of the modules a scene may change is after its states what it was when this file was read."""
+    for module, held in SHIPPED.items():                                     # whatever a scene before this one left
+        vars(module).update(held)                                            # is not blamed on this one
+    published(name)                                                          # prepared, run, given back
+    for module, held in SHIPPED.items():                                     # one module at a time
+        now = vars(module)                                                   # as the scene left it
+        moved = [n for n in held.keys() | now.keys() if held.get(n) is not now.get(n)]  # new, gone or another
+        assert moved == [], module.__name__                                  # the names are the message
 
 
 def test_no_frozen_scene_is_gone():
