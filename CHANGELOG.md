@@ -2,11 +2,18 @@
 
 The notable changes of each version, in the form of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 1.0.1 — 1 January 2027
+
+HAIDES opens on macOS 27. In a session, Shift+Enter starts a new line and a link says where it leads.
 
 ### Fixed
 
+- HAIDES opens on macOS 27. That system does not show the app the connection of its own window, and HAIDES, which serves
+  nobody it cannot name, refused the window; now it asks the system's `lsof` whose the connection is.
 - Shift+Enter in a session starts a new line without sending the message; before, the message was sent as well.
+- A link that a program prints under words of its own says where it leads while the pointer rests on it: the address as
+  the browser will read it. Shift+click opens it also where the words look like a file or a version (`README.md`,
+  `v1.0.0`); before, those words were taken for a path, and the link could not be opened.
 
 ## 1.0.0 — 27 December 2026
 

@@ -219,12 +219,13 @@ Ctrl+C is its own. On Windows, Ctrl+V and Ctrl+Shift+V paste, as in that system'
 the terminal underlines while the pointer rests on it opens with a click: a file of the session's folder beside the
 session, an http address in your browser, and the message line says «opened in your browser». In a tool's line, such
 as `Update(src/a.py)`, the link is the path between the brackets. A link a program prints under a text of its own (the
-text may differ from the address) opens with Shift+click only. A path written from a folder directly under the
-session's folder is found too, when exactly one such folder holds it. Ctrl+click an underlined file to see it in its
-folder in your file manager, the file selected. A path outside the session's folder that exists is underlined as well,
-with a dashed line instead of a solid one: a click on it, with or without Ctrl, shows it in its folder in your file
-manager, and the message line says «outside this session's folder: shown in the file manager» (on a Mac «in Finder»,
-on Windows «in File Explorer») until the next key or pointer press.
+text may differ from the address) says where it leads while the pointer rests on it, and opens with Shift+click only.
+Where that text is itself an address, the address you read is the one that opens. A path written from a folder directly
+under the session's folder is found too, when exactly one such folder holds it. Ctrl+click an underlined file to see it
+in its folder in your file manager, the file selected. A path outside the session's folder that exists is underlined as
+well, with a dashed line instead of a solid one: a click on it, with or without Ctrl, shows it in its folder in your
+file manager, and the message line says «outside this session's folder: shown in the file manager» (on a Mac «in
+Finder», on Windows «in File Explorer») until the next key or pointer press.
 
 Each CLI draws its own screen, in colours of its own. OpenCode paints a ground that is nearly black; its theme `system`
 leaves the ground to HAIDES and takes HAIDES' colours: type `/themes` in it, then choose `system`. It holds for all of

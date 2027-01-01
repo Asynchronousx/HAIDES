@@ -15,13 +15,13 @@ One file for each system, from the [releases page](https://github.com/Asynchrono
 
 | system | file | install |
 |---|---|---|
-| macOS, Apple silicon | [`HAIDES-1.0.0-macos-arm64.dmg`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0-macos-arm64.dmg) | open it and drag HAIDES to Applications; then [the first opening](#the-first-opening-on-macos-and-windows) |
-| Windows 11, x64 | [`HAIDES-1.0.0-windows-x64-setup.exe`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0-windows-x64-setup.exe) | start it, no administrator needed; then [the first opening](#the-first-opening-on-macos-and-windows) |
-| Ubuntu, Debian | [`HAIDES_1.0.0_amd64.deb`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES_1.0.0_amd64.deb) | `sudo apt install ./HAIDES_1.0.0_amd64.deb` |
-| Fedora | [`HAIDES-1.0.0.x86_64.rpm`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0.x86_64.rpm) | `sudo dnf install ./HAIDES-1.0.0.x86_64.rpm` |
-| any other Linux | [`HAIDES-1.0.0-x86_64.AppImage`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0-x86_64.AppImage) | make it executable and start it |
+| macOS, Apple silicon | [`HAIDES-1.0.1-macos-arm64.dmg`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.1/HAIDES-1.0.1-macos-arm64.dmg) | open it and drag HAIDES to Applications; then [the first opening](#the-first-opening-on-macos-and-windows) |
+| Windows 11, x64 | [`HAIDES-1.0.1-windows-x64-setup.exe`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.1/HAIDES-1.0.1-windows-x64-setup.exe) | start it, no administrator needed; then [the first opening](#the-first-opening-on-macos-and-windows) |
+| Ubuntu, Debian | [`HAIDES_1.0.1_amd64.deb`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.1/HAIDES_1.0.1_amd64.deb) | `sudo apt install ./HAIDES_1.0.1_amd64.deb` |
+| Fedora | [`HAIDES-1.0.1.x86_64.rpm`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.1/HAIDES-1.0.1.x86_64.rpm) | `sudo dnf install ./HAIDES-1.0.1.x86_64.rpm` |
+| any other Linux | [`HAIDES-1.0.1-x86_64.AppImage`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.1/HAIDES-1.0.1-x86_64.AppImage) | make it executable and start it |
 
-It was tried on macOS 26 and on Windows 11; on older ones it has not been.
+It was tried on macOS 26 and 27 and on Windows 11; on older ones it has not been.
 
 ## The first opening on macOS and Windows
 
@@ -31,7 +31,7 @@ HAIDES carries no signature from Apple or Microsoft. Both stop such an app once,
 
 Or install it from the terminal. A browser marks what it downloads and `curl` does not, so macOS asks nothing:
 
-    curl -fL https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0-macos-arm64.zip -o /tmp/HAIDES.zip && ditto -xk /tmp/HAIDES.zip /Applications && open -a HAIDES
+    curl -fL https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.1/HAIDES-1.0.1-macos-arm64.zip -o /tmp/HAIDES.zip && ditto -xk /tmp/HAIDES.zip /Applications && open -a HAIDES
 
 For an update, quit HAIDES and put the old one in the Trash first. On a Mac that a company manages, keep to *Open Anyway*; if the button is not there, the company does not allow it.
 
@@ -42,7 +42,7 @@ For an update, quit HAIDES and put the old one in the Trash first. On a Mac that
 The deb and the rpm add HAIDES to your applications on install. The AppImage joins them with these lines, `A` being
 the path where you put it:
 
-    A=~/Applications/HAIDES-1.0.0-x86_64.AppImage
+    A=~/Applications/HAIDES-1.0.1-x86_64.AppImage
     chmod +x "$A"
     T=$(mktemp -d); (cd "$T" && "$A" --appimage-extract haides.desktop && "$A" --appimage-extract 'usr/share/icons/*') >/dev/null
     mkdir -p ~/.local/share/applications ~/.local/share/icons

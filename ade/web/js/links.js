@@ -8,8 +8,10 @@
 // file, any click on a path outside the checkout that exists); on any other cell Claude Code's own Ctrl+click is left
 // alone. A Shift+click on a path outside the checkout is refused, with why. What the backend could not open is said on
 // the key menu's message line. The opening itself is `js/link_open`'s, shared with a terminal's own links (OSC 8): this
-// screen tells it which Shift+clicks it opens, so that a link whose text is its address opens once.
+// screen tells it which Shift+clicks it opens, so that a link whose text is its address opens once. The words of such a
+// link are not read here unless they hold an address (`js/link_leads.wordsOpen`): `v1.0.0` over an address is no path.
 import { WINDOWS, host } from "./host.js";                           // whose paths the screen shows
+import { wordsOpen } from "./link_leads.js";                         // a program's own link under the pointer
 import { activate as openLink, opensOwn } from "./link_open.js";     // the one way a link opens
 import { cell, lineAt } from "./terminal.js";                        // a row's whole line and the cells
 
@@ -24,7 +26,7 @@ const CALL = /^(["'<[({`]*\p{L}[\p{L}\p{N}_]*\()((?!\))[^()]*(?:\([^()]*\)[^()]*
  * @param {HTMLElement} el `#term`
  */
 export function mount(el) {
-  opensOwn((event) => event.shiftKey && el.contains(event.target) && hitOf(event) !== null);  // opened here
+  opensOwn((event) => el.contains(event.target) && hitOf(event) !== null);  // opened here
   el.addEventListener("click", (event) => {                          // after the widget's own handling
     if (!event.shiftKey) return;                                     // a plain click is the session's
     const hit = hitOf(event);                                        // the candidate under the pointer
@@ -43,8 +45,8 @@ export function activate(event, text) {
 }
 
 /**
- * The candidate under a pointer event on the screen, or null.
- * @param {MouseEvent} event a click, or the release the widget takes as one
+ * The candidate under a pointer event on the screen that is the screen's to open, or null.
+ * @param {MouseEvent} event a click, the release the widget takes as one, or a move onto a program's link
  * @returns {{start: number, end: number, text: string}|null} the candidate, with its columns
  */
 function hitOf(event) {
@@ -52,7 +54,8 @@ function hitOf(event) {
   if (!at) return null;                                              // outside the grid
   const { text, before } = lineAt(at.row);                           // the whole line, wrapped rows joined
   const col = before + at.col;                                       // the cell's place in that line
-  return candidates(text).find((c) => c.start <= col && col < c.end) || null;  // the candidate under it
+  const hit = candidates(text).find((c) => c.start <= col && col < c.end);  // the candidate under it
+  return hit && wordsOpen(hit.text) ? hit : null;                    // none on a program's link: that one leads
 }
 
 /**

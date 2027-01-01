@@ -10,17 +10,21 @@
 // file, and any click on an outside path, shows it selected in its folder (`reveal-link`); an outside path so shown
 // with no problem is then said on the message line until the next press (`keymenu.sayHeld`); Ctrl+click on an address
 // is the plain click (an address has no folder). A candidate not confirmed takes no overlay, and its click, any key,
-// is the session's as before; Shift+click keeps `js/links`'s rule for every candidate. A wheel turn over the overlay is
-// handed on to what lies under it (the session scrolls, or gets its report). The rest belongs to the candidate: it is
-// counted from the pointer's arrival on it, and neither a move inside it nor a write of the session begins it again
-// (Claude Code at work writes to the screen six to ten times a second, more often than the rest lasts). The backend is
-// asked once per text and place on a screen. When the screen changes (`terminal.onScreenChange`) its answers go, but
-// the one for the candidate still under the pointer, the same text at the same place, which a click would still open:
-// its overlay stays, laid again; any other overlay goes, and the candidate now under the pointer begins its rest.
+// is the session's as before; no more does a word of a program's own link (OSC 8), whatever it looks like: the hint
+// there says where that leads (`js/link_leads`). Shift+click keeps `js/links`'s rule for every candidate. A wheel turn
+// over the overlay is handed on to what lies under it (the session scrolls, or gets its report). The rest belongs to
+// the candidate: it is counted from the pointer's arrival on it, and neither a move inside it nor a write of the
+// session begins it again (Claude Code at work writes to the screen six to ten times a second, more often than the
+// rest lasts).
+// The backend is asked once per text and place on a screen. When the screen changes (`terminal.onScreenChange`) its
+// answers go, but the one for the candidate still under the pointer, the same text at the same place, which a click
+// would still open: its overlay stays, laid again; any other overlay goes, and the candidate now under the pointer
+// begins its rest.
 import { sendCommand } from "./api.js";                              // the one way out
 import { write } from "./aria.js";                                   // what a reader is told
 import { fileManager } from "./host.js";                             // what the system calls it
 import { say, sayHeld } from "./keymenu.js";                         // the page's message line; one held to a press
+import { wordsOpen } from "./link_leads.js";                         // a program's own link under the pointer
 import { came } from "./link_open.js";                               // what a followed link came to
 import { candidates } from "./links.js";                             // the candidates of a line
 import { reveal } from "./reveal.js";                                // the one way to the file manager
@@ -106,7 +110,7 @@ function under(event) {
   if (col < 0 || row < 0 || col >= width) return null;               // outside the grid
   const { text, before } = lineAt(row);                              // the whole line, wrapped rows joined
   const hit = candidates(text).find((c) => c.start <= before + col && before + col < c.end);  // the one under it
-  if (!hit) return null;                                             // a plain word, or nothing
+  if (!hit || !wordsOpen(hit.text)) return null;                     // a plain word, nothing, or a program's link
   const first = row - Math.floor(before / width);                    // the screen row its line begins on
   return { ...hit, first, key: `${first}\n${hit.start}\n${hit.text}` };  // one per text and row
 }

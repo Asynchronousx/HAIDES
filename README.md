@@ -17,8 +17,8 @@ Each session runs the original CLI in its own terminal. Free and open source, wi
 </p>
 
 <p>
-<a href="https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0-macos-arm64.dmg"><img alt="macOS" src=".github/assets/get-macos.svg" height="52"></a>&nbsp;
-<a href="https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0-windows-x64-setup.exe"><img alt="Windows" src=".github/assets/get-windows.svg" height="52"></a>&nbsp;
+<a href="https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.1/HAIDES-1.0.1-macos-arm64.dmg"><img alt="macOS" src=".github/assets/get-macos.svg" height="52"></a>&nbsp;
+<a href="https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.1/HAIDES-1.0.1-windows-x64-setup.exe"><img alt="Windows" src=".github/assets/get-windows.svg" height="52"></a>&nbsp;
 <a href="docs/install.md"><img alt="Linux" src=".github/assets/get-linux.svg" height="52"></a>
 </p>
 
@@ -137,21 +137,21 @@ All files are on the [releases page](https://github.com/Asynchronousx/HAIDES/rel
 
 For Macs with Apple silicon. Paste this line into the Terminal ([macOS shows no warning](docs/install.md#the-first-opening-on-macos-and-windows)):
 
-    curl -fL https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0-macos-arm64.zip -o /tmp/HAIDES.zip && ditto -xk /tmp/HAIDES.zip /Applications && open -a HAIDES
+    curl -fL https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.1/HAIDES-1.0.1-macos-arm64.zip -o /tmp/HAIDES.zip && ditto -xk /tmp/HAIDES.zip /Applications && open -a HAIDES
 
-Or download [`HAIDES-1.0.0-macos-arm64.dmg`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0-macos-arm64.dmg) and drag HAIDES to Applications. macOS then shows a warning: click **Done**, then **Open Anyway** in System Settings, Privacy & Security.
+Or download [`HAIDES-1.0.1-macos-arm64.dmg`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.1/HAIDES-1.0.1-macos-arm64.dmg) and drag HAIDES to Applications. macOS then shows a warning: click **Done**, then **Open Anyway** in System Settings, Privacy & Security.
 
 ### <img alt="" src=".github/assets/system-windows.svg" width="20"> Windows 11
 
-For x64 computers. Start [`HAIDES-1.0.0-windows-x64-setup.exe`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0-windows-x64-setup.exe). At «Windows protected your PC», click **More info**, then **Run anyway**.
+For x64 computers. Start [`HAIDES-1.0.1-windows-x64-setup.exe`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.1/HAIDES-1.0.1-windows-x64-setup.exe). At «Windows protected your PC», click **More info**, then **Run anyway**.
 
 ### <img alt="" src=".github/assets/system-linux.svg" width="20"> Linux
 
 For x86-64 computers.
 
-- Ubuntu, Debian: [`HAIDES_1.0.0_amd64.deb`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES_1.0.0_amd64.deb), then `sudo apt install ./HAIDES_1.0.0_amd64.deb`
-- Fedora: [`HAIDES-1.0.0.x86_64.rpm`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0.x86_64.rpm), then `sudo dnf install ./HAIDES-1.0.0.x86_64.rpm`
-- Any other: [`HAIDES-1.0.0-x86_64.AppImage`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.0/HAIDES-1.0.0-x86_64.AppImage), then make it executable and start it
+- Ubuntu, Debian: [`HAIDES_1.0.1_amd64.deb`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.1/HAIDES_1.0.1_amd64.deb), then `sudo apt install ./HAIDES_1.0.1_amd64.deb`
+- Fedora: [`HAIDES-1.0.1.x86_64.rpm`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.1/HAIDES-1.0.1.x86_64.rpm), then `sudo dnf install ./HAIDES-1.0.1.x86_64.rpm`
+- Any other: [`HAIDES-1.0.1-x86_64.AppImage`](https://github.com/Asynchronousx/HAIDES/releases/download/v1.0.1/HAIDES-1.0.1-x86_64.AppImage), then make it executable and start it
 
 ## Notifications
 

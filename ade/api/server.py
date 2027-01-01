@@ -12,8 +12,9 @@ at once and at every change. `/<one-time code>` redirects there once. Outside it
 outside callers' route, behind its own check (`api.access.check_control_request`). Anything else is 404.
 
 Before any of it, on every route, the guard asks whether the connection's client end belongs to this backend's own
-account (`add_account_check`, `adapters.peer`, `api.access.same_account`): another account, or one the kernel's TCP
-tables do not show, is answered 403 with nothing said of why, and a code it offers is not spent.
+account (`add_account_check`, `adapters.peer`, `api.access.same_account`): another account, one the kernel's TCP
+tables do not show, or a client gone before the answer, is answered 403 with nothing said of why, a code it offers is
+not spent, and its connection ends there.
 """
 from __future__ import annotations
 
@@ -52,6 +53,7 @@ SHEET_NAME = r"[^/]+\.css"                                                   # a
 LAYER_FOLDER = "layer"                                                       # the one prefix of a layer's page files
 LAYER_FILES: "web.AppKey[dict]" = web.AppKey("layer_files", dict)            # name → file, filled by the seam at start
 MAX_BODY, MAX_MESSAGE = 1 << 20, 1 << 20                                     # bytes per request body, per socket frame
+_SAID_MOST = 8                                                               # refusals logged in a backend's life
 Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]             # a route's handler
 
 
@@ -59,11 +61,11 @@ Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]             # a
 class _AccountCheck:
     """What the guard asks each connection's account with: the reader of the TCP tables, the log, the verdict of
     each connection (keyed by its transport object, never by an address or a port, and gone with it), and the
-    causes of refusal already logged."""
+    causes of refusal already logged, each with the tables' own words."""
     reader: PeerReader                                                       # the kernel's tables
     log: Log                                                                 # where a refusal's cause is said
     verdicts: weakref.WeakKeyDictionary = field(default_factory=weakref.WeakKeyDictionary)  # transport → served
-    said: set[str] = field(default_factory=set)                              # each cause logged once a backend life
+    said: set[tuple[str, str | None]] = field(default_factory=set)           # each logged once a backend life
 
 
 ACCOUNT_CHECK: "web.AppKey[_AccountCheck]" = web.AppKey("account_check", _AccountCheck)  # stored by `add_account_check`
@@ -83,27 +85,40 @@ async def _owner(reader: PeerReader, transport) -> Owner:
 
 async def _same_account(request: web.Request) -> bool:
     """True when the request's connection comes from this backend's own account, asked once per connection; False
-    when the check was never stored, the client is gone, or the tables show another account or none. The first
-    refusal of each cause is logged, once in the backend's life: a machine whose tables cannot be read says why."""
+    when the check was never stored, the client is gone or went before the answer, or the tables show another account
+    or none. The first refusal of each cause is logged: a machine whose tables cannot be read says why."""
     check, transport = request.app.get(ACCOUNT_CHECK), request.transport     # stored at build; the connection
     if check is None or transport is None:                                   # never stored; the client already gone
         return False                                                         # refused: no check, no service
     if transport not in check.verdicts:                                      # this connection's first request
         owner = await _owner(check.reader, transport)                        # the tables, read off the loop
-        served = same_account(owner.uid, check.reader.own())                 # the rule: this account, no other
+        stands = _stands(transport)                                          # else that owner may be another client's
+        served = stands and same_account(owner.uid, check.reader.own())      # the rule: this account, no other
         check.verdicts[transport] = served                                   # kept for the connection's next requests
-        if not served:                                                       # refused
+        if stands and not served:                                            # refused, and somebody is there
             _said_once(check, owner)                                         # its cause, once
     return check.verdicts[transport]                                         # this connection's verdict
 
 
+def _stands(transport) -> bool:
+    """Whether the connection still has its client, after the time its owner was asked for. While it has, no other
+    client can hold the same four values, so the end that was found is this one's; once it has not, the port is free for
+    a client of any account. The system is asked: the loop does not see an end behind a body that nobody reads yet."""
+    end = transport.get_extra_info("socket")                                 # the server's end
+    try:
+        return end is not None and bool(end.getpeername())                   # its client's address
+    except OSError:                                                          # none: reset, or closed on this side
+        return False                                                         # it went
+
+
 def _said_once(check: _AccountCheck, owner: Owner) -> None:
-    """Log why a connection was refused (another account, tables that cannot be read, no line), each cause once in
-    the backend's life, with the tables' own error when there is one; never an address, a port or a uid."""
+    """Log why a connection was refused (another account, tables that cannot be read, no line), with the tables' own
+    error when there is one: each once in the backend's life, `_SAID_MOST` in all; never an address, a port or a uid."""
     cause = "another account" if owner.uid is not None else "tables unreadable" if owner.error else "not listed"
-    if cause in check.said:                                                  # said already
+    said = (cause, owner.error)                                              # another error is another line
+    if said in check.said or len(check.said) >= _SAID_MOST:                  # said already, or enough was
         return                                                               # once is enough
-    check.said.add(cause)                                                    # from now on, never again
+    check.said.add(said)                                                     # from now on, never again
     check.log.event("server.account_refused", reason=cause, **({"error": owner.error} if owner.error else {}))
 
 
@@ -121,6 +136,7 @@ def _guard(access: Access, clock: Clock, control_route: bool = False):
         try:
             if other_account:                                                # another account, or none shown
                 response = web.Response(status=CLIENT_REFUSED.status, text=CLIENT_REFUSED.reason)  # 403, never why
+                response.force_close()                                       # who asks again is asked about anew
             elif is_control:                                                 # an outside caller's one route
                 response = await handler(request)                            # its own check first (host, origin, token)
             elif is_code and redeem_code(access, request.path[1:], clock.monotonic()):  # the browser's first request

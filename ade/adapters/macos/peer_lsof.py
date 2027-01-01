@@ -1,11 +1,18 @@
-"""The second host's other way to know who owns a connection's client end: the system's `lsof`, asked for the sockets of
-the client's own address and port, bounded in time and in bytes (`adapters/_process`). `macos/peer` asks it where the
-kernel's list cannot be read or is of another form than the one known, never where that list was read.
+"""The second host's other way to know who owns a connection's client end: the system's `lsof`, asked who is connected
+to the app, bounded in time, in bytes (`adapters/_process`) and in number: one runs at a time. `macos/peer` asks it
+about each connection for which the kernel's list names no account.
 
-`lsof -nP -w -F pun -i TCP@<client>:<port>` lists every process that holds a socket with that address and port at either
-end: `p<pid>`, `u<uid>`, then `f<fd>` and `n<local>-><remote>` for each such socket. As on the first host, a connection is
-found by ALL FOUR values, exactly: the line whose local end is the client and whose remote end is the server. The
-server's accepted socket (the same two ends, reversed) and a listening socket (no `->`) are never taken.
+`lsof -nP -b -w -F pun -p ^<pid> -i TCP@<server>:<port>` lists every process but this one that holds a socket with the
+app's address and port at either end: `p<pid>`, `u<uid>`, then `f<fd>` and `n<local>-><remote>` for each such socket. As
+on the first host, a connection is found by ALL FOUR values, exactly: the line whose local end is the client and whose
+remote end is the server. The same two ends reversed and a listening socket (no `->`) are never taken.
+
+One run answers everybody who asked BEFORE IT BEGAN; who asks while it is under way waits for the next one, with all who
+come meanwhile. So another account that opens connections without end keeps one `lsof` busy, never two, and the person's
+own window waits for two runs at most: the rest of one, then its own. This process holds the server's end of every
+connection, another account's too: it is left out (`-p ^`), so what a run prints grows with the person's own programs
+alone, and nobody else can drive it over the byte bound. `-b` spares it a `stat` of every mounted volume, where one that
+does not answer would use up the time.
 
 Run by an account that is not the system's, `lsof` lists only that account's own processes: a client of another
 account is shown by no line, so it has no owner and the page's guard (`api.access.same_account`) refuses it. A fault
@@ -15,47 +22,73 @@ The program is named by its full path: a person's `PATH` never chooses it.
 """
 from __future__ import annotations
 
+import asyncio                                                               # one run at a time
 import ipaddress                                                             # the addresses' two kinds
+import os                                                                    # this process, left out of the list
 
 from ade.adapters import _process                                            # one bounded run, always reaped
 from ade.adapters.peer import Owner, address_value                           # the answer; an address as a value
 
 EXECUTABLE = "/usr/sbin/lsof"                                                # the system's own, never the PATH's
-TIMEOUT_S, MAX_BYTES = 2.0, 64 * 1024                                        # one connection's few lines, at most
+TIMEOUT_S, MAX_BYTES = 2.0, 64 * 1024                                        # about 1,400 connections of one account
 FOUND, NONE_FOUND = 0, 1                                                     # `lsof`'s two answers that are not faults
 _Address = ipaddress.IPv4Address | ipaddress.IPv6Address                     # either family
 
 
-def argv(client_host: str, client_port: int) -> list[str]:
-    """`lsof`'s line for the sockets of `client_host:client_port`: no name looked up, no warning, fields only."""
-    host = f"[{client_host}]" if ":" in client_host else client_host         # an IPv6 address in brackets
-    return [EXECUTABLE, "-nP", "-w", "-F", "pun", "-i", f"TCP@{host}:{client_port}"]  # one argument each
+def argv(server_host: str, server_port: int) -> list[str]:
+    """`lsof`'s line for who else is connected to `server_host:server_port`: no name looked up, no volume's `stat`,
+    no warning, fields only."""
+    host = f"[{server_host}]" if ":" in server_host else server_host         # an IPv6 address in brackets
+    return [EXECUTABLE, "-nP", "-b", "-w", "-F", "pun", "-p", f"^{os.getpid()}", "-i", f"TCP@{host}:{server_port}"]
 
 
-async def owner(client_host: str, client_port: int, server_host: str, server_port: int) -> Owner:
-    """The owner of the client's end of the connection from `client_host:client_port` to `server_host:server_port`, as
-    `lsof` lists it; no account when no line shows it."""
+class Lsof:
+    """`lsof` for one reader's life: whoever asks, one run at a time answers all who asked before it began."""
+
+    def __init__(self) -> None:
+        """Nobody has asked yet."""
+        self._turn, self._begun = asyncio.Lock(), 0                          # one run at a time; how many have begun
+        self._last: tuple[list[str], str, str | None] | None = None          # its line, what it printed, its fault
+
+    async def owner(self, client_host: str, client_port: int, server_host: str, server_port: int) -> Owner:
+        """The owner of the client's end of the connection from `client_host:client_port` to
+        `server_host:server_port`, as `lsof` lists it; no account when no line shows it, and the fault, if any."""
+        try:
+            wanted = (address_value(client_host), client_port, address_value(server_host), server_port)  # as values
+        except ValueError:                                                   # not an IP address: no line names it
+            return Owner()                                                   # unlisted, and nothing run
+        text, fault = await self._after_now(argv(server_host, server_port))  # shared with all who wait
+        uid = owner_in(text, wanted)                                         # the line of exactly these four values
+        return Owner(error=fault) if uid is None else Owner(uid=uid)         # nobody, and why; or its account
+
+    async def _after_now(self, line: list[str]) -> tuple[str, str | None]:
+        """What a run of `line` printed, and its fault: of a run that began after this call, never of an older one,
+        which may show a client that has gone since and whose port is another account's by now."""
+        before = self._begun                                                 # these runs know nothing of this question
+        async with self._turn:                                               # the one under way ends first
+            if self._begun == before or self._last is None or self._last[0] != line:  # none since that answers it
+                self._begun, self._last = self._begun + 1, None              # it begins; cut off, it answers nobody
+                self._last = (line, *await _run(line))                       # for all who wait by now
+            return self._last[1:]                                            # its answer
+
+
+async def _run(line: list[str]) -> tuple[str, str | None]:
+    """One run of `lsof`: what it printed, and its fault. An output that may be cut short counts as none."""
     try:
-        wanted = (address_value(client_host), client_port, address_value(server_host), server_port)  # as values
-    except ValueError:                                                       # not an IP address: no line names it
-        return Owner()                                                       # unlisted
-    try:
-        ran = await _process.run(argv(client_host, client_port), None, None, TIMEOUT_S, MAX_BYTES)  # bounded
+        ran = await _process.run(line, None, None, TIMEOUT_S, MAX_BYTES)     # bounded
     except OSError as error:                                                 # missing, or not runnable
-        return Owner(error=f"{EXECUTABLE}: {error.strerror or type(error).__name__}")  # said in the log
+        return "", f"{EXECUTABLE}: {error.strerror or type(error).__name__}"  # said in the log
     if ran.code is None:                                                     # killed at the bound
-        return Owner(error=f"{EXECUTABLE}: no answer within {TIMEOUT_S} s")  # said in the log
-    if ran.cut:                                                              # more than the bound: maybe cut short
-        return Owner(error=f"{EXECUTABLE}: more than {MAX_BYTES} bytes")     # fail closed, said in the log
-    uid = owner_in(ran.stdout.decode("ascii", errors="replace"), wanted)     # the line of exactly these four values
-    if uid is not None:                                                      # found
-        return Owner(uid=uid)                                                # its account
-    if ran.code not in (FOUND, NONE_FOUND):                                  # a fault, and nothing found
-        return Owner(error=f"{EXECUTABLE}: answered {ran.code}")             # said in the log
+        return "", f"{EXECUTABLE}: no answer within {TIMEOUT_S} s"           # said in the log
+    if ran.cut:                                                              # more than the bound: its end is missing
+        return "", f"{EXECUTABLE}: more than {MAX_BYTES} bytes"              # fail closed, said in the log
+    text = ran.stdout.decode("ascii", errors="replace")                      # a line that shows the client counts
+    if ran.code not in (FOUND, NONE_FOUND):                                  # a fault
+        return text, f"{EXECUTABLE}: answered {ran.code}"                    # said in the log where no line shows it
     said = ran.stderr.decode("utf-8", errors="replace").strip()              # `lsof` exits 1 on faults as well
     if ran.code == NONE_FOUND and said:                                      # a fault, not «none found»
-        return Owner(error=f"{EXECUTABLE}: answered 1: {said.splitlines()[0][:200]}")  # its first line
-    return Owner()                                                           # no line shows this connection
+        return text, f"{EXECUTABLE}: answered 1: {said.splitlines()[0][:200]}"  # its first line
+    return text, None                                                        # no fault
 
 
 def owner_in(text: str, wanted: tuple[_Address, int, _Address, int]) -> int | None:

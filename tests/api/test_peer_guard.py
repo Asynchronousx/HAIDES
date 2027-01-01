@@ -2,13 +2,18 @@
 machine is refused before anything else, on every route, and a one-time code it offers is not spent.
 
 The real application over the fakes, with the made-up reader of the TCP tables (`tests/fakes/peer.py`) standing for
-another account's client and for a table that cannot be read; every other check of the API runs the real reader.
+another account's client, for a table that cannot be read and for an answer that takes a while; every other check of
+the API runs the real reader.
 Each request that must arrive on a connection of its own is written by hand on a fresh socket, so the client's own
 port is known and the guard's one verdict per connection cannot carry over from one request to the next.
 """
 import asyncio                                                               # the in-process server, the raw sockets
+import socket                                                                # a client that goes in a way of its own
+import struct                                                                # how it goes: at once
 
 import aiohttp                                                               # a refused socket handshake
+import pytest                                                                # one case a way to go
+from aiohttp import web                                                      # the server that the app itself starts
 from aiohttp.test_utils import TestServer                                    # an app served as built
 
 from ade import launcher                                                     # the real composition
@@ -138,12 +143,84 @@ def test_unreadable_tables_refuse_every_request_and_say_why_once(tmp_path):
             port, secret = backend.access.port, backend.access.secret        # the page's address
             for _ in range(3):                                               # three connections of their own
                 assert await status_text(port, "GET", f"/{secret}/") == REFUSED  # refused, nothing said of why
-            for _ in range(5):                                               # five requests on one connection
-                answer = await client.get(f"/{secret}/style.css")            # the test client's own connection
+            for _ in range(5):                                               # five requests of one client
+                answer = await client.get(f"/{secret}/style.css")            # it would keep its connection
                 assert (answer.status, await answer.text()) == REFUSED       # refused all the same
             said = [fields for kind, fields in backend.adapters.log.events if kind == "server.account_refused"]
             assert said == [{"reason": "tables unreadable", "error": "/made/up/tcp: Permission denied"}]  # once
-            assert len(reader.asked) == 8                                    # four connections, two reads each
+            assert len(reader.asked) == 16                                   # eight connections, two reads each
+    asyncio.run(body())
+
+
+def test_an_answer_that_came_too_late_once_does_not_refuse_the_window_for_good(tmp_path):
+    # Catches: a refusal that stays with a connection which the browser keeps and uses again: the window, refused once
+    # because the program that was asked took too long, would be lost with every address it loads next.
+    async def body():
+        late = Owner(error="a program: no answer within 2.0 s")              # as `adapters/macos/peer_lsof` says it
+        reader = FakePeerReader(answers=[late, late])                        # at the first request; then this account
+        async with served(tmp_path, with_reader(tmp_path, reader)) as (backend, client):
+            got = [(await client.get(f"/{backend.access.secret}/")).status for _ in range(3)]  # one client's
+            assert got == [403, 200, 200]                                    # refused, asked about anew, and kept
+            assert len(reader.asked) == 3                                    # twice, then once for the other two
+    asyncio.run(body())
+
+
+def test_another_error_is_another_line_and_the_log_is_never_filled(tmp_path):
+    # Catches: a second reason lost behind the first (a machine whose list is empty and whose other way fails later
+    # would show the harmless one alone), or a line for each connection of another account when the words change.
+    async def body():
+        reader = FakePeerReader(uid=None)                                    # nobody is ever named
+        async with served(tmp_path, with_reader(tmp_path, reader)) as (backend, _client):
+            for why in (None, "a list: no row", None, "a list: no row", "a program: no answer", *map(str, range(20))):
+                reader.error = why                                           # what the tables say this time
+                assert await status_text(backend.access.port, "GET", "/") == REFUSED  # a connection of its own
+            said = [fields for kind, fields in backend.adapters.log.events if kind == "server.account_refused"]
+            assert said[:3] == [{"reason": "not listed"}, {"reason": "tables unreadable", "error": "a list: no row"},
+                                {"reason": "tables unreadable", "error": "a program: no answer"}]  # each once
+            assert len(said) == 8                                            # and no more in the backend's life
+    asyncio.run(body())
+
+
+@pytest.mark.parametrize("reset", [False, True], ids=["closed", "reset behind a body that nobody reads"])
+def test_a_client_that_goes_before_the_answer_is_not_served(tmp_path, reset):
+    # Catches: a request of another account served because, when its answer came, its client had gone and a program of
+    # the person's had the same port; or a client that merely went taking the one line of the log that says why.
+    asked, gone = asyncio.Event(), asyncio.Event()                           # the first question; its client's end
+
+    class Late(FakePeerReader):
+        """This account for everybody; the first answer comes only once the client that it is about has gone."""
+
+        async def owner(self, *ends) -> Owner:
+            """As whoever has the port by then."""
+            if not asked.is_set():                                           # the first connection
+                asked.set()                                                  # it is being asked about
+                await gone.wait()                                            # as a program that takes a while
+            return await super().owner(*ends)                                # this account's
+
+    async def body():
+        backend = launcher.build(with_reader(tmp_path, Late()))              # the real wiring
+        runner = web.AppRunner(backend.app, access_log=None)                 # as `ade/serving.py` serves: a request
+        await runner.setup()                                                 # goes on there when its client has gone
+        await web.TCPSite(runner, "127.0.0.1", 0).start()                    # (aiohttp's test server would cut it off)
+        try:
+            backend.access.port = port = runner.addresses[0][1]              # the Host check can pass
+            code = new_code(backend.access, backend.adapters.clock.monotonic())  # alive
+            loop, client = asyncio.get_running_loop(), socket.socket()       # by hand, to go as the case says
+            client.setblocking(False)                                        # on the loop
+            await loop.sock_connect(client, ("127.0.0.1", port))             # its own connection
+            sent = 1 << 20 if reset else 0                                   # more than the server takes in unread
+            head = f"POST /{code} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: {sent * 2}\r\n\r\n"
+            await loop.sock_sendall(client, head.encode() + b"x" * sent)     # the code is offered
+            await asked.wait()                                               # whose is it?
+            if reset:                                                        # with no farewell
+                client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+            client.close()                                                   # it goes
+            await asyncio.sleep(0.05)                                        # what the server's loop can see, it saw
+            gone.set()                                                       # now the answer comes: this account
+            assert (await raw(port, "GET", f"/{code}"))[0] == 302            # the code was not spent: the window has it
+            assert not [k for k, _f in backend.adapters.log.events if k == "server.account_refused"]  # nothing to say
+        finally:
+            await runner.cleanup()                                           # the port released
     asyncio.run(body())
 
 

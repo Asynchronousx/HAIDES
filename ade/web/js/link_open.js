@@ -4,10 +4,12 @@
 // follow this one rule. `linkHandler` is the one handler every terminal widget is given (the session's, `js/terminal`;
 // the shells', `js/shell_widget`) in place of the library's own, which asks `confirm` and then opens a window: a
 // plain click on such a link does nothing and asks nothing. The library hands it only http and https links
-// (`allowNonHttpProtocols` is never set). A screen whose own Shift+click listener opens the text under the pointer
-// says so with `opensOwn`, so that one click opens once.
+// (`allowNonHttpProtocols` is never set), and says when the pointer is on one: where it leads is then told
+// (`js/link_leads`). A screen whose own Shift+click listener opens the text under the pointer says so with `opensOwn`,
+// so that one click opens once.
 import { sendCommand } from "./api.js";                              // the one way out
 import { say } from "./keymenu.js";                                  // the page's message line
+import { enter, leave } from "./link_leads.js";                      // where a program's link leads
 
 const owners = [];                                                   // screens that open their own text on Shift+click
 
@@ -41,16 +43,28 @@ export function came({ opened, problem }) {
 }
 
 /**
- * A screen opens the text under the pointer itself on Shift+click: `test(event)` is true when it does for that event.
- * @param {function(MouseEvent): boolean} test whether the screen's own listener opens something for this click
+ * A screen opens the text under the pointer itself on Shift+click: `test(event)` is true where it does.
+ * @param {function(MouseEvent): boolean} test whether the screen's own listener opens the text at the event's place
  */
 export function opensOwn(test) {
-  owners.push(test);                                                 // asked at each activation
+  owners.push(test);                                                 // asked at each link the pointer comes onto, and
+}                                                                    // at each activation
+
+/**
+ * Whether a screen opens its own text at an event's place.
+ * @param {MouseEvent} event a move or a release over a terminal's own link
+ * @returns {boolean} true: the link behind the text stays closed
+ */
+function owned(event) {
+  return owners.some((own) => own(event));                           // any of them
 }
 
-/** The widgets' link handler: a terminal's own link opens as `activate` says, unless its screen opens it already. */
+/** The widgets' link handler: a terminal's own link opens as `activate` says, unless its screen opens the text there;
+ * while the pointer is on it, it says where it leads. */
 export const linkHandler = {
   activate: (event, uri) => {                                        // the library's call: event, address, range
-    if (!owners.some((own) => own(event))) activate(event, uri);     // one click, one open
+    if (!owned(event)) activate(event, uri);                         // one click, one open
   },
+  hover: (event, uri) => enter(event, uri, owned),                   // the pointer came onto it
+  leave,                                                             // and is off it
 };

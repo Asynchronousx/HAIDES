@@ -109,7 +109,7 @@ system:
 | `env` | the XDG folders | one folder of the app's in the person's application support; a session's `PATH` ends with the two folders where Claude Code is installed there |
 | `fs` | the disk | the same, and the disk's own spelling of a folder that was told in another case or with an accent written another way (`F_GETPATH`) |
 | `git_program` | the `git` of the `PATH` | the same, but never the system's stand-in `/usr/bin/git`, which opens a window where Apple's developer tools are not installed: the tools' own git, where `xcode-select -p` says that they are |
-| `peer` | the kernel's tables of connections, under `/proc` | the kernel's own list of connections; `lsof`, about that one connection, only when the list cannot be read |
+| `peer` | the kernel's tables of connections, under `/proc` | the kernel's own list of connections; where it names no account, `lsof`, one run at a time for all who ask |
 | `backend_end` | a pidfd, and the process's line under `/proc` | a watch on the process's exit (a kqueue) that is there before the proofs, and the kernel's copy of its arguments |
 | `autostart` | an entry in the desktop's autostart folder | a launch agent of the person's, read by the system at the next login; `launchctl` says whether the person switched it off |
 | `browser`, `address_opener` | a window of its own of Google Chrome, else the person's browser (`xdg-open`) | the same by the system's `open`: Google Chrome, else Chromium, else the person's browser |

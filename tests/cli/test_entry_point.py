@@ -28,7 +28,7 @@ def test_the_script_resolves_to_the_entry_point():
 def test_the_version_is_this_release():
     # Catches: a release built under the version of the one before (no installed copy would find it as an update), or
     # as 0.0.0, the version of the time before the package was built.
-    assert PROJECT["version"] == "1.0.0"                                     # this release's version
+    assert PROJECT["version"] == "1.0.1"                                     # this release's version
 
 
 def test_an_unknown_command_with_no_backend_is_refused_and_starts_nothing(tmp_path):

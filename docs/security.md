@@ -24,7 +24,14 @@ which is code run as the person: that is what the checks below keep to the perso
   connection (`ade/adapters/peer.py`). Only the backend's own account is served (`same_account` in
   `ade/api/access.py`): another account gets 403 on every route, whatever it learned (a code read from a command
   line, the token), and a code it offers is not spent. A connection the tables do not show is refused too, after one
-  more read, and the first refusal of each cause is written to the log (`ade/api/server.py`).
+  more read, and so is one whose client went before the answer. A refusal ends its connection, so that who asks again is
+  asked about anew, and the first of each cause is written to the log (`ade/api/server.py`).
+- **The same on a Mac.** An account that the kernel's list names is the answer. Where the list names none, the system's
+  `lsof` is asked (`ade/adapters/macos/peer.py`): on macOS 27 the app does not find the connection of its
+  window there, for the window is another process. Run as the person, `lsof` sees the programs of that account and no
+  others, so it names the person or nobody. One runs at a time, for two seconds at most, and answers all who asked
+  before it began (`ade/adapters/macos/peer_lsof.py`): however many connections another account opens, the window waits
+  for two runs at most, not behind each of them.
 - **The person's other programs.** `POST /control` is the one route outside the secret. It takes `Authorization:
   Bearer <token>` compared in constant time, refuses any `Origin`, and opens the command table only, never the page or
   a socket (`ade/api/access.py`, `check_control_request`; `ade/api/control.py`). The token lives in memory and in the
@@ -68,7 +75,10 @@ which is code run as the person: that is what the checks below keep to the perso
   leave the app, one argument each, with no shell (`ade/model/paths.py`, `ade/adapters/browser.py`). A link a program
   prints in a terminal (an OSC 8 link, whose shown text may differ from its address) opens on Shift+click only,
   through the same `open-link` as a plain address; a plain click opens nothing and the browser's own `window.open` is
-  never used (`ade/web/js/link_open.js`). A file is opened once without blocking and looked at through the open file:
+  never used (`ade/web/js/link_open.js`). While the pointer rests on such a link a hint says its address as the browser
+  will read it: a look-alike letter of the host as `xn--…`, no name or password before the host
+  (`ade/web/js/link_leads.js`). Words that hold an address themselves never open the one behind them.
+  A file is opened once without blocking and looked at through the open file:
   a path swapped for a pipe or a device after it was listed is refused at once, never waited on
   (`ade/adapters/fs_reader.py`).
 - **A text put in a session at the wrong moment.** A press on a line's number types `path:line` into the session,
@@ -178,7 +188,8 @@ keeps what brings a session back, and one thing of it are words that a person ty
 - **The person's own account, and anything running as it.** Such a program can read the control file, the
   transcripts and the sessions themselves; the account check cannot tell it from the person. That includes a relay
   the person runs that other accounts can reach (an `ssh -D` proxy, an `ssh -L` forward): its sockets are the
-  person's, so whatever comes through it passes.
+  person's, so whatever comes through it passes. `lsof` on a Mac tells who holds a connection, not who made it: one that
+  another account made and handed to a program of the person's, which keeps it open, passes as well.
 - **A repository the person trusted.** Once Claude Code was told to trust a folder, its files may run commands there,
   and git obeys the repository's settings when the app asks it. `claude -p` and the SDK ask nothing: Claude Code counts
   the folder they run in as trusted, and so does the app. The folder of another coding CLI's session counts the same,
@@ -187,10 +198,13 @@ keeps what brings a session back, and one thing of it are words that a person ty
 - **An account that reads the list of processes**, where the system shows it everybody's. The first prompt of a session
   is an argument of the program that takes it: where the CLI lists its sessions, as `claude --bg`, while a start runs,
   else as long as the terminal it was started in is open. What is typed in a session later is in no such list.
-- **A machine where the kernel's TCP table cannot be read** (`/proc/self/net/tcp`). Then every client is refused: the
-  browser's window, the desktop window's page and the command-line client alike (`haides <command>` and `haides --stop`
-  print «the backend answered HTTP 403»). The log says why, once (`server.account_refused`): the app prefers not to
-  serve over serving another account.
+- **An account that keeps the app or the machine busy.** It is never served, but it can hold so many connections open
+  that the app takes no more, or load a Mac until `lsof` needs longer than its two seconds. The person's window is
+  refused as well then, until that is over.
+- **A machine where the kernel's TCP table cannot be read** (`/proc/self/net/tcp`; on a Mac, neither the kernel's list
+  nor `lsof`). Then every client is refused: the browser's window, the desktop window's page and the command-line client
+  alike (`haides <command>` and `haides --stop` print «the backend answered HTTP 403»). The log says why, once
+  (`server.account_refused`): the app prefers not to serve over serving another account.
 - **Points not handled yet**, named plainly:
   - the desktop window refuses `--no-sandbox` alone; Electron's other switches (`--inspect`,
     `--remote-debugging-port`, `--ignore-certificate-errors`) and its fuses are left as Electron ships them;

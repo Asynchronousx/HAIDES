@@ -69,8 +69,11 @@ async def keys_and_restore(person) -> dict:
 
 
 async def forget_and_esc(person) -> dict:
-    """The control of a row pressed twice with a push between; then Esc with a press pending, and again."""
+    """From the list's keys: the control of a row pressed twice with a push between; then Esc with a press pending, and
+    again."""
     page, seen = person.page, {}                                             # the page; per case
+    await page.eval(TO_LIST); await settle(0.3)                              # not the session's just restored: here it has
+                                                                             # no terminal that Esc could give them back to
     await page.eval("document.querySelector('#sessions .section-head .history-ctl').click()")  # its control
     await until(page, "document.querySelectorAll('#panel .history-row').length > 0", 10.0); await settle(0.4)
     seen["by_control"] = [await page.eval(PANEL), await page.eval(CONTROL)]

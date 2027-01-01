@@ -2,7 +2,8 @@
 tail as that system's public headers declare them, field by field (`struct xinpgen`, `xtcpcb64` with its `xinpcb64` and
 `xsocket64`, packed by four), a DIFFERENT account on each row, so that each answer names the row it took. Then the one
 call of the C library, stood in for: a list that grows while it is asked, and one the system does not give. Then `lsof`,
-which is asked where the list cannot be read and never where it was; its own checks are `tests/macos/test_peer_lsof.py`.
+its run made up and its answer read by the real reader (`adapters/macos/peer_lsof`): asked for every list that names no
+account, whatever it looks like, and never where one was named; its own checks are `tests/macos/test_peer_lsof.py`.
 The real list is read by `test_peer`'s live case, on a machine of that host."""
 import asyncio                                                               # the reader is a coroutine
 import ctypes                                                                # the rows' declarations; the call's errno
@@ -12,37 +13,44 @@ import types                                                                 # a
 
 import pytest                                                                # one case a look-alike
 
-from ade.adapters import host, hosted                                        # the table: what a caller gets
+from ade.adapters import _process, host, hosted                              # a program's run; what a caller gets
+from ade.adapters._process import Ran                                        # how a made-up one ended
 from ade.adapters.macos import peer as module                                # under test
-from ade.adapters.macos import peer_lsof                                     # the other way, made up here
 from ade.adapters.peer import Owner                                          # the answer
 from ade.api.access import same_account                                      # the page's account rule
 
 U8, U16, U32, U64, I16, I32 = (ctypes.c_uint8, ctypes.c_uint16, ctypes.c_uint32, ctypes.c_uint64, ctypes.c_int16,
                                ctypes.c_int32)                               # the headers' types
 CLIENT, SERVER = ("127.0.0.1", 50001), ("127.0.0.1", 41234)                  # the connection asked about
-CUT, OTHER = "the list ends before its tail", "a row of another form"        # the two reasons not to believe a list
+CUT, OTHER = "the list ends before its tail", "a row of another form"        # two reasons not to believe a list
+EMPTY, NOBODY = "no row in it", "/usr/sbin/lsof: names nobody"               # the third; what `lsof` says of nobody
 IPV4, IPV6 = 1, 2                                                            # the family's bits
+OURS, ANOTHERS = 2010, 2011                                                  # who is served here; who never is
 
 
 class Lsof:
-    """The other way, made up: what it answers, and each connection it was asked about."""
+    """The system's `lsof`, made up: how its next runs end, and the line of each run."""
 
     def __init__(self):
-        """It lists nothing."""
-        self.answer, self.asked = Owner(), []                                # what it says; for the assertions
+        """It lists nobody."""
+        self.ran, self.lines = Ran(1, b"", b"", False), []                   # its answer for that; for the assertions
 
-    async def __call__(self, *ends) -> Owner:
-        """One question."""
-        self.asked.append(ends)                                              # the four values
-        return self.answer                                                   # its answer
+    def lists(self, uid: int) -> None:
+        """From now on it lists a process of `uid` that holds the client's end of the connection asked about."""
+        ends = "->".join(f"{address}:{port}" for address, port in (CLIENT, SERVER))  # as it writes them
+        self.ran = Ran(0, f"p4242\nu{uid}\nf7\nn{ends}\n".encode(), b"", False)  # one process, one socket
+
+    async def __call__(self, line, *_bounds) -> Ran:
+        """One run."""
+        self.lines.append(line)                                              # what it was asked
+        return self.ran                                                      # its answer
 
 
 @pytest.fixture(autouse=True)
 def lsof(monkeypatch) -> Lsof:
     """In the place of the real one in every test here: no program is started."""
     made = Lsof()                                                            # to look at
-    monkeypatch.setattr(peer_lsof, "owner", made)                            # asked by its name
+    monkeypatch.setattr(_process, "run", made)                               # where the one program is run
     return made
 
 
@@ -83,14 +91,15 @@ def row(local, foreign, uid: int, family: int = IPV4, socket: bool = True, recor
     return bytes(one)                                                        # as copied out
 
 
-def listed(*rows: bytes) -> bytes:
-    """A whole list: the head, the rows, the tail."""
-    ends = HEAD(xig_len=ctypes.sizeof(HEAD), xig_count=len(rows))            # both are of one form
+def listed(*rows: bytes, count: "int | None" = None) -> bytes:
+    """A whole list: the head, the rows, the tail; `count`: how many the head says there are, when not these."""
+    ends = HEAD(xig_len=ctypes.sizeof(HEAD), xig_count=len(rows) if count is None else count)  # both are of one form
     return bytes(ends) + b"".join(rows) + bytes(ends)                        # nothing after the tail
 
 
 THE_CLIENT = row(CLIENT, SERVER, 2001)                                       # the client's end: the one to find
 LOOK_ALIKES = {                                                              # never to be taken
+    "another server port": row(CLIENT, (SERVER[0], SERVER[1] + 1), 2010),     # the same client end, to another program
     "reversed": row(SERVER, CLIENT, 2002),                                   # the server's accepted end
     "listening": row(SERVER, ("0.0.0.0", 0), 2003),                          # its listening socket
     "twin from 127.0.0.2": row(("127.0.0.2", CLIENT[1]), SERVER, 2004),      # the same two ports, another address
@@ -146,7 +155,7 @@ def test_an_ipv6_client_is_found_and_no_ipv4_end_is_read_in_it(monkeypatch):
 def test_a_list_of_another_form_is_not_believed(monkeypatch, rows, why):
     # Catches: a field read where a later system keeps something else (another account's client could be served), or a
     # cut list taken for one that does not show the connection: the log would say the wrong cause.
-    assert asked(monkeypatch, rows) == Owner(error=f"net.inet.tcp.pcblist64: {why}")  # no account; the reason
+    assert asked(monkeypatch, rows) == Owner(error=f"net.inet.tcp.pcblist64: {why}; {NOBODY}")  # none; the reasons
 
 
 def library(monkeypatch, *answers: "tuple[int, bytes]"):
@@ -189,7 +198,7 @@ def test_a_list_the_system_does_not_give_serves_nobody_and_says_why(monkeypatch,
     library(monkeypatch, *answers)                                           # as that system would
     reader = hosted.peer(host.MACOS)                                         # what the app gets there
     owner = asyncio.run(reader.owner(*CLIENT, *SERVER))                      # a connection to the app's port
-    assert owner == Owner(error=f"net.inet.tcp.pcblist64: {why}")            # the reason
+    assert owner == Owner(error=f"net.inet.tcp.pcblist64: {why}; {NOBODY}")  # the reason; nobody named elsewhere
     assert same_account(owner.uid, reader.own()) is False                    # so the page's guard refuses it
 
 
@@ -197,7 +206,7 @@ def test_a_system_without_the_call_serves_nobody_and_says_why(monkeypatch):
     # Catches: the second host's reader run where the call is not there, ending the request with an error of Python's.
     monkeypatch.setattr(ctypes, "CDLL", lambda name, use_errno: types.SimpleNamespace())  # a library without it
     owner = asyncio.run(hosted.peer(host.MACOS).owner(*CLIENT, *SERVER))     # asked all the same
-    assert owner == Owner(error="net.inet.tcp.pcblist64: Function not implemented")  # said as a refusal
+    assert owner == Owner(error=f"net.inet.tcp.pcblist64: Function not implemented; {NOBODY}")  # said as a refusal
 
 
 def test_a_name_that_is_no_address_is_not_listed(monkeypatch):
@@ -205,24 +214,55 @@ def test_a_name_that_is_no_address_is_not_listed(monkeypatch):
     assert asked(monkeypatch, listed(THE_CLIENT), ("localhost", CLIENT[1])) == Owner()  # no row names it
 
 
-@pytest.mark.parametrize("rows", [listed(row(CLIENT, SERVER, 2001, record=112)), b""], ids=["another form", "cut"])
-def test_where_the_list_is_not_understood_lsof_says_who_it_is(monkeypatch, lsof, rows):
-    # Catches: everybody refused by their own app after an update of the system that writes the list otherwise; the
-    # connection asked about with its ends turned; or an account taken from a row that is not understood.
-    lsof.answer = Owner(uid=2042)                                            # it lists the client's end
-    assert asked(monkeypatch, rows) == Owner(uid=2042)                       # its account, not the row's
-    assert lsof.asked == [(*CLIENT, *SERVER)]                                # asked once, about this connection
-    lsof.answer = Owner(error="/usr/sbin/lsof: no answer within 2.0 s")      # it cannot say either
-    said = asked(monkeypatch, rows)                                          # nobody knows
-    assert said.uid is None and said.error.startswith("net.inet.tcp.pcblist64: ")  # so nobody is served
-    assert said.error.endswith("; /usr/sbin/lsof: no answer within 2.0 s")   # and both reasons are told
+OWN_ROWS = (LOOK_ALIKES["reversed"], LOOK_ALIKES["listening"])               # what a process is given of itself alone
+UNNAMED = {                                                                  # lists with no account, and why, if known
+    "no row": (listed(), EMPTY),                                             # 48 bytes: the head and the tail
+    "no row, and a head that counts 270": (listed(count=270), EMPTY),        # said to be there, and not given
+    "the asking process's own rows": (listed(*OWN_ROWS), None),              # the server's end, never the client's
+    "its own rows, and a head that counts 273": (listed(*OWN_ROWS, count=273), None),  # the same, partly given
+    "every look-alike": (listed(*LOOK_ALIKES.values()), None),               # rows of all kinds, not this one
+    "cut before the tail": (listed(*OWN_ROWS)[:-24], CUT),                   # it may have gone on
+    "cut inside the client's row": (listed(THE_CLIENT)[:ctypes.sizeof(HEAD) + 200], CUT),  # before its account
+    "nothing written": (b"", CUT),                                           # not even a head
+    "rows of another form": (listed(row(CLIENT, SERVER, 2001, record=112)), OTHER),  # what they say is not read
+}
 
 
-def test_a_list_that_was_read_is_the_answer(monkeypatch, lsof):
-    # Catches: `lsof` asked about a connection that the list does not hold (another account's could then be served by a
-    # second opinion), or a program started at every connection of the page.
-    lsof.answer = Owner(uid=2042)                                            # whatever it would say
-    assert asked(monkeypatch, listed(*LOOK_ALIKES.values())) == Owner()      # not listed: nobody
-    assert asked(monkeypatch, listed(THE_CLIENT)) == Owner(uid=2001)         # listed: its own row
-    assert asked(monkeypatch, listed(THE_CLIENT), ("localhost", CLIENT[1])) == Owner()  # no address: no row names it
-    assert lsof.asked == []                                                  # never asked
+@pytest.mark.parametrize("name", UNNAMED)
+def test_where_the_list_names_no_account_lsof_says_who_it_is(monkeypatch, lsof, name):
+    # Catches: the app refusing its own window on a system that keeps the rows back, all of them or the other
+    # processes' alone, or that writes them otherwise; the connection asked about with its ends turned; an account
+    # taken from a row that is not understood; or another account served because it was `lsof` that named it.
+    lsof.lists(OURS)                                                         # the client is a program of this account
+    owner = asked(monkeypatch, UNNAMED[name][0])                             # the list says nothing of it
+    assert owner == Owner(uid=OURS) and same_account(owner.uid, OURS)        # served
+    assert [line[-1] for line in lsof.lines] == ["TCP@127.0.0.1:41234"]      # one run, about the app's own address
+    lsof.lists(ANOTHERS)                                                     # the client is another account's
+    owner = asked(monkeypatch, UNNAMED[name][0])                             # the same list
+    assert owner == Owner(uid=ANOTHERS) and not same_account(owner.uid, OURS)  # refused
+
+
+@pytest.mark.parametrize("name", UNNAMED)
+def test_where_neither_names_an_account_nobody_is_served_and_the_log_can_tell_why(monkeypatch, lsof, name):
+    # Catches: somebody served whom nobody could name; or a refusal whose reason in the log is the same for a list with
+    # no row, for a list without this connection, and for an `lsof` that did not answer.
+    rows, why = UNNAMED[name]                                                # the list, and what is wrong with it
+    nobody = Owner() if why is None else Owner(error=f"net.inet.tcp.pcblist64: {why}; {NOBODY}")  # with no fault: none
+    assert asked(monkeypatch, rows) == nobody                                # `lsof` was asked, and names nobody
+    lsof.ran = Ran(None, b"", b"", False)                                    # ended at its bound
+    late = "/usr/sbin/lsof: no answer within 2.0 s"                          # its own reason
+    assert asked(monkeypatch, rows) == Owner(error=f"net.inet.tcp.pcblist64: {why or 'not in it'}; {late}")  # both
+    assert len(lsof.lines) == 2                                              # asked each time
+
+
+@pytest.mark.parametrize("count", [None, 0, 270])
+def test_an_account_that_the_list_names_is_the_answer(monkeypatch, lsof, count):
+    # Catches: `lsof` asked for a second opinion where the list names another account (it could then be served), a
+    # program started at every connection of the page, or a count in the head believed more than the row itself.
+    lsof.lists(OURS)                                                         # whatever it would say
+    others = asked(monkeypatch, listed(row(CLIENT, SERVER, ANOTHERS), count=count))  # the client's four values
+    assert others == Owner(uid=ANOTHERS) and not same_account(others.uid, OURS)  # another account: refused
+    mine = listed(*LOOK_ALIKES.values(), row(CLIENT, SERVER, OURS), count=count)  # this account's client
+    assert asked(monkeypatch, mine) == Owner(uid=OURS)                       # its own row
+    assert asked(monkeypatch, mine, ("localhost", CLIENT[1])) == Owner()     # no address: nobody can list it
+    assert lsof.lines == []                                                  # nothing was run
